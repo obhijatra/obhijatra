@@ -44,6 +44,8 @@ export interface PulledRow {
     uuid: string;
     label: string;
     version: number;
+    /** When it was last changed, in milliseconds; 0 if that is not known. */
+    at: number;
     data: Record<string, string>;
 }
 
@@ -51,6 +53,12 @@ export interface PulledRow {
 export interface Row extends Omit<PulledRow, 'id'> {
     /** The server's version that this is made from; 0 for a row that was made here. */
     trunk: number;
+}
+
+/** What a table shows of a row. */
+export interface Line extends Pick<Row, 'uuid' | 'label' | 'at'> {
+    /** The values of the columns that were asked for, in their order. */
+    values: string[];
 }
 
 interface BlockIndex {
@@ -62,6 +70,8 @@ interface BlockIndex {
 
 interface BlockBody {
     version: number[];
+    /** Missing in blocks from before the server said it. */
+    at?: number[];
     data: Record<string, string>[];
 }
 
@@ -91,7 +101,7 @@ export class Rows {
         private readonly item: (list: string) => Promise<ListItem | null>,
     ) {}
 
-    /** Opens one list for looking things up. */
+    /** Opens one list to look up IDs and labels. */
     async list(list: string): Promise<ListView> {
         const [blocks, own] = await Promise.all([this.blocks(list), this.own(list)]);
         const state = [
@@ -107,12 +117,17 @@ export class Rows {
 
     /** One row by its ID in forms, or null if the list does not have it. */
     row(list: string, uuid: string): Promise<Row | null> {
-        return this.fresh(list, (view) => view.get(uuid));
+        return this.with(list, (view) => view.get(uuid));
+    }
+
+    /** Every row of a list, in its order, with the values of some columns. */
+    lines(list: string, columns: string[]): Promise<readonly Line[]> {
+        return this.with(list, (view) => view.lines(columns));
     }
 
     /** The whole list as the CSV file that forms expect. */
     csv(list: string, properties: string[]): Promise<string> {
-        return this.fresh(list, (view) => view.csv(properties));
+        return this.with(list, (view) => view.csv(properties));
     }
 
     /**
@@ -122,7 +137,7 @@ export class Rows {
      * first of a new one. Otherwise the server's row is shown until it has dealt with the record.
      */
     overlay(list: ListItem & { id: string }, change: EntityChange): Promise<Change | null> {
-        return this.fresh(list.id, (view) => this.overlayOn(view, list, change));
+        return this.with(list.id, (view) => this.overlayOn(view, list, change));
     }
 
     private async overlayOn(view: ListView, list: ListItem, change: EntityChange): Promise<Change | null> {
@@ -159,8 +174,11 @@ export class Rows {
         this.open = undefined;
     }
 
-    /** Works on a list and starts again once if another tab tidied it meanwhile. */
-    private async fresh<T>(list: string, work: (view: ListView) => Promise<T>): Promise<T> {
+    /**
+     * Works on a list, and starts again once if its blocks were merged meanwhile, in this tab or another one. Whatever
+     * reads more than IDs and labels has to go through here.
+     */
+    async with<T>(list: string, work: (view: ListView) => Promise<T>): Promise<T> {
         try {
             return await work(await this.list(list));
         } catch (e) {
@@ -327,7 +345,11 @@ export class Rows {
             uuid: rows.map((r) => (r.uuid === r.id ? '' : r.uuid)),
             label: rows.map((r) => r.label),
         };
-        const body: BlockBody = { version: rows.map((r) => r.version), data: rows.map((r) => r.data) };
+        const body: BlockBody = {
+            version: rows.map((r) => r.version),
+            at: rows.map((r) => r.at),
+            data: rows.map((r) => r.data),
+        };
         const box = await lockJson(this.c.keys().data, place(this.c, 'blockBodies', `${list}|${n}`), body);
         return { index: await this.indexRow(list, n, generation, index), body: { list, n, box } };
     }
@@ -354,6 +376,8 @@ export class ListView {
     /** This device's own changes, which hide what the server has. */
     private readonly runs: Map<string, Run>;
     private sorted: string[] | undefined;
+    /** What was read last for a table: its page asks again whenever it draws itself. */
+    private table: { columns: string; lines: readonly Line[] } | undefined;
     /** The body that was read last: rows near each other are often asked for together. */
     private recent: { n: number; body: BlockBody } | undefined;
 
@@ -405,17 +429,9 @@ export class ListView {
         return null;
     }
 
-    /** Rows whose label contains the text, whatever its case, in the order of the list. */
-    find(text: string, limit = 50): { uuid: string; label: string }[] {
-        const wanted = fold(text);
-        const out: { uuid: string; label: string }[] = [];
-        for (const uuid of this.uuids()) {
-            const label = this.label(uuid);
-            if (!fold(label).includes(wanted)) continue;
-            out.push({ uuid, label });
-            if (out.length === limit) break;
-        }
-        return out;
+    /** The labels of all rows, in the order of the list. */
+    names(): Pick<Row, 'uuid' | 'label'>[] {
+        return this.uuids().map((uuid) => ({ uuid, label: this.label(uuid) }));
     }
 
     /**
@@ -451,14 +467,31 @@ export class ListView {
             ]
                 .map(csvField)
                 .join(',');
-        const lines = new Map<string, string>();
-        for (const b of this.usage()) {
-            for (const r of await this.liveRowsOf(b.n)) lines.set(r.uuid, line(pulledRow(r)));
-        }
-        for (const [uuid, run] of this.runs) lines.set(uuid, line(ownRow(uuid, run)));
         const columns = ['name', 'label', '__version', '__trunkVersion', '__branchId', ...properties];
         const head = columns.map(csvField).join(',');
-        return `${[head, ...this.uuids().map((uuid) => lines.get(uuid) as string)].join('\r\n')}\r\n`;
+        return `${[head, ...(await this.all(line))].join('\r\n')}\r\n`;
+    }
+
+    /** Every row, in the order of the list, with the values of some columns. */
+    async lines(columns: string[]): Promise<readonly Line[]> {
+        const asked = JSON.stringify(columns);
+        if (this.table?.columns === asked) return this.table.lines;
+        const lines = await this.all((r): Line => {
+            const values = columns.map((c) => valueOf(r, c));
+            return { uuid: r.uuid, label: r.label, at: r.at, values };
+        });
+        this.table = { columns: asked, lines };
+        return lines;
+    }
+
+    /** Makes something of every row, in the order of the list. The rows themselves are read block by block. */
+    private async all<T>(make: (r: Row & { branch?: string }) => T): Promise<T[]> {
+        const made = new Map<string, T>();
+        for (const b of this.usage()) {
+            for (const r of await this.liveRowsOf(b.n)) made.set(r.uuid, make(pulledRow(r)));
+        }
+        for (const [uuid, run] of this.runs) made.set(uuid, make(ownRow(uuid, run)));
+        return this.uuids().map((uuid) => made.get(uuid) as T);
     }
 
     /** How many rows of each block still count. */
@@ -511,6 +544,7 @@ export class ListView {
             uuid: this.uuidAt(p),
             label: this.labelAt(p),
             version: body.version[p.at] as number,
+            at: body.at?.[p.at] ?? 0,
             data: body.data[p.at] as Record<string, string>,
         };
     }
@@ -520,7 +554,7 @@ export class ListView {
         const row = await this.c.db.read(['blockBodies'], (tx) =>
             tx.objectStore('blockBodies').get([this.list, n]),
         );
-        // The list was tidied since it was opened; see fresh().
+        // The list was tidied since it was opened; see with().
         if (!row) throw new DeviceError('not_found');
         const body = await openBlock<BlockBody>(this.c, 'blockBodies', row);
         this.recent = { n, body };
@@ -530,10 +564,11 @@ export class ListView {
 
 const nothing = { label: '', data: {} };
 
-const pulledRow = ({ uuid, label, version, data }: PulledRow): Row => ({
+const pulledRow = ({ uuid, label, version, at, data }: PulledRow): Row => ({
     uuid,
     label,
     version,
+    at,
     trunk: version,
     data,
 });
@@ -541,6 +576,7 @@ const pulledRow = ({ uuid, label, version, data }: PulledRow): Row => ({
 const ownRow = (uuid: string, run: Run): Row & { branch: string } => ({
     uuid,
     ...run.at(),
+    at: run.made,
     version: run.version,
     trunk: run.trunk,
     branch: run.branch,
@@ -578,8 +614,6 @@ function comparison(texts: string[]): (a: string, b: string) => number {
 
 /** Lists may have a column called "constructor", which every object seems to have. */
 const valueOf = (r: Row, name: string) => (Object.hasOwn(r.data, name) ? (r.data[name] as string) : '');
-
-const fold = (s: string) => s.normalize('NFC').toLowerCase();
 
 function csvField(value: string): string {
     return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;

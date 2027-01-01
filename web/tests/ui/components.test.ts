@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 // @vitest-environment happy-dom
-import { nextTick, reactive, ref } from 'vue';
+import { nextTick, reactive, ref, watch } from 'vue';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import { common, startStrings } from '@/lib/i18n';
@@ -124,6 +124,33 @@ test('searching waits until the person stops typing, and Enter does not wait', a
     await type(input, 'HH-01');
     await press(input, 'Enter');
     expect(got).toHaveBeenLastCalledWith('HH-01');
+});
+
+test('searching counts letters that the keyboard of a phone is still putting together', async () => {
+    vi.useFakeTimers();
+    const got = vi.fn();
+    const model = ref('');
+    watch(model, got, { flush: 'sync' });
+    page = mount(
+        SearchField,
+        reactive({
+            label: 'Search',
+            modelValue: model,
+            'onUpdate:modelValue': (v: string) => (model.value = v),
+        }),
+    );
+    const input = page.one<HTMLInputElement>('input');
+    for (const part of ['b', 'bi', 'bil']) {
+        input.value = part;
+        input.dispatchEvent(new InputEvent('input', { isComposing: true }));
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(model.value).toBe('bil');
+    // Leaving the field ends the word. Nothing is new then, so what was found stays where it is.
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: 'bil' }));
+    input.dispatchEvent(new Event('change'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(got).toHaveBeenCalledOnce();
 });
 
 test('10,000 choices are searched but only a screenful is drawn', async () => {

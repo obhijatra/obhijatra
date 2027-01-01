@@ -9,6 +9,7 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import Screen from '../parts/Screen.vue';
 import { router } from '../router';
+import { type About, aboutQuery } from '../state/about';
 import { vault } from '../state/app';
 import { formName } from '../state/forms';
 import { useLive } from '../state/live';
@@ -17,7 +18,7 @@ import { t } from '../words';
 // Who can read the records of a form that not even the server can. Whoever holds a key reads out its
 // fingerprint, and the person compares: a server that somebody has taken over could otherwise slip in
 // a key of its own.
-const props = defineProps<{ form: string }>();
+const props = defineProps<{ form: string; about?: About | undefined }>();
 const page = useLive(['forms'], async ({ library }) => {
     const form = await library.form(props.form);
     if (!form) throw new DeviceError('not_found');
@@ -40,7 +41,8 @@ async function accept() {
     try {
         await vault().library.acceptSealing(props.form, change);
         // They were on their way to a new record.
-        await router.replace(first ? `/fill/new/${props.form}` : '/');
+        const about = props.about ? aboutQuery(props.about) : '';
+        await router.replace(first ? `/fill/new/${props.form}${about}` : '/');
     } catch (e) {
         problem.value = errorText(e);
         await page.run();

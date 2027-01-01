@@ -304,12 +304,12 @@ func (s Service) ChangeList(ctx context.Context, may authz.Scope, list, title st
 		if err := t.UpdateList(l); err != nil {
 			return err
 		}
-		if now.Property != old.Property && now.Property != "" {
+		if now.Property != old.Property || now.Several != old.Several {
 			if err := t.RefreshMatch(l); err != nil {
 				return err
 			}
 		}
-		if now.Access != old.Access || now.Property != old.Property || now.PersonProperty != old.PersonProperty {
+		if now.Access != old.Access || now.Property != old.Property || now.PersonProperty != old.PersonProperty || now.Several != old.Several {
 			if err := s.AccessChanged(t, l.Project); err != nil {
 				return err
 			}
@@ -333,7 +333,7 @@ func checkSettings(l store.List, in store.ListSettings) (json.RawMessage, error)
 		return nil, Refused{"conflicts", "choice"}
 	}
 	switch in.Access {
-	case "match":
+	case "match", "both":
 		in.Property = composed(in.Property)
 		if !slices.Contains(l.Properties, in.Property) {
 			return nil, Refused{"property", "property_unknown"}
@@ -343,7 +343,7 @@ func checkSettings(l store.List, in store.ListSettings) (json.RawMessage, error)
 			return nil, Refused{"person_property", "required"}
 		}
 	case "all", "owner":
-		in.Property, in.PersonProperty = "", ""
+		in.Property, in.PersonProperty, in.Several = "", "", false
 	default:
 		return nil, Refused{"access", "choice"}
 	}

@@ -86,6 +86,10 @@ func TestLists(t *testing.T) {
 		if l.Title != "Homes" || !l.Settings.Approval || len(l.Properties) != 3 {
 			t.Errorf("%+v", l)
 		}
+		b.ok("PUT", list, ListIn{Title: "Homes", Settings: store.ListSettings{Access: "both", Property: "village", PersonProperty: "area", Several: true, Conflicts: "review"}}, &l)
+		if l.Settings != (store.ListSettings{Access: "both", Property: "village", PersonProperty: "area", Several: true, Conflicts: "review"}) {
+			t.Errorf("%+v", l.Settings)
+		}
 		b.fails("PUT", list, ListIn{Title: ""}, "title:title_invalid")
 
 		var row ListRow

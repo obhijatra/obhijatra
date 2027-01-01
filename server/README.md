@@ -138,6 +138,16 @@ A collector needs no password: someone makes a *device code* for them, which wor
 
 A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists, with all their rows, of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. A project manager or supervisor who is limited to some rows can make neither for people who fill in forms. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
+## E-mail
+
+The server sends links for a password, and word that a password was changed, if somebody has named a mail server under *Settings* on the website. Only somebody with every right on the server, such as an owner, can do that, and they alone can change the address of the server there, for whoever chooses one of the two could read the links. There is no option for it on the command line, and nothing needs it. [Why it is as it is](../docs/decisions/0020-e-mail.md).
+
+- **Encryption** is TLS from the first byte, mostly on port 465, or STARTTLS, mostly on port 587. The certificate of the mail server has to be valid for its name; the server trusts the authorities that its computer trusts. If your organisation gives out its own certificates, add its authority to the list of that computer. Without encryption it talks only to a mail program on the same computer, at `127.0.0.1` or `::1`, and without a user name.
+- **The server must know its own address** for links: `--domain`, `--url` or the settings. Until then it sends only trial messages.
+- **The password** of the mail server is in the database, encrypted with the key file, and nobody can read it on the website. Backups hold it in the same way, so it is of use only to whoever has the key file as well, or the code that opens the one in the backup. With another name for the mail server it has to be typed again.
+- **Messages that nobody waits for** (forgotten and changed passwords) are only in the memory of the program until they are sent, for ten minutes at most, and are lost when it stops. The log says `a message was not sent` and why, without naming the person, or `too many messages wait for the mail server`.
+- **In a container** the program needs the list of authorities from the computer around it, also in an office. [`container/compose.yaml`](container/compose.yaml) hands it in; do not leave those five lines out. Without them the server trusts no mail server.
+
 ## Forms by link
 
 Whoever looks after links in a project can give out a link or a QR code with which people without an account answer a form. Nothing has to be set up on the server for that. Two things to know:
@@ -299,7 +309,7 @@ Messages go to `https://` addresses on the internet only. For a program on a com
 
 Ten wrong passwords in a row lock an account for 15 minutes, and every five more do so again. From the network they came from, the wait grows to 30 minutes and then an hour, at most. That also meets the person who knows the password, if someone else in the same office or on the same mobile network types wrong ones. Signing in from another network helps then, and a new password ends every wait.
 
-Someone who manages people or the project's team, and may see everything that this person may, can make a link for a new password on the website. When nobody can, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
+Someone who manages people or the project's team, and may see everything that this person may, can make a link for a new password on the website. If the server sends [e-mail](#e-mail), the person can also ask for one where they sign in. When nobody can help, for example because the only owner forgot the password, run this on the server itself, with the same `--data`, `--keys` and `--database` as `serve`:
 
 ```bash
 obhijatra reset-link rina@example.org
@@ -325,6 +335,7 @@ OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go te
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
 go test ./internal/httpapi -run TestOpenAPI -update                                        # after changing what other programs can use
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
+go test ./internal/mail -run TestWords -update                                             # after changing strings/email.*.json
 ```
 
 Some tests go through every route by themselves. A new route fails them until it has what it needs:

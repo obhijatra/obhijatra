@@ -124,7 +124,7 @@ const groupOfMany = computed(() => {
             <BottomSheet v-model:open="open" :title="question.label?.plain || t('choose_one')">
                 <!-- A dialog hangs outside the frame, whose sizes for a finger and whose direction it needs too. -->
                 <div class="fill-sheet-list fill-sizes" :dir="fill.dir" @keydown.enter="open = false">
-                    <SearchField v-if="searchable" v-model="query" :wait="150" :label="t('choice_search')" />
+                    <SearchField v-if="searchable" v-model="query" :wait="0" :label="t('choice_search')" />
                     <p v-if="!listed.length" role="status" dir="auto">{{ common('no_match') }}</p>
                     <div v-bind="many ? groupOfMany : group">
                         <ChoiceRows
@@ -147,7 +147,7 @@ const groupOfMany = computed(() => {
             <ImageMap v-if="appearance.imageMap" v-bind="{ question, chosen, many }" @choose="choose" />
             <ChoiceMap v-else-if="appearance.map" v-bind="{ question, chosen, many }" @choose="choose" />
             <template v-if="searchable">
-                <SearchField v-model="query" :wait="150" :label="t('choice_search')" />
+                <SearchField v-model="query" :wait="0" :label="t('choice_search')" />
                 <p v-if="chosenNames.length" class="fill-chosen" :dir="fill.dir">
                     <span class="ui-muted" dir="auto">{{ t('chosen') }}</span>
                     {{ ' ' }}

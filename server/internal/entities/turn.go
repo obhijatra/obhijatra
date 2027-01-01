@@ -466,7 +466,7 @@ func (w *turns) mayChange(row store.Entity, h store.EntityChange) (bool, error) 
 	if !known {
 		if can = rows.Allows(w.list, row); !can {
 			var looked, read int
-			if can, looked, read, err = w.t.MovedAwayBy(h.Account, rows, row.Key); err != nil {
+			if can, looked, read, err = w.t.MovedAwayBy(h.Account, w.list, rows, row.Key); err != nil {
 				return false, err
 			}
 			w.looked(looked, read)

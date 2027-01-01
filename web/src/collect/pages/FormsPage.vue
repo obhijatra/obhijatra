@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { FarRequest, FormSummary, ProjectItem, RecordSummary } from '@/device';
-import { formatDateTime, formatRelative, toLocalDigits } from '@/lib/i18n';
+import type { FarRequest, ProjectItem, RecordSummary } from '@/device';
+import { formatDateTime } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
@@ -15,9 +15,9 @@ import Notices from '../parts/Notices.vue';
 import Screen from '../parts/Screen.vue';
 import { engine, person, sync } from '../state/app';
 import { now } from '../state/clock';
-import { byProject, formName, many } from '../state/forms';
+import { byProject, formName, formNote, many, pageOf } from '../state/forms';
 import { useLive } from '../state/live';
-import { comingNote, draftNote, titleOf } from '../state/progress';
+import { draftNote, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // The first page: what the office asks to correct, what was begun, and the forms.
@@ -59,23 +59,6 @@ const nameOf = (r: Pick<RecordSummary, 'form'>) => {
 function farTitle(r: FarRequest): string {
     const form = nameOf(r) || t('record');
     return r.sentAt ? t('record_sent', { form, when: formatDateTime(r.sentAt, 'day') }) : form;
-}
-
-function note(form: FormSummary): string {
-    const coming = sync.value ? comingNote(form, sync.value) : '';
-    if (!form.ready) return coming;
-    if (form.item.state === 'closing') return t('form_closing');
-    if (form.sealingQuestion === 'first') return t('form_keys_first');
-    if (form.sealingQuestion === 'none_left') return t('form_keys_none');
-    const version = t('form_version', { version: toLocalDigits(form.item.version || '1') });
-    const sealed = form.sealing.mode === 'e2ee' ? t('form_e2ee') : '';
-    return [version, coming, sealed].filter(Boolean).join(' · ');
-}
-/** Where pressing a form leads: nowhere while nothing can be begun with it. */
-function pageOf({ id, ready, item, sealing, sealingQuestion }: FormSummary): { to?: string } {
-    if (ready === null || item.state !== 'open') return {};
-    if (sealingQuestion === 'first') return { to: `/keys/${id}` };
-    return sealingQuestion === 'none_left' && !sealing.keys.length ? {} : { to: `/fill/new/${id}` };
 }
 
 const looking = ref(false);
@@ -120,15 +103,7 @@ async function look() {
                             :to="`/fill/draft/${r.id}`"
                             :icon="iconEditNote"
                             :title="titleOf(r)"
-                            :note="
-                                draftNote(
-                                    r,
-                                    t('draft_from', {
-                                        form: nameOf(r),
-                                        when: formatRelative(r.updatedAt, now),
-                                    }),
-                                )
-                            "
+                            :note="draftNote(r, nameOf(r), now)"
                         />
                     </ul>
                     <Button v-if="data.drafts.length > 3" kind="text" to="/drafts">{{
@@ -138,6 +113,7 @@ async function look() {
                 <SearchField
                     v-if="data.forms.length > many || search"
                     v-model="search"
+                    :wait="0"
                     :label="t('forms_search')"
                 />
                 <section v-for="p in shown" :key="p.id" class="a-section">
@@ -149,7 +125,7 @@ async function look() {
                             v-bind="pageOf(f)"
                             :icon="f.ready ? iconDescription : iconDownload"
                             :title="formName(f)"
-                            :note="note(f)"
+                            :note="formNote(f, sync)"
                         />
                     </ul>
                 </section>

@@ -200,8 +200,41 @@
     <string name="collect_list_found" formatted="false">{n, plural, =0 {কিছু পাওয়া যায়নি। কম অক্ষর দিয়ে খুঁজে দেখুন।} other {#টি পাওয়া গেছে}}</string>
     <string name="collect_list_none" formatted="false">এই তালিকায় এখনো কোনো এন্ট্রি নেই।</string>
     <string name="collect_list_more" formatted="false">আরও দেখুন</string>
+    <string name="collect_list_search_shown" formatted="false">যা দেখা যাচ্ছে তা দিয়ে খুঁজুন</string>
+    <string name="collect_list_view" formatted="false">কলাম ও ক্রম</string>
+    <string name="collect_list_columns" formatted="false">নামের পাশের কলাম</string>
+    <string name="collect_list_columns_hint" formatted="false">সর্বোচ্চ তিনটি। ফোনে প্রথম দুটি দেখা যায়।</string>
+    <string name="collect_list_columns_none" formatted="false">এই তালিকায় কোনো কলাম নেই।</string>
+    <string name="collect_list_sort" formatted="false">ক্রম</string>
+    <string name="collect_list_sort_name" formatted="false">নাম অনুযায়ী</string>
+    <string name="collect_list_sort_change" formatted="false">শেষ বদলানোগুলো আগে</string>
+    <string name="collect_list_sort_column" formatted="false">{column} অনুযায়ী</string>
+    <string name="collect_list_group" formatted="false">গ্রুপ</string>
+    <string name="collect_list_group_none" formatted="false">গ্রুপ ছাড়া</string>
+    <string name="collect_list_group_rows" formatted="false">{n, plural, other {#টি এন্ট্রি}}</string>
+    <string name="collect_list_filter" formatted="false">শুধু দেখান</string>
+    <string name="collect_list_filter_all" formatted="false">সব এন্ট্রি</string>
+    <string name="collect_list_filter_value" formatted="false">{column} কলামে যা থাকবে</string>
+    <string name="collect_list_filtered" formatted="false">{column}: {value}</string>
+    <string name="collect_list_filter_remove" formatted="false">আবার সব এন্ট্রি দেখান</string>
+    <string name="collect_list_value_none" formatted="false">কিছু লেখা নেই</string>
+    <string name="collect_list_as_at_first" formatted="false">শুরুর মতো দেখান</string>
+    <string name="collect_list_name" formatted="false">নাম</string>
     <string name="collect_entry" formatted="false">এন্ট্রি</string>
     <string name="collect_entry_changed_here" formatted="false">এই ডিভাইসের একটি রেকর্ডে এটি বদলানো হয়েছে। রেকর্ডটি পাঠানো হলে অন্যরাও তা দেখবেন।</string>
+    <string name="collect_entry_changed_at" formatted="false">শেষ বদলানো হয়েছে {when}</string>
+    <string name="collect_entry_forms" formatted="false">এই এন্ট্রি নিয়ে শুরু করুন</string>
+    <string name="collect_entry_forms_none" formatted="false">এই ডিভাইসের কোনো ফর্ম এই এন্ট্রির সঙ্গে মেলে না।</string>
+    <string name="collect_entry_records" formatted="false">এটি নিয়ে আপনার রেকর্ড</string>
+    <string name="collect_entry_records_text" formatted="false">এই ডিভাইসের যেসব খসড়া ও রেকর্ডে এই এন্ট্রি আছে।</string>
+    <string name="collect_entry_facts" formatted="false">যা জানা আছে</string>
+    <string name="collect_unoffered" formatted="false">এই এন্ট্রি এখন বেছে নেওয়া যাচ্ছে না</string>
+    <string name="collect_unoffered_text" formatted="false">“{form}” ফর্মের “{question}” প্রশ্নে শুরুতে “{entry}” দেখানো হয় না। ফর্মটি শুধু কিছু বিকল্প দেখায়, যেমন এই প্রশ্নের আগের কোনো উত্তর অনুযায়ী।</string>
+    <string name="collect_unoffered_gone" formatted="false">“{form}” ফর্মে এখন আর এই তালিকার কোনো এন্ট্রি চাওয়া হয় না।</string>
+    <string name="collect_unoffered_missing" formatted="false">এটি আর এই ডিভাইসে নেই। অফিস হয়তো এটি মুছে ফেলেছে বা অন্য কাউকে দিয়েছে।</string>
+    <string name="collect_unoffered_without" formatted="false">এটি ছাড়াই পূরণ করুন</string>
+    <string name="collect_unoffered_back" formatted="false">এন্ট্রিতে ফিরে যান</string>
+    <string name="collect_unoffered_to_list" formatted="false">তালিকায় ফিরে যান</string>
     <string name="collect_corrected" formatted="false">আপনি এই রেকর্ড সংশোধন করেছেন</string>
     <string name="collect_corrected_short" formatted="false">সংশোধিত</string>
     <string name="collect_corrected_text" formatted="false">এখানে সংশোধনের আগের উত্তরগুলো আছে।</string>

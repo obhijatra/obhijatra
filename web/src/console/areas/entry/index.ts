@@ -21,6 +21,12 @@ export default defineArea({
             component: () => import('./SignInPage.vue'),
         },
         {
+            path: '/forgotten',
+            name: 'forgotten',
+            meta: { plain: true, open: true, title: () => t('forgot_link') },
+            component: () => import('./ForgottenPage.vue'),
+        },
+        {
             path: '/welcome',
             name: 'welcome',
             meta: { plain: true, open: true, title: () => t('welcome') },

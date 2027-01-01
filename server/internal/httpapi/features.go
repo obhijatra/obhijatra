@@ -18,6 +18,7 @@ func (a *API) featureRoutes(records data.Service) {
 	a.surveyAppRoutes()
 	a.serverRoutes()
 	a.backupRoutes()
+	a.mailRoutes()
 	a.keyRoutes()
 	a.hookRoutes()
 	a.openAPIRoutes()

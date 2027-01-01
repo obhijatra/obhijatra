@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -46,9 +47,12 @@ func TestRowAccessAgrees(t *testing.T) {
 		other, _ := testkit.Person(t, s, "Kamal", "", "")
 		long := strings.Repeat("ক", 250)
 		values := []string{"", "Hat", "hat", "Hat ", "%", `\`, "H_t", long, long + "x", strings.Repeat("\u09df ", 1000), "ম\u09dfমনসিংহ", "ম\u09af\u09bcমনসিংহ", strings.Repeat("\u09af\u09bc ", 1000)}
-		settings := []store.ListSettings{{Access: "all"}, {Access: "match", Property: "village", PersonProperty: "area"}}
+		values = append(values, "Hat Char", "Char  Hat ", "Cox's Bazar", "Char Cox's Bazar Hat", "Hats", " ", "  ", "ময়মনসিংহ Hat",
+			long+" Hat", strings.Repeat("Char ", 199)+"Hat", strings.Repeat("Char ", 199)+"Hats", strings.Repeat("Char ", 200)+"Hat", `Char % _ \`)
+		settings := []store.ListSettings{{Access: "all"}, {Access: "match", Property: "village", PersonProperty: "area"},
+			{Access: "both", Property: "village", PersonProperty: "area", Several: true}}
 		for _, set := range settings {
-			l := store.List{ID: id.New(), Project: project, Name: "x" + set.Property, Title: "X", Properties: []string{"village", "area"}, Settings: json.RawMessage(store.JSON(set)), CreatedAt: 1}
+			l := store.List{ID: id.New(), Project: project, Name: "x" + set.Access, Title: "X", Properties: []string{"village", "area"}, Settings: json.RawMessage(store.JSON(set)), CreatedAt: 1}
 			var writes []store.EntityWrite
 			for i, v := range values {
 				for _, owner := range []string{"", me.ID, other.ID} {
@@ -105,9 +109,19 @@ func TestRowAccessAgrees(t *testing.T) {
 				if !slices.Equal(got, want) || !slices.Equal(keys, wantKeys) {
 					t.Errorf("%s: %d and %d rows, want %d", name, len(got), len(keys), len(want))
 				}
+				// In the history of the rows it is the same, except that a property counts after it was removed.
+				var ever map[string]bool
+				err = s.DB.Read(context.Background(), func(tx *store.Tx) (err error) {
+					ever, err = tx.EverAllowed(l, may, slices.Sorted(maps.Values(key)))
+					return err
+				})
+				if had := slices.Sorted(maps.Keys(ever)); err != nil || name != "a removed property" && !slices.Equal(had, wantKeys) {
+					t.Errorf("%s: %d rows were allowed, want %d (%v)", name, len(had), len(want), err)
+				}
 			}
 			for _, v := range values {
 				check("match "+v, store.MatchingRows("village", v))
+				check("own, or match "+v, store.OwnRows(me.ID).Or(store.MatchingRows("village", v)))
 				grants := []authz.Grant{
 					{Project: project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.Rows{Kind: "own"}},
 					{Project: project, Caps: []authz.Cap{authz.ListRead}, Rows: authz.Rows{Kind: "match", Field: "area", Property: "area"}},
@@ -126,6 +140,47 @@ func TestRowAccessAgrees(t *testing.T) {
 			check("no scope", store.ScopeRows(authz.Scope{}))
 		}
 	})
+}
+
+// A property can hold several values, of which each counts for itself and none for a part of it.
+func TestSeveralValuesInAProperty(t *testing.T) {
+	long := strings.Repeat("x", 995)
+	l := store.List{Properties: []string{"team"}}
+	for _, c := range []struct {
+		row, person string
+		one, any    bool
+	}{
+		{"North", "North", true, true},
+		{"North South", "North", false, true},
+		{"North South", "South", false, true},
+		{"North South", "North South", true, true},
+		{"North  South ", "South", false, true},
+		{"North South", "Nor", false, false},
+		{"North South", "th So", false, false},
+		{"North-South", "North", false, false},
+		{"East North A", "North A", false, true},
+		// What a person has is one value, and not one for each of its words.
+		{"North", "North South", false, false},
+		{"South North", "North South", false, false},
+		{"North", "North ", false, true},
+		{"", "", false, false},
+		{" ", " ", true, false},
+		{"ম\u09dfমনসিংহ Hat", "ম\u09af\u09bcমনসিংহ", false, true},
+		{long + " ab", "ab", false, true},
+		{long + "y ab", "ab", false, false}, // stands where nothing counts any more
+		{long + " abc", "ab", false, false}, // is cut off, but not for that another value
+	} {
+		for _, several := range []bool{false, true} {
+			l.Settings = json.RawMessage(store.JSON(store.ListSettings{Access: "match", Property: "team", PersonProperty: "team", Several: several}))
+			want := c.one
+			if several {
+				want = c.any
+			}
+			if got := store.MatchingRows("team", c.person).Allows(l, store.Entity{Data: map[string]string{"team": c.row}}); got != want {
+				t.Errorf("%.20q for %q, several %v: %v", c.row, c.person, several, got)
+			}
+		}
+	}
 }
 
 func TestSaveEntitiesInTheWrongOrder(t *testing.T) {

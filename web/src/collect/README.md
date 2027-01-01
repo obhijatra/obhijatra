@@ -25,6 +25,8 @@ It is the screens and little more: keys, encrypted stores and sending are in [`.
 - **A lock saves first.** A form that is open when the app locks keeps what was typed, and opens again at the same question.
 - **A new version never waits inside the browser.** The service worker takes over as soon as it has all files and goes on handing out the version in use, until a page asks for the new one. A worker that waits gets lost when Firefox is closed meanwhile, and the app would then not open without a connection (seen in half of the test runs).
 - **Nothing of the server's answers in the cache.** The service worker touches only the files of the app; `/api` and `/osp` pass it by.
+- **A list can have 50,000 entries.** Its page (`pages/ListPage.vue`) goes through them once for each step (`state/lists.ts`) and draws only what is near the screen (`parts/LongList.vue`). A test measures it with 20,000 entries on a processor six times slower.
+- **Work from an entry of a list** (`state/entry.ts`, docs/decisions/0021): which forms go with an entry is read from the forms. A form never begins without the choice that somebody came with: if the question does not offer the entry, the page says so.
 - Pages load when they are opened. A module that watches `engine` may therefore arrive after somebody has unlocked: such a watch is always `immediate`.
 - What a person should know, and what they can do about it, is a notice in `state/notices.ts`, the most pressing one first.
 

@@ -114,6 +114,7 @@ const it = test.extend<object, { town: Town }>({
             const renewing = await owner.colleague({ name: 'Farida Yasmin' });
             const link = await owner.call('POST /api/v1/people/{person}/link', {
                 path: { person: rahima.id },
+                body: {},
             });
 
             const [bare, young, strict, saved] = await Promise.all([

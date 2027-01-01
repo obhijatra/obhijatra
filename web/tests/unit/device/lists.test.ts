@@ -82,7 +82,9 @@ describe('lists without a connection', () => {
         expect((await table(f)).map((r) => r[4])).toEqual(branches);
         const view = await f.do(() => f.vault.rows.list('list-1'));
         expect([view.size, view.has(palm)]).toEqual([2, true]);
-        expect(view.find('palm')).toEqual([{ uuid: palm, label: 'Palm 3 m' }]);
+        expect(view.names().filter((r) => r.label.startsWith('Palm'))).toEqual([
+            { uuid: palm, label: 'Palm 3 m' },
+        ]);
         expect(await f.do(() => f.vault.rows.row('list-1', palm))).toMatchObject({
             uuid: palm,
             label: 'Palm 3 m',
@@ -90,6 +92,27 @@ describe('lists without a connection', () => {
             trunk: 0,
             data: { tree_name: 'Palm', height: '4' },
         });
+    });
+
+    it('say when they were changed here, and which records are about which row', async () => {
+        const f = await ready();
+        f.world.network = noNetwork;
+        const begun = f.world.now;
+        f.world.now += 5 * minute;
+        const { id: draft } = await f.draft({ form: 'visit', xml: visit(oak, '13', await shownOf(f, oak)) });
+        const about = async (row: string) =>
+            (await f.do(() => f.vault.records.list('draft', 'final', 'sent')))
+                .filter((r) => r.about.includes(row))
+                .map((r) => `${r.state} ${r.id === draft ? 'draft' : r.form}`);
+        expect([await about(oak), await about(palm)]).toEqual([['draft draft'], []]);
+        // The person has chosen another one.
+        await f.do(() => f.vault.records.save(draft, { xml: newTree(palm, 'Palm', '3')(''), title: '' }));
+        expect([await about(oak), await about(palm)]).toEqual([[], ['draft draft']]);
+        await visits(f, oak, '14');
+        expect([await about(oak), await about(palm)]).toEqual([['waiting visit'], ['draft draft']]);
+        const [changed] = await f.do(() => f.vault.rows.lines('list-1', ['height']));
+        expect(changed).toMatchObject({ uuid: oak, values: ['14'] });
+        expect(changed!.at).toBeGreaterThanOrEqual(begun + 5 * minute);
     });
 
     it('do not change for a draft, nor for a list of another project', async () => {
@@ -207,6 +230,22 @@ describe('what this device changed', () => {
         await f.sync();
         expect(await plain(f)).toEqual([`${oak},Old oak,4,4,Old oak,14`]);
         expect(await branchOf(f, oak)).not.toBe(branch);
+    });
+
+    it('does not go because a record of another form with the same ID was dealt with', async () => {
+        const f = await ready();
+        f.server.lists = () => 'waiting';
+        const mine = await visits(f, oak, '13');
+        await f.sync();
+        const [device] = f.server.devices.values();
+        const twin = { instance: mine.instance, form: 'other', state: 'received', note: '', revision: 1 };
+        f.server.put('submission', 'z-twin', { ...twin, may_edit: false, lists: 'done' }, device!.account);
+        await f.sync();
+        await f.sync();
+        expect(await plain(f)).toEqual([`${oak},Oak,2,1,Oak,13`]);
+        f.server.review(mine.instance, 'received', { lists: 'done' });
+        await f.sync();
+        expect(await plain(f)).toEqual([`${oak},Oak,1,1,Oak,12`]);
     });
 
     it('goes when all of it is dealt with, and not piece by piece', async () => {

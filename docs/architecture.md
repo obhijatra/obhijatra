@@ -91,6 +91,7 @@ internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
 internal/entities    shared lists, cases, conflict rules
 internal/people      accounts, signing in, invitations, roles, keys for programs
+internal/mail        the few messages that the server sends by e-mail, if that is set up
 internal/live        polls, quizzes, word clouds, ideas and audience questions, kept in memory while a session runs
 internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
@@ -110,7 +111,7 @@ Not built yet, so that none of it can be used today:
 
 ```
 internal/relay       office server to parent server, with the same sync protocol
-in internal/ops      a check of the data, e-mail
+in internal/ops      a check of the data
 ```
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.

@@ -466,7 +466,29 @@ test('Rules, columns and the forms of a list', async ({ open, owner }) => {
     await page.getByRole('radio', { name: 'Each person gets the rows of their area' }).check();
     await page.getByRole('button', { name: 'Save the rules' }).click();
     await expect(page.getByText('Choose the column that says where a row belongs.')).toBeVisible();
-    await page.getByRole('radio', { name: 'Each person gets the rows given to them' }).check();
+    // One of two ways is enough, and a column can name several teams.
+    await page
+        .getByRole('radio', { name: 'Each person gets the rows given to them and those of their area' })
+        .check();
+    await page.getByRole('combobox', { name: 'Column of the list' }).selectOption('village');
+    await page.getByRole('textbox', { name: 'Detail of the person' }).fill('team');
+    const several = page.getByRole('checkbox', { name: /The column can hold several values/ });
+    await several.check();
+    await expect(several).toHaveAccessibleDescription(/detail of a person is always one value/);
+    await page.getByRole('button', { name: 'Save the rules' }).click();
+    await said(page, 'The rules are saved');
+    const rules = async () =>
+        (await owner.call('GET /api/v1/lists/{list}', { path: { list: village.list } })).settings;
+    expect(await rules()).toMatchObject({
+        access: 'both',
+        property: 'village',
+        person_property: 'team',
+        several: true,
+    });
+    await page.reload();
+    await expect(several).toBeChecked();
+    await page.getByRole('radio', { name: /^Each person gets the rows given to them(?! and)/ }).check();
+    await expect(several).toHaveCount(0);
     await page.getByRole('radio', { name: 'The value in the list stays until somebody chooses' }).check();
     await page.getByRole('button', { name: 'Save the rules' }).click();
     await said(page, 'The rules are saved');

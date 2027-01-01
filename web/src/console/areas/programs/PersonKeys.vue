@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
+import { watch } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Person } from '@/lib/api/types.gen';
 import { useAsync } from '@/ui/use/async';
@@ -17,6 +18,11 @@ const state = useAsync(async (signal) => {
     ]);
     return { keys, projects };
 });
+// The keys end with an old password, and the page then reads the person again.
+watch(
+    () => props.person,
+    () => state.run(),
+);
 </script>
 
 <template>

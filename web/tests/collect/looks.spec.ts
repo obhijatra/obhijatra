@@ -143,6 +143,11 @@ for (const look of LOOKS) {
                 });
             const file = [{ name: 'trees.csv', list: trees }];
             await office.form('Visit a tree', conformanceForm('entity-change'), file);
+            const tall = conformanceForm('entity-change').replace(
+                '/root/item"',
+                '/root/item[height &gt; 9]"',
+            );
+            await office.form('Measure a tall tree', tall.replace('id="entity-change"', 'id="tall"'), file);
             const homes = await office.form('Home visit', visitForm);
             const secret = await office.form(
                 'Health of mothers',
@@ -275,9 +280,37 @@ for (const look of LOOKS) {
             await page.getByRole('link', { name: /trees/ }).click();
             await page.getByText('Old oak').waitFor();
             await shot('list');
+            await press('list_view');
+            const sheet = page.getByRole('dialog');
+            for (const c of ['tree_name', 'height']) await sheet.getByLabel(c).check();
+            await sheet.getByLabel(say('list_group'), { exact: true }).selectOption('height');
+            await shot('list-look');
+            await sheet.locator('.ui-sheet-actions .ui-button').last().click();
+            await page.locator('.a-group button').click();
+            await page.getByText('Old oak').first().waitFor();
+            await shot('list-columns');
             await page.getByRole('link', { name: 'Old oak' }).click();
-            await page.getByText('tree_name').waitFor();
+            await page.locator('dt', { hasText: 'tree_name' }).waitFor();
             await shot('entry');
+            await page.getByRole('link', { name: 'Measure a tall tree' }).click();
+            await page.getByRole('alert').waitFor();
+            await shot('entry-unoffered');
+            await page.goBack();
+            // A draft and a finished record about it.
+            for (const ready of [false, true]) {
+                await page.getByRole('link', { name: 'Visit a tree' }).first().click();
+                await press('next');
+                await page.getByLabel('Height now').fill('8');
+                await press(ready ? 'next' : 'save_and_close');
+                if (ready) {
+                    await press('finalise');
+                    await page.locator('.a-finished').waitFor();
+                    await press('close');
+                }
+                await page.getByRole('heading', { name: say('entry_records') }).waitFor();
+            }
+            await page.getByText(say('state_sent'), { exact: true }).waitFor();
+            await shot('entry-records');
             await page.goBack();
             await page.goBack();
             await to('/more');

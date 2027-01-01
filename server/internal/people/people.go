@@ -50,6 +50,7 @@ var (
 	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
 	ErrSecondStep    = errors.New("person_needs_second_step")
+	ErrOwnPassword   = errors.New("own_password")
 	ErrNotCollecting = errors.New("not_collecting")
 )
 
@@ -59,7 +60,12 @@ const PasswordMin = 10
 const day = 24 * time.Hour
 
 // Service applies the rules.
-type Service struct{ Site *site.Site }
+type Service struct {
+	Site *site.Site
+	// Changed hears of everybody whose password is another one now, after that was saved. It is not for a first
+	// password. Nil means nobody.
+	Changed func(store.Account)
+}
 
 // Origin says where a request came from, for the sign-in history and audit log.
 type Origin struct {
@@ -483,6 +489,7 @@ func (s Service) ChangePassword(ctx context.Context, a store.Account, old, new, 
 		if err := t.DeleteCodes(a.ID); err != nil {
 			return err
 		}
+		s.tell(t, a)
 		return audit.Append(t, s.Site.Clock.Ms(), authz.Principal{Kind: "account", Account: a.ID}, audit.Event{Action: "account.password_changed", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 	})
 }
@@ -711,10 +718,11 @@ func (s Service) MayActAs(t *store.Tx, who authz.Principal, account string) erro
 	return covers(who, gs, a.Properties)
 }
 
-// mayMake decides who may make a password link (kind "invite" or "reset") or a device code ("enrol")
-// for a person. It is asked when one is made and again when it is used, which can be days later. Making
-// one is the job of people managers, and of those who look after the team or its devices in a project
-// where the person works now. Either one lets its holder act as that person.
+// mayMake decides who may make a password link (kind "invite" or "reset"; "forgot" is made in the name of
+// the person) or a device code ("enrol") for a person. It is asked when one is made and again when it is
+// used, which can be days later. Making one is the job of people managers, and of those who look after
+// the team or its devices in a project where the person works now. Either one lets its holder act as that
+// person.
 func (s Service) mayMake(t *store.Tx, who authz.Principal, kind, account string) error {
 	a, gs, err := s.rights(t, account)
 	if err != nil {
@@ -796,7 +804,8 @@ func (s Service) mayMove(t *store.Tx, who authz.Principal, old, new store.Accoun
 }
 
 // Update changes a person's name, address, language, status or properties. Disabling someone signs
-// them out everywhere at once and cancels their codes and links.
+// them out everywhere at once and cancels their codes and links. Another address ends the links for a password:
+// they may lie in the mailbox of the earlier one, which can be a stranger's after a mistake in typing.
 func (s Service) Update(ctx context.Context, who authz.Principal, n store.Account, from Origin) error {
 	var err error
 	if n.Name, err = cleanName(n.Name); err != nil {
@@ -834,6 +843,10 @@ func (s Service) Update(ctx context.Context, who authz.Principal, n store.Accoun
 			if err := t.DeleteCodes(n.ID); err != nil {
 				return err
 			}
+		} else if n.Email != old.Email {
+			if err := t.DeleteLinks(n.ID); err != nil {
+				return err
+			}
 		}
 		if err := s.rightsChanged(t, n.ID); err != nil {
 			return err
@@ -860,24 +873,59 @@ func changed(old, new map[string]string) []string {
 	return names
 }
 
-// Invite makes a single-use link for someone to choose a password ("invite" for the first time,
-// "reset" later).
-func (s Service) Invite(ctx context.Context, who authz.Principal, account string, from Origin) (token, kind string, expires int64, err error) {
+// Invite makes a single-use link for someone to choose a password ("invite" for the first time, "reset" for
+// somebody who has or had one). With endOld the password that they have ends at once, and so does everything that
+// somebody who knows it may have: every browser is signed out, earlier codes and links stop working, and so do the
+// keys for programs, for the password was enough to make one. Connected devices stay; they are disconnected on their
+// own page.
+func (s Service) Invite(ctx context.Context, who authz.Principal, account string, endOld bool, from Origin) (token, kind string, expires int64, err error) {
 	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
-		if err == nil {
-			token, kind, expires, err = s.invite(t, who, a, from)
+		if err != nil {
+			return err
 		}
-		return err
+		if endOld = endOld && a.PasswordHash != ""; endOld {
+			if who.Account == a.ID {
+				return ErrOwnPassword // they would lock themselves out, and have a page for a new one
+			}
+			if err := t.DeleteCodes(a.ID); err != nil {
+				return err
+			}
+			a.PasswordHash, a.PasswordEndedAt = "", s.Site.Clock.Ms() // as it will be, for the link
+		}
+		if token, kind, expires, err = s.invite(t, who, a, from); err != nil || !endOld {
+			return err
+		}
+		if err := s.keepOwner(t, func() error { return t.EndPassword(a.ID, a.PasswordEndedAt) }); err != nil {
+			return err
+		}
+		if err := t.EndSessions(a.ID, ""); err != nil {
+			return err
+		}
+		keys, err := t.APIKeys(a.ID)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			if err := s.revokeKey(t, who, k, from); err != nil {
+				return err
+			}
+		}
+		return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.password_ended", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 	})
 	return token, kind, expires, err
 }
 
+// invite makes the link. Earlier ones for this person end, whoever made them: a new one is often made because an
+// earlier one has got into the wrong hands.
 func (s Service) invite(t *store.Tx, who authz.Principal, a store.Account, from Origin) (token, kind string, expires int64, err error) {
 	token, kind = id.Token(24), "invite"
+	// Who has no password has no other way in than this link, and may be away for some days.
 	life := 7 * day
 	if a.PasswordHash != "" {
 		kind, life = "reset", day
+	} else if a.PasswordEndedAt > 0 {
+		kind = "reset"
 	}
 	if err := s.mayMake(t, who, kind, a.ID); err != nil {
 		return "", "", 0, err
@@ -888,9 +936,12 @@ func (s Service) invite(t *store.Tx, who authz.Principal, a store.Account, from 
 	if a.Email == "" {
 		return "", "", 0, ErrEmail
 	}
+	if err := t.DeleteLinks(a.ID); err != nil {
+		return "", "", 0, err
+	}
 	now := s.Site.Clock.Ms()
 	expires = now + life.Milliseconds()
-	if err := t.CreateCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: a.ID, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
+	if err := t.AddCode(store.Code{Hash: s.hash("password", token), Kind: kind, Account: a.ID, CreatedBy: who.Account, CreatedAt: now, ExpiresAt: expires}); err != nil {
 		return "", "", 0, err
 	}
 	return token, kind, expires, audit.Append(t, now, who, audit.Event{Action: "account." + kind + "_link", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
@@ -950,33 +1001,26 @@ func (s Service) AddHere(ctx context.Context, name, email, role string) (a store
 // Invitation tells the holder of a link whose account it is for.
 func (s Service) Invitation(ctx context.Context, token string) (a store.Account, err error) {
 	err = s.Site.DB.Read(ctx, func(t *store.Tx) error {
-		now := s.Site.Clock.Ms()
-		c, err := t.PeekCode(s.hash("password", token), "invite", now)
-		if errors.Is(err, store.ErrNotFound) {
-			c, err = t.PeekCode(s.hash("password", token), "reset", now)
-		}
-		if err != nil {
-			return codeErr(err)
-		}
-		a, err = s.holder(t, c)
+		_, a, err = s.peek(t, token, links...)
 		return err
 	})
 	return a, err
 }
 
-// spend uses up a code and returns whose it is.
-func (s Service) spend(t *store.Tx, hash string, kinds ...string) (store.Account, error) {
+// spend uses up a code and returns whose it is, and of which kind it was.
+func (s Service) spend(t *store.Tx, hash string, kinds ...string) (a store.Account, kind string, err error) {
 	for _, kind := range kinds {
 		c, err := t.UseCode(hash, kind, s.Site.Clock.Ms())
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return store.Account{}, err
+			return a, kind, err
 		}
-		return s.holder(t, c)
+		a, err = s.holder(t, c)
+		return a, kind, err
 	}
-	return store.Account{}, ErrCodeInvalid
+	return a, "", ErrCodeInvalid
 }
 
 // holder returns whose account a code opens. A code waits for days, so everything that allowed it is
@@ -1022,9 +1066,13 @@ func (s Service) Accept(ctx context.Context, token, password string, from Origin
 		return err
 	}
 	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		a, err = s.spend(t, s.hash("password", token), "invite", "reset")
+		var kind string
+		a, kind, err = s.spend(t, s.hash("password", token), links...)
 		if err != nil {
 			return err
+		}
+		if kind != "invite" {
+			s.tell(t, a)
 		}
 		if err := t.SetPassword(a.ID, h); err != nil {
 			return err
@@ -1081,7 +1129,8 @@ func (s Service) EnrolHash(code string) string { return s.hash("enrol", id.Norma
 // UseEnrolCode spends an enrolment code and returns whose device it connects. It is the only way to
 // spend one, because it checks again that the code may still be used.
 func (s Service) UseEnrolCode(t *store.Tx, code string) (store.Account, error) {
-	return s.spend(t, s.EnrolHash(code), "enrol")
+	a, _, err := s.spend(t, s.EnrolHash(code), "enrol")
+	return a, err
 }
 
 // SaveRole creates or changes a role made by an administrator.

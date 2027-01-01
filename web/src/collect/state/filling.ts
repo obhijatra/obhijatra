@@ -7,13 +7,15 @@ import { metaIn } from '@/engine/xml';
 import type { FormSource, OpenedForm } from '@/fill';
 import { formatDateTime } from '@/lib/i18n/format';
 import { t } from '../words';
+import type { About } from './about';
 import { filesOf, firstAnswer, inMyLanguage, languageOf, namedIn, sourceOf, storeFiles } from './answers';
+import { choose, questionFor } from './entry';
 import { formName } from './forms';
 
 // One record on its way from the first answer to the outbox, whatever happens to the tab meanwhile.
 
 /** What to open: a form for a new record, a draft, or a finished record to correct. */
-export type Task = { form: string } | { draft: string } | { corrects: string };
+export type Task = { form: string; about?: About | undefined } | { draft: string } | { corrects: string };
 
 interface Where {
     at: string | null;
@@ -35,8 +37,21 @@ interface Plan {
     sealed: boolean;
     /** The office wants that people send the records of this form themselves. */
     byHand: boolean;
+    /**
+     * The entry of a list with which this record begins, and the question that it answers, if there is one. Its label is
+     * null if it is not on this device.
+     */
+    start?: { row: string; label: string | null; question: string | null };
     /** A draft as it was when it was opened here, with the IDs of its files. */
     before?: Answers & { files: string[] };
+}
+
+/** Why a form cannot begin with an entry of a list. */
+export interface Unoffered {
+    /** What the question is called that does not offer it; empty if there is none. */
+    question: string;
+    /** What the entry is called; null if it is not on this device any more, which is the reason then. */
+    entry: string | null;
 }
 
 const lastOf = (form: string) => `last|${form}`;
@@ -98,6 +113,12 @@ export class Filling {
                 if (form.sealingQuestion === 'first') throw new DeviceError('keys_not_accepted');
                 const last = (await library.setting<string>(lastOf(form.id))) ?? null;
                 const language = await library.setting<string>(languageOf(form.id));
+                const { about } = task;
+                const start = about && {
+                    row: about.row,
+                    label: (await vault.rows.row(about.list, about.row))?.label ?? null,
+                    question: await questionFor(vault, form.ready, about.list),
+                };
                 return {
                     form: form.id,
                     version: form.ready,
@@ -108,6 +129,7 @@ export class Filling {
                     title: formName(form),
                     sealed: form.sealing.mode === 'e2ee',
                     byHand: !form.item.settings.auto_send,
+                    ...(start && { start }),
                 };
             }
             const id = 'draft' in task ? task.draft : task.corrects;
@@ -171,11 +193,23 @@ export class Filling {
         return filling;
     }
 
-    /** Call when the form is on screen. */
-    opened(form: OpenedForm): void {
+    /**
+     * Call before the form is on screen. Returns why it cannot begin with the entry that was asked for; the form must
+     * not be shown then.
+     */
+    opened(form: OpenedForm): Unoffered | null {
         this.session = form.session;
-        const { options } = this.plan;
+        const { options, start } = this.plan;
         if (!options.language && !options.draft?.language) inMyLanguage(form);
+        if (!start) return null;
+        const { question, row, label } = start;
+        if (question && choose(form.session, question, row)) {
+            // Nobody has answered anything yet.
+            this.changed = false;
+            return null;
+        }
+        const node = question ? form.session.find(question) : null;
+        return { question: node?.label?.plain ?? '', entry: label };
     }
 
     /** Resolves when the answers are on the disk. A form that was only looked at leaves nothing behind. */

@@ -36,6 +36,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/links"
 	"github.com/obhijatra/obhijatra/server/internal/live"
+	"github.com/obhijatra/obhijatra/server/internal/mail"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/people"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -50,6 +51,8 @@ type API struct {
 	Links  *links.Service
 	// Backups makes the backups that somebody asks for.
 	Backups *backup.Runner
+	// Mail sends the server's messages, if somebody has set that up. Stop it before the site is closed.
+	Mail *mail.Service
 	// Hooks looks after webhooks. Sending their messages is for the program that runs the server.
 	Hooks *hooks.Service
 	// Chores are the small jobs of the server. It may be nil.
@@ -83,8 +86,9 @@ func NewWith(s *site.Site, audience *live.Service) *API { return newAPI(s, data.
 
 // newAPI is New with a record service of the caller's own, for tests.
 func newAPI(s *site.Site, records data.Service, audience *live.Service) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Links: links.New(s, records), Backups: backup.New(s), Hooks: hooks.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
+	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Links: links.New(s, records), Backups: backup.New(s), Hooks: hooks.New(s), Mail: mail.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.Links.Network = func(r *http.Request) string { return people.Origin{IP: a.ip(r)}.Network() }
+	a.People.Changed = a.passwordChanged
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()
@@ -164,6 +168,7 @@ type Access struct {
 	cap     authz.Cap
 	project func(t *store.Tx, r *http.Request) (string, error)
 	confirm bool
+	whole   bool
 	early   bool
 	secret  bool
 	// program describes the route to programs; nil for one that is not for them.
@@ -186,6 +191,9 @@ func Project(c authz.Cap, find func(t *store.Tx, r *http.Request) (string, error
 
 // Confirmed also needs the person to have entered their password in the last 10 minutes.
 func (a Access) Confirmed() Access { a.confirm = true; return a }
+
+// Whole also needs every other right on the server, for good: see authz.Whole.
+func (a Access) Whole() Access { a.whole = true; return a }
 
 // BeforeSecondStep also lets in people who must add a second step and have not yet. Only for what they
 // need to do that and to look after their own account.
@@ -594,6 +602,9 @@ func (a *API) decide(t *store.Tx, r *Req) (err error) {
 	if err != nil && r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
 		// Do not confirm that a project the person cannot see exists.
 		return store.ErrNotFound
+	}
+	if err == nil && access.whole && !authz.Whole(r.Who) {
+		return authz.ErrDenied
 	}
 	return err
 }

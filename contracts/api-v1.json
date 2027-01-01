@@ -2749,15 +2749,19 @@
         "properties": {
           "access": {
             "type": "string",
-            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them), \"match\" (rows whose `property` equals the person's `person_property`) or \"both\" (rows for which either holds)."
           },
           "property": {
             "type": "string",
-            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them), \"match\" (rows whose `property` equals the person's `person_property`) or \"both\" (rows for which either holds)."
           },
           "person_property": {
             "type": "string",
-            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them), \"match\" (rows whose `property` equals the person's `person_property`) or \"both\" (rows for which either holds)."
+          },
+          "several": {
+            "type": "boolean",
+            "description": "`several` means that `property` can hold several values, with spaces between: a row is for everybody whose own value is one of them."
           },
           "approval": {
             "type": "boolean",

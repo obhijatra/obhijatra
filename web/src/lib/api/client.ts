@@ -31,7 +31,7 @@ type Harmless =
     | `POST /api/v1/${'me' | 'people/{person}' | 'projects/{project}/team/{person}'}/enrolment`
     | `POST /api/v1/${'people/{person}' | 'projects/{project}/team/{person}'}/link`
     | `POST /api/v1/me/${'confirm' | 'second-step'}`
-    | `POST /api/v1/${'setup' | 'login' | 'logout' | 'invitation' | 'invitation/accept'}`;
+    | `POST /api/v1/${'setup' | 'login' | 'logout' | 'invitation' | 'invitation/accept' | 'forgotten'}`;
 /** Everything else that is asked with POST would be there twice. */
 type Once<K> = K extends Harmless ? object : K extends `POST ${string}` ? { attempt: Attempt } : object;
 

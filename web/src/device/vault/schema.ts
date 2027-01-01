@@ -333,7 +333,7 @@ export interface RecordRow {
  */
 export type PastRow = Pick<
     RecordRow,
-    'instance' | 'group' | 'item' | 'finalAt' | 'sentAt' | 'status' | 'receivedIn'
+    'instance' | 'form' | 'group' | 'item' | 'finalAt' | 'sentAt' | 'status' | 'receivedIn'
 >;
 
 export interface BodyRow {
@@ -416,7 +416,7 @@ export interface VaultSchema extends DBSchema {
     chunks: { key: [string, number]; value: Bytes };
     records: { key: string; value: RecordRow; indexes: { state: RecordState; version: string } };
     bodies: { key: string; value: BodyRow };
-    past: { key: string; value: PastRow };
+    past: { key: [form: string, instance: string]; value: PastRow };
     outbox: { key: string; value: PackageRow; indexes: { record: string } };
     /**
      * Packages of end-to-end encrypted records that the server has. Sealed again they would be other
@@ -465,6 +465,18 @@ const vaultMigrations: Migration<VaultSchema>[] = [
         db.createObjectStore('sealed');
     },
     (db) => void db.createObjectStore('past', { keyPath: 'instance' }),
+    // Two forms can give their records the same ID. Until now a note did not say of which form its record was; a
+    // correction that is still here does. Without one only the day on which the record was sent is lost.
+    async (db, tx) => {
+        const old: (Omit<PastRow, 'form'> & { form?: string })[] = await tx.objectStore('past').getAll();
+        const forms = new Map((await tx.objectStore('records').getAll()).map((r) => [r.group, r.form]));
+        db.deleteObjectStore('past');
+        const past = db.createObjectStore('past', { keyPath: ['form', 'instance'] });
+        for (const note of old) {
+            const form = note.form ?? forms.get(note.group);
+            if (form !== undefined) await past.put({ ...note, form });
+        }
+    },
 ];
 
 export const vaultPrefix = 'obhijatra-vault-';

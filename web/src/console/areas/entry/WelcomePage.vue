@@ -11,7 +11,7 @@ import PasswordField from '@/ui/PasswordField.vue';
 import { useAsync } from '@/ui/use/async';
 import { useSubmit } from '../../form';
 import PlainFrame from '../../frame/PlainFrame.vue';
-import { enter, me } from '../../session';
+import { enter, me, status } from '../../session';
 import { t } from '../../words';
 
 // Where a link for a password leads: the first one of somebody who was invited, or a new one. The
@@ -56,9 +56,14 @@ const form = useSubmit(
         <template v-else-if="spent || !token">
             <div>
                 <h1 class="ui-headline-s" tabindex="-1">{{ t('link_spent') }}</h1>
-                <p class="ui-muted">{{ t('link_spent_text') }}</p>
+                <p class="ui-muted">{{ t(status?.mail ? 'link_spent_mail' : 'link_spent_text') }}</p>
             </div>
-            <Button kind="outlined" size="l" block to="/sign-in">{{ t('to_sign_in') }}</Button>
+            <div class="ui-stack">
+                <Button v-if="status?.mail" kind="filled" size="l" block to="/forgotten">
+                    {{ t('forgot_link') }}
+                </Button>
+                <Button kind="outlined" size="l" block to="/sign-in">{{ t('to_sign_in') }}</Button>
+            </div>
         </template>
         <AsyncView v-else v-slot="{ data }" :of="invitation">
             <div class="ui-stack-l">

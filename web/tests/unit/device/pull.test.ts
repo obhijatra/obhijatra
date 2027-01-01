@@ -313,6 +313,30 @@ describe('pulling', () => {
         expect(await csv('people.csv')).toBe('name,label,__version,__trunkVersion,__branchId\r\n');
     });
 
+    it('gives a table the columns that it asks for, and when each row was changed', async () => {
+        const f = await Field.ready((s) => {
+            addList(s);
+            addRow(s, 1, { at: 1_700_000_000_000, data: { village: 'South' } });
+            addRow(s, 2, { data: { age: '41', constructor: 'x' } });
+        });
+        const lines = (columns: string[]) => f.do(() => f.vault.rows.lines('list-1', columns));
+        const line = (n: number, at: number, ...values: string[]) => ({
+            uuid: uuidOf(n),
+            label: `Person ${n}`,
+            at,
+            values,
+        });
+        // A row of which the server does not say when it was changed has 0.
+        expect(await lines(['village', 'age'])).toEqual([
+            line(1, 1_700_000_000_000, 'South', ''),
+            line(2, 0, '', '41'),
+        ]);
+        expect(await lines(['toString'])).toEqual([line(1, 1_700_000_000_000, ''), line(2, 0, '')]);
+        addRow(f.server, 2, { at: 1_700_000_000_001, version: 2 });
+        await f.sync();
+        expect((await lines(['age'])).at(-1)).toEqual(line(2, 1_700_000_000_001, '30'));
+    });
+
     it('fetches the rows of a list once, however many forms use it, and then only what has changed', async () => {
         const f = await Field.empty();
         for (const form of ['form-1', 'form-2']) f.server.addForm(form, listForm);

@@ -162,6 +162,16 @@ Polls and quizzes (**Live sessions** in a project) work without internet too, bu
 - **A visitor's phone** shows a warning instead of the session. It needs step 7 too, with the address on the notice. That takes a few minutes for each phone, so prepare them before the event. While a session is open, its page names the address as well.
 - **For an audience of many visitors** this server is the wrong one. Use one with a name on the internet ([a rented server](rented-server.md)), or let somebody with experience give this one a certificate for a domain name; [how](../../server/README.md#who-can-connect) stands with the server.
 
+## E-mail, if you want it
+
+Without e-mail nothing is missing: you copy the link with which somebody chooses a password, and send or show it yourself. If this office has internet, the server can send it, and people can ask for a new password by themselves.
+
+1. You need an e-mail address for the server, such as `survey@` and the name of your organisation, and from whoever looks after your e-mail: the name of the mail server for sending (SMTP), its port, the kind of encryption, and a user name with a password. Many providers give out a password of its own for programs.
+2. Sign in to the website as the owner or as somebody else with every right on the server. Open **Settings**, press **Set up e-mail**, enter them, and press **Save**.
+3. Press **Send a trial message**. It goes to your own address. If it does not work, the page says why.
+
+The links in the messages lead to the address of this server. So they open only where the server can be reached: in an office, on its Wi-Fi. The password of the mail server is kept encrypted. It is in the backups too, and is of no use there without the code on your paper.
+
 ## From now on
 
 The commands below are for Linux, Raspberry Pi and macOS. **On Windows**, open **Terminal** as administrator and type them without the word `sudo`.
@@ -190,7 +200,7 @@ On Windows leave out the word `sudo` here too.
 | It opens on some devices only | They are in another Wi-Fi, such as one for guests, or they do not have the certificate: open `http://192.168.1.10` on them. |
 | The address has changed | Do step 2 again, so that the computer gets the old address back. The phones know only that one, and what they have not sent yet can go only there. |
 | The computer is broken or gone | Take another one and do steps 1 to 4 with the same stick. **On a Raspberry Pi do not format the stick again**, or the backups are gone: leave out the step with `mkfs` at the end of this guide. Then stop the new server with `sudo obhijatra stop`, and put the newest backup back with `sudo obhijatra restore --replace` and the name of the file, such as `obhijatra-2027-03-05-0200.zip`. It asks for the code on your paper. |
-| You have forgotten your password | Type `sudo obhijatra reset-link` and your e-mail address on the server. |
+| You have forgotten your password | Type `sudo obhijatra reset-link` and your e-mail address on the server. If the server sends [e-mail](#e-mail-if-you-want-it), press **Forgotten password** where you sign in. |
 
 ## A memory stick on a Raspberry Pi
 

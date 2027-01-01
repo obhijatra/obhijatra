@@ -31,6 +31,7 @@ import (
 // Routes that use another method than GET but change nothing, so they need no entry in the audit log.
 var changeNothing = []string{
 	"POST /api/v1/invitation",
+	"POST /api/v1/forgotten", // the entry comes after the answer, and only if there is such a person; see TestForgottenPassword
 	"POST /api/v1/audit/check",
 	"POST /api/v1/forms/{form}/submissions/query",
 	"POST /api/v1/forms/{form}/submissions/points",

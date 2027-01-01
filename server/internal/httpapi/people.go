@@ -16,19 +16,21 @@ func escape(s string) string { return url.PathEscape(s) }
 
 // Person is someone with an account.
 type Person struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Email       string            `json:"email"`
-	Language    string            `json:"language"`
-	Status      string            `json:"status"`
-	CanSignIn   bool              `json:"can_sign_in"`
-	SecondStep  bool              `json:"second_step"`
-	Properties  map[string]string `json:"properties"`
-	Roles       []PersonRole      `json:"roles"`
-	Devices     int               `json:"devices"`
-	CreatedAt   int64             `json:"created_at"`
-	LastLoginAt int64             `json:"last_login_at"`
-	Revision    string            `json:"revision"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	Language  string `json:"language"`
+	Status    string `json:"status"`
+	CanSignIn bool   `json:"can_sign_in"`
+	// PasswordEnded is for somebody who had a password until an administrator ended it, and has chosen no other yet.
+	PasswordEnded bool              `json:"password_ended"`
+	SecondStep    bool              `json:"second_step"`
+	Properties    map[string]string `json:"properties"`
+	Roles         []PersonRole      `json:"roles"`
+	Devices       int               `json:"devices"`
+	CreatedAt     int64             `json:"created_at"`
+	LastLoginAt   int64             `json:"last_login_at"`
+	Revision      string            `json:"revision"`
 }
 
 // PersonRole is a role a person holds. Project is empty for the whole site.
@@ -72,6 +74,16 @@ type LinkOut struct {
 	URL       string `json:"url"`
 	ExpiresAt int64  `json:"expires_at"`
 }
+
+// LinkIn asks for a link to choose a password.
+type LinkIn struct {
+	// EndOld ends the old password at once and signs the person out of every browser.
+	EndOld bool `json:"end_old,omitempty"`
+}
+
+// welcome is the page where somebody chooses a password. The token after it is not sent to any server when the
+// link is opened.
+const welcome = "/welcome#"
 
 // EnrolIn asks for a code to connect a device.
 type EnrolIn struct {
@@ -135,8 +147,11 @@ func (a *API) peopleRoutes() {
 		}
 		return a.person(r, r.Path("person"), "")
 	})
-	route(a, "POST /api/v1/people/{person}/link", Site(authz.PeopleManage).Confirmed(), func(r *Req, _ None) (LinkOut, error) {
-		return a.passwordLink(r)
+	route(a, "POST /api/v1/people/{person}/link", Site(authz.PeopleManage).Confirmed(), func(r *Req, in LinkIn) (LinkOut, error) {
+		return a.passwordLink(r, in)
+	})
+	route(a, "POST /api/v1/people/{person}/link/mail", Site(authz.PeopleManage), func(r *Req, in TokenIn) (MailedOut, error) {
+		return a.mailLink(r, in)
 	})
 	route(a, "DELETE /api/v1/people/{person}/second-step", Site(authz.PeopleManage).Confirmed(), func(r *Req, _ None) (None, error) {
 		return None{}, a.People.StopSecondStep(r.Ctx(), r.Who, r.Path("person"), r.Origin)
@@ -169,11 +184,17 @@ func (a *API) peopleRoutes() {
 	route(a, "DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}", Project(authz.TeamManage, InPath), func(r *Req, _ None) (None, error) {
 		return None{}, a.takeRole(r, r.Project)
 	})
-	route(a, "POST /api/v1/projects/{project}/team/{person}/link", Project(authz.TeamManage, InPath).Confirmed(), func(r *Req, _ None) (LinkOut, error) {
+	route(a, "POST /api/v1/projects/{project}/team/{person}/link", Project(authz.TeamManage, InPath).Confirmed(), func(r *Req, in LinkIn) (LinkOut, error) {
 		if _, err := a.person(r, r.Path("person"), r.Project); err != nil {
 			return LinkOut{}, err
 		}
-		return a.passwordLink(r)
+		return a.passwordLink(r, in)
+	})
+	route(a, "POST /api/v1/projects/{project}/team/{person}/link/mail", Project(authz.TeamManage, InPath), func(r *Req, in TokenIn) (MailedOut, error) {
+		if _, err := a.person(r, r.Path("person"), r.Project); err != nil {
+			return MailedOut{}, err
+		}
+		return a.mailLink(r, in)
 	})
 	route(a, "POST /api/v1/projects/{project}/team/{person}/enrolment", Project(authz.DevicesManage, InPath).Confirmed(), func(r *Req, in EnrolIn) (EnrolOut, error) {
 		if _, err := a.person(r, r.Path("person"), r.Project); err != nil {
@@ -234,7 +255,7 @@ func (a *API) persons(r *Req, project string) (out []Person, err error) {
 }
 
 func personOut(t *store.Tx, acc store.Account, project string) (Person, error) {
-	p := Person{ID: acc.ID, Name: acc.Name, Email: acc.Email, Language: acc.Language, Status: acc.Status, CanSignIn: acc.PasswordHash != "",
+	p := Person{ID: acc.ID, Name: acc.Name, Email: acc.Email, Language: acc.Language, Status: acc.Status, CanSignIn: acc.PasswordHash != "", PasswordEnded: acc.PasswordEndedAt > 0,
 		SecondStep: acc.TOTPConfirmed > 0, Properties: acc.Properties, Roles: []PersonRole{}, CreatedAt: acc.CreatedAt, LastLoginAt: acc.LastLoginAt,
 		Revision: personRevision(acc)}
 	gs, err := t.Grants(acc.ID, 0)
@@ -310,12 +331,12 @@ func (a *API) takeRole(r *Req, project string) error {
 	return a.People.Take(r.Ctx(), r.Who, r.Path("grant"), r.Origin)
 }
 
-func (a *API) passwordLink(r *Req) (LinkOut, error) {
-	token, kind, until, err := a.People.Invite(r.Ctx(), r.Who, r.Path("person"), r.Origin)
+func (a *API) passwordLink(r *Req, in LinkIn) (LinkOut, error) {
+	token, kind, until, err := a.People.Invite(r.Ctx(), r.Who, r.Path("person"), in.EndOld, r.Origin)
 	if err != nil {
 		return LinkOut{}, err
 	}
-	return LinkOut{kind, a.publicURL(r.Request) + "/welcome#" + token, until}, nil
+	return LinkOut{kind, a.publicURL(r.Request) + welcome + token, until}, nil
 }
 
 func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, error) {

@@ -127,6 +127,7 @@ func TestLongListsAreFast(t *testing.T) {
 			in                 any
 		}{
 			{"a column decides who gets a row", "PUT", list, ListIn{Title: "Households", Settings: store.ListSettings{Access: "match", Property: "village", PersonProperty: "area"}}},
+			{"it can hold several values", "PUT", list, ListIn{Title: "Households", Settings: store.ListSettings{Access: "both", Property: "village", PersonProperty: "area", Several: true}}},
 			{"a column is removed", "DELETE", list + "/properties/phone?confirm=true", nil},
 			{"a column comes back", "POST", list + "/properties", ListPropertiesIn{Names: []string{"phone"}}},
 		} {

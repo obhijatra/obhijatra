@@ -9,14 +9,19 @@ import type { IconShape } from './icons/shape';
 
 // One line of a list: <ul class="ui-list"><ListRow …/></ul>. With `to` the whole row is a link, with
 // `button` it is a button that emits "press"; other controls then go in the "end" slot.
-const props = defineProps<{
-    title: string;
-    note?: string | undefined;
-    icon?: IconShape | undefined;
-    to?: string | undefined;
-    button?: boolean | undefined;
-    disabled?: boolean | undefined;
-}>();
+const props = withDefaults(
+    defineProps<{
+        title: string;
+        note?: string | undefined;
+        icon?: IconShape | undefined;
+        to?: string | undefined;
+        button?: boolean | undefined;
+        /** With `button`: whether what it opens is open. */
+        expanded?: boolean | undefined;
+        disabled?: boolean | undefined;
+    }>(),
+    { expanded: undefined },
+);
 defineEmits<{ press: [] }>();
 const pressable = computed(() => props.to !== undefined || props.button);
 </script>
@@ -32,6 +37,7 @@ const pressable = computed(() => props.to !== undefined || props.button);
                 v-else-if="button"
                 type="button"
                 class="ui-row-title ui-row-cover"
+                :aria-expanded="expanded"
                 :disabled="disabled"
                 @click="$emit('press')"
             >

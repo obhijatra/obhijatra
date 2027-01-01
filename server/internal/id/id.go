@@ -85,11 +85,16 @@ func Valid(s string) bool {
 	return true
 }
 
-// Token returns n random bytes as base64url text.
+// Token returns n random bytes as base64url text that ends in a letter or a digit. Programs that find links in plain
+// text leave a hyphen at the end out, and whoever presses such a link then comes with half a token.
 func Token(n int) string {
 	b := make([]byte, n)
-	mustRead(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+	for {
+		mustRead(b)
+		if t := base64.RawURLEncoding.EncodeToString(b); !strings.HasSuffix(t, "-") && !strings.HasSuffix(t, "_") {
+			return t
+		}
+	}
 }
 
 // CodeAlphabet has no letters that are easily confused (no I, L, O or U).

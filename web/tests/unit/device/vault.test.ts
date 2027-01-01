@@ -454,6 +454,40 @@ describe('the layout of the store', () => {
         });
     });
 
+    it('gives the notes about deleted copies the form of their record', async () => {
+        const { openIn, world, vault, person } = await newWorld();
+        await addForm(vault);
+        const id = await newDraft(vault);
+        const row = (await vault.records.row(id))!;
+        const name = vaultName(person);
+        // The notes as the second version made them, and no more of the store than this needs.
+        const { finalAt, sentAt, status, receivedIn } = row;
+        const note = { item: 'item', finalAt, sentAt, status, receivedIn };
+        const rows = await vault.db.read(['records'], (tx) => tx.objectStore('records').getAll());
+        const metas = await vault.db.read(['meta'], async (tx) => {
+            const meta = tx.objectStore('meta');
+            return { keys: await meta.getAllKeys(), values: await meta.getAll() };
+        });
+        await vault.close();
+        await deleteDB(name);
+        const before = await openDB(name, 2, {
+            upgrade(db) {
+                db.createObjectStore('meta');
+                db.createObjectStore('records', { keyPath: 'id' });
+                const past = db.createObjectStore('past', { keyPath: 'instance' });
+                void past.put({ ...note, instance: 'uuid:mine', group: row.group });
+                void past.put({ ...note, instance: 'uuid:lost', group: 'of a record that is gone' });
+            },
+        });
+        for (const r of rows) await before.put('records', r);
+        for (const [i, k] of metas.keys.entries()) await before.put('meta', metas.values[i], k);
+        before.close();
+        const tab = world.tab();
+        const after = await tab.do(() => openIn(tab));
+        const past = await tab.do(() => after.db.read(['past'], (tx) => tx.objectStore('past').getAll()));
+        expect(past).toEqual([{ ...note, instance: 'uuid:mine', group: row.group, form: row.form }]);
+    });
+
     it('may be deleted while another tab has it open', async () => {
         new World();
         const make = () => new Database<One>('layout', [(db) => void db.createObjectStore('extra')]);

@@ -200,7 +200,7 @@ func opens(i backup.Info, now *backup.Lock) string {
 
 // mayLock says whether somebody may choose what opens the backups. That makes a way to read every backup from then
 // on, so it is only for who may read everything anyway, and not only until a certain day.
-func mayLock(who authz.Principal) bool { return authz.HoldsEverything(authz.Lasting(who, 0)) }
+func mayLock(who authz.Principal) bool { return authz.Whole(who) }
 
 func (a *API) backupRoutes() {
 	const base = "/api/v1/backups"

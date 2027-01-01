@@ -104,6 +104,7 @@
     <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
     <string name="errors_day_over" formatted="false">This day is over. Choose a later one.</string>
     <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
+    <string name="errors_address_whole" formatted="false">Only somebody with every right on this server, such as an owner, may change its address: links for passwords begin with it.</string>
     <string name="errors_device_revoked" formatted="false">This device has been disconnected. Connect it again with a new code.</string>
     <string name="errors_unknown_device" formatted="false">The server does not know this device. Connect it again with a new code.</string>
     <string name="errors_survey_apps_off" formatted="false">This server does not let other survey apps in yet. An administrator can switch that on in the settings.</string>
@@ -175,6 +176,29 @@
     <string name="errors_import_stopped" formatted="false">The import had to stop half-way. The rows saved until then are in the list. Look at them, then import only the rest.</string>
     <string name="errors_role_already_given" formatted="false">This person has this role here already. To change its end or its rows, take it away first, then give it again.</string>
     <string name="errors_person_needs_second_step" formatted="false">This person needs a second step for signing in before a device can be connected. Ask them to sign in to the website and set up an authenticator app first.</string>
+    <string name="errors_own_password" formatted="false">This is your own account. Choose a new password under My account instead.</string>
+    <string name="errors_mail_off" formatted="false">E-mail is not set up on this server. Somebody who looks after the server can do that in the settings.</string>
+    <string name="errors_mail_no_address" formatted="false">The server does not know its own address yet, so it cannot put a link into a message. Enter the address in the settings first.</string>
+    <string name="errors_mail_host" formatted="false">Enter only the name of the mail server, for example mail.example.org, or its IP address.</string>
+    <string name="errors_mail_encrypt" formatted="false">Without encryption only a mail server on this same computer can be used: 127.0.0.1 or ::1. Choose TLS or STARTTLS for any other.</string>
+    <string name="errors_mail_user_plain" formatted="false">A name and a password are sent only over an encrypted connection. Leave this empty, or choose TLS or STARTTLS.</string>
+    <string name="errors_mail_password_again" formatted="false">Enter the password for this mail server. The saved one is never sent to another mail server.</string>
+    <string name="errors_mail_no_host" formatted="false">The mail server was not found. Check its name, and whether this server has internet.</string>
+    <string name="errors_mail_refused" formatted="false">Nothing answers at this port of the mail server. Check the port: mostly it is 465 with TLS and 587 with STARTTLS.</string>
+    <string name="errors_mail_timeout" formatted="false">The mail server took too long. Check the port and the kind of encryption, then try again. If both are right, a firewall may be in the way.</string>
+    <string name="errors_mail_encryption" formatted="false">The mail server does not offer this kind of encryption at this port. Try the other one: TLS mostly goes with port 465, STARTTLS with 587.</string>
+    <string name="errors_mail_certificate" formatted="false">The certificate of the mail server is for another name, so nothing was sent. Enter the name of the mail server exactly as your e-mail provider gives it.</string>
+    <string name="errors_mail_certificate_date" formatted="false">The certificate of the mail server has run out or is not valid yet, so nothing was sent. Check the date and the clock of the computer with this server. If they are right, tell whoever looks after the mail server.</string>
+    <string name="errors_mail_certificate_authority" formatted="false">This server does not know who vouches for the certificate of the mail server, so nothing was sent. Ask whoever looks after the computer with this server to add that authority to its list of certificates. In a container the list has to be handed in, as the file compose.yaml shows.</string>
+    <string name="errors_mail_login" formatted="false">The mail server does not accept the name or the password. Some providers want a password made for programs only.</string>
+    <string name="errors_mail_no_login" formatted="false">The mail server does not take a name and a password in a way this server knows. Ask your e-mail provider for SMTP with a password.</string>
+    <string name="errors_mail_wants_login" formatted="false">The mail server wants a user name and a password, and none are saved. Enter them in the settings for e-mail.</string>
+    <string name="errors_mail_relay" formatted="false">This mail server passes on no messages to others from here. In the settings for e-mail enter the mail server for sending (SMTP), and the port and the user name that go with it, as your e-mail provider gives them.</string>
+    <string name="errors_mail_sender" formatted="false">The mail server does not let this server send from this address. Enter an address that belongs to the name you sign in with there.</string>
+    <string name="errors_mail_receiver" formatted="false">The mail server does not take messages for the address of this person. Check the address.</string>
+    <string name="errors_mail_rejected" formatted="false">The mail server refused the message. Ask your e-mail provider why.</string>
+    <string name="errors_mail_later" formatted="false">The mail server cannot take the message right now. Try again in a few minutes.</string>
+    <string name="errors_mail_cut_off" formatted="false">The mail server broke off in the middle, so the message has probably not been sent. Try again.</string>
     <string name="errors_not_collecting" formatted="false">This person may not fill in forms in this project, so the phone would show none. Give them such a role first.</string>
     <string name="errors_https_needed" formatted="false">This address is not protected, so the server does not answer on it. Open the address that begins with https:// instead. If you did, tell your administrator.</string>
     <string name="errors_person_needed" formatted="false">Your role covers only some of the people, so you cannot write to everyone at once. Choose the people.</string>

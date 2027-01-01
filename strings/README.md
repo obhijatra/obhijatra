@@ -19,6 +19,7 @@ Each area of the product has two files with the same keys: `<area>.en.json` and 
 | `people`           | People, teams, roles, rights, settings of the site and the audit log                                                                   |
 | `server`           | The Server page: backups and what opens them, room, unfinished work, the program, licences                                             |
 | `office`           | The page that explains a server's own certificate, in an office without internet                                                       |
+| `email`            | The messages that the server sends by e-mail                                                                                           |
 | `lists`            | Shared lists: their rows, columns and rules, importing, and what a person has to decide                                                |
 | `forms`            | The Forms area: adding, trying, publishing, versions, who may use a form, encryption, deleting                                         |
 | `forms_guide`      | The guide "Your first form" with an example of every type of question                                                                  |
@@ -46,6 +47,12 @@ The Android app carries `common`, `errors`, `fill`, `device` and `collect` too, 
 
 ```
 python3 android/core/strings/tools/generate.py
+```
+
+The server carries a copy of `email`, for the website never shows it. After a change to it, in `server/`:
+
+```
+go test ./internal/mail -run TestWords -update
 ```
 
 ## Format

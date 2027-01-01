@@ -3,7 +3,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { RecordSummary } from '@/device';
-import { formatRelative } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import { confirm } from '@/ui/dialogs';
@@ -63,6 +62,7 @@ async function remove(r: RecordSummary) {
                 <SearchField
                     v-if="data.drafts.length > many || search"
                     v-model="search"
+                    :wait="0"
                     :label="t('records_search')"
                 />
                 <SegmentedControl
@@ -83,15 +83,7 @@ async function remove(r: RecordSummary) {
                     :to="`/fill/draft/${r.id}`"
                     :icon="iconEditNote"
                     :title="titleOf(r)"
-                    :note="
-                        draftNote(
-                            r,
-                            t(r.replaces ? 'correction_from' : 'draft_from', {
-                                form: data.names.get(r.form) ?? '',
-                                when: formatRelative(r.updatedAt, now),
-                            }),
-                        )
-                    "
+                    :note="draftNote(r, data.names.get(r.form) ?? '', now)"
                 >
                     <template #end>
                         <IconButton

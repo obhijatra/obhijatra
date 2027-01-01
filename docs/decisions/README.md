@@ -26,3 +26,5 @@ One short file per significant decision: what was decided, why, and what was tur
 | [0017](0017-other-survey-apps.md) | Other survey apps can fetch forms and send records over OpenRosa |
 | [0018](0018-other-programs.md) | Keys, a described API, and webhooks for other programs |
 | [0019](0019-forms-by-link.md) | Forms by link: sealed in the browser, no account, no trace |
+| [0020](0020-e-mail.md) | The server can send e-mail, and never needs to |
+| [0021](0021-work-from-a-row.md) | Work starts from a row of a shared list |

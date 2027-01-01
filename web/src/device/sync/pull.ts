@@ -267,6 +267,7 @@ function rowsByList(items: PageItem[]): Map<string, PulledRow[]> {
             uuid: data.uuid as string,
             label: data.label as string,
             version: data.version as number,
+            at: typeof data.at === 'number' ? data.at : 0,
             data: textValues(data.data as Record<string, unknown>),
         });
         lists.set(list, rows);

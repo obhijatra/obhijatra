@@ -107,6 +107,7 @@ jobs:
         working-directory: server
         run: |
           go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast)$' ./internal/osp ./internal/httpapi
+          go test -timeout 10m -run '^TestRowsOfOnePersonInALongList$' ./internal/store
           go test -timeout 10m -run '^(TestLargeRows|TestLargeRowsThatARecordMayNotChange)$' ./internal/entities
           go test -timeout 10m -run '^(TestLargeRecordGoesThroughWhole|TestLargeRecordCorrectedManyTimes)$' ./internal/entities
           go test -timeout 10m -run '^(TestCorrectionsOfARecordThatNamesRowsManyTimes|TestRecordsThatMakeAndChangeTheSameRowsManyTimes)$' ./internal/entities

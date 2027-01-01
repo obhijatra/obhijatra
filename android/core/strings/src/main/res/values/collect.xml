@@ -200,8 +200,41 @@
     <string name="collect_list_found" formatted="false">{n, plural, =0 {Nothing found. Try fewer letters.} one {# entry} other {# entries}}</string>
     <string name="collect_list_none" formatted="false">This list has no entries yet.</string>
     <string name="collect_list_more" formatted="false">Show more</string>
+    <string name="collect_list_search_shown" formatted="false">Search by what is shown</string>
+    <string name="collect_list_view" formatted="false">Columns and order</string>
+    <string name="collect_list_columns" formatted="false">Columns beside the name</string>
+    <string name="collect_list_columns_hint" formatted="false">Up to three. A phone has room for the first two.</string>
+    <string name="collect_list_columns_none" formatted="false">This list has no columns.</string>
+    <string name="collect_list_sort" formatted="false">Order</string>
+    <string name="collect_list_sort_name" formatted="false">By name</string>
+    <string name="collect_list_sort_change" formatted="false">Last changed first</string>
+    <string name="collect_list_sort_column" formatted="false">By {column}</string>
+    <string name="collect_list_group" formatted="false">Groups</string>
+    <string name="collect_list_group_none" formatted="false">No groups</string>
+    <string name="collect_list_group_rows" formatted="false">{n, plural, one {# entry} other {# entries}}</string>
+    <string name="collect_list_filter" formatted="false">Show only</string>
+    <string name="collect_list_filter_all" formatted="false">All entries</string>
+    <string name="collect_list_filter_value" formatted="false">With this under {column}</string>
+    <string name="collect_list_filtered" formatted="false">{column}: {value}</string>
+    <string name="collect_list_filter_remove" formatted="false">Show all entries again</string>
+    <string name="collect_list_value_none" formatted="false">Nothing entered</string>
+    <string name="collect_list_as_at_first" formatted="false">Show it as at first</string>
+    <string name="collect_list_name" formatted="false">Name</string>
     <string name="collect_entry" formatted="false">Entry</string>
     <string name="collect_entry_changed_here" formatted="false">A record on this device has changed this entry. The others see it when the record has been sent.</string>
+    <string name="collect_entry_changed_at" formatted="false">Last changed {when}</string>
+    <string name="collect_entry_forms" formatted="false">Start with this entry</string>
+    <string name="collect_entry_forms_none" formatted="false">None of the forms on this device goes with this entry.</string>
+    <string name="collect_entry_records" formatted="false">Your records about it</string>
+    <string name="collect_entry_records_text" formatted="false">Drafts and records on this device that name this entry.</string>
+    <string name="collect_entry_facts" formatted="false">What is known</string>
+    <string name="collect_unoffered" formatted="false">This entry cannot be chosen now</string>
+    <string name="collect_unoffered_text" formatted="false">The question “{question}” in the form “{form}” does not offer “{entry}” at the start. The form narrows its choices down, for example by an answer that comes before this question.</string>
+    <string name="collect_unoffered_gone" formatted="false">The form “{form}” does not ask for an entry of this list any more.</string>
+    <string name="collect_unoffered_missing" formatted="false">It is not on this device any more. The office may have deleted it or given it to somebody else.</string>
+    <string name="collect_unoffered_without" formatted="false">Fill in without it</string>
+    <string name="collect_unoffered_back" formatted="false">Back to the entry</string>
+    <string name="collect_unoffered_to_list" formatted="false">Back to the list</string>
     <string name="collect_corrected" formatted="false">You have corrected this record</string>
     <string name="collect_corrected_short" formatted="false">Corrected</string>
     <string name="collect_corrected_text" formatted="false">The answers here are those from before the correction.</string>

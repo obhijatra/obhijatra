@@ -1,12 +1,37 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { FormSummary, Vault } from '@/device';
+import type { FormSummary, SyncState, Vault } from '@/device';
+import { toLocalDigits } from '@/lib/i18n/format';
 import { locale } from '@/lib/i18n/strings';
+import { t } from '../words';
+import { comingNote } from './progress';
 
 /** The form's name in the language on screen, where it has one. */
 export function formName({ item }: Pick<FormSummary, 'item'>): string {
     return item.titles?.[locale.value] || item.name;
+}
+
+/** What stands under the form's name: why nothing can be begun with it, or which version it is. */
+export function formNote(form: FormSummary, sync: SyncState | null): string {
+    const coming = sync ? comingNote(form, sync) : '';
+    if (!form.ready) return coming;
+    if (form.item.state === 'closing') return t('form_closing');
+    if (form.sealingQuestion === 'first') return t('form_keys_first');
+    if (form.sealingQuestion === 'none_left') return t('form_keys_none');
+    const version = t('form_version', { version: toLocalDigits(form.item.version || '1') });
+    const sealed = form.sealing.mode === 'e2ee' ? t('form_e2ee') : '';
+    return [version, coming, sealed].filter(Boolean).join(' · ');
+}
+
+/** Where pressing a form leads: nowhere while nothing can be begun with it. `about` is a row to begin with. */
+export function pageOf(
+    { id, ready, item, sealing, sealingQuestion }: FormSummary,
+    about = '',
+): { to?: string } {
+    if (ready === null || item.state !== 'open') return {};
+    if (sealingQuestion === 'first') return { to: `/keys/${id}${about}` };
+    return sealingQuestion === 'none_left' && !sealing.keys.length ? {} : { to: `/fill/new/${id}${about}` };
 }
 
 export interface ProjectForms {

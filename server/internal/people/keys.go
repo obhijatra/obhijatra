@@ -122,13 +122,17 @@ func (s Service) RevokeKey(ctx context.Context, who authz.Principal, key string,
 		if k.Account != who.Account && !authz.Can(who, authz.PeopleManage, "") {
 			return store.ErrNotFound
 		}
-		now := s.Site.Clock.Ms()
-		if err := t.RevokeAPIKey(k.ID, now); err != nil {
-			return err
-		}
-		return audit.Append(t, now, who, audit.Event{Action: "key.revoked", ObjectKind: "key", ObjectID: k.ID, Project: k.Project, IP: from.IP,
-			Details: map[string]any{"name": k.Name, "account": k.Account}})
+		return s.revokeKey(t, who, k, from)
 	})
+}
+
+func (s Service) revokeKey(t *store.Tx, who authz.Principal, k store.APIKey, from Origin) error {
+	now := s.Site.Clock.Ms()
+	if err := t.RevokeAPIKey(k.ID, now); err != nil {
+		return err
+	}
+	return audit.Append(t, now, who, audit.Event{Action: "key.revoked", ObjectKind: "key", ObjectID: k.ID, Project: k.Project, IP: from.IP,
+		Details: map[string]any{"name": k.Name, "account": k.Account}})
 }
 
 // KeyOwner says who is asking with a key. The program may do what the key names, as long as its owner may do

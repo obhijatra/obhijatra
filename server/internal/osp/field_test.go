@@ -5,6 +5,7 @@ package osp_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -364,6 +365,68 @@ func TestRowsOfOtherAreasStayAway(t *testing.T) {
 			t.Fatalf("%q", got)
 		}
 		o.complete(o.karim, &copy)
+	})
+}
+
+// TestRowsOfSeveralTeams: a row is for a person by name or for the teams that one column names. A change of either,
+// and of the rules themselves, reaches the phone, and what is no longer for it leaves it.
+func TestRowsOfSeveralTeams(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		o.exec(`UPDATE accounts SET properties = `+o.s.DB.Kind().JSONParam()+` WHERE id = ?`, `{"team":"north"}`, o.karim.ID)
+		rules := func(s store.ListSettings) {
+			t.Helper()
+			o.must(o.lists.ChangeList(ctx, o.may(authz.ListManage), o.list.ID, "Villages", s, ""))
+		}
+		rules(store.ListSettings{Access: "both", Property: "wells", PersonProperty: "team", Several: true})
+		row := func(label, teams, owner string) store.Entity {
+			t.Helper()
+			e, err := o.lists.CreateRow(ctx, o.may(authz.ListEdit), o.list.ID, entities.RowNew{Label: label, Data: map[string]string{"wells": teams}, Owner: owner}, "")
+			o.must(err)
+			return e
+		}
+		ours, mine, theirs := row("Ours", "south north", ""), row("Mine", "", o.karim.ID), row("Theirs", "south northern", "")
+		c := o.phone(o.karim)
+		var copy osptest.Copy
+		// rows returns the labels of the rows that the phone has after a pull.
+		rows := func() string {
+			t.Helper()
+			o.sync(c, &copy)
+			var labels []string
+			for key, data := range copy.Objects {
+				if strings.HasPrefix(key, "entity/") {
+					var row struct{ Label string }
+					o.must(json.Unmarshal(data, &row))
+					labels = append(labels, row.Label)
+				}
+			}
+			slices.Sort(labels)
+			return strings.Join(labels, " ")
+		}
+		expect := func(when, want string) {
+			t.Helper()
+			if got := rows(); got != want {
+				t.Errorf("%s: the phone has %q, want %q", when, got, want)
+			}
+			o.complete(o.karim, &copy)
+		}
+		expect("at first", "Mine Ours")
+		change := func(e store.Entity, version int64, teams string) {
+			t.Helper()
+			_, err := o.lists.ChangeRow(ctx, o.may(authz.ListEdit), o.list.ID, e.ID, entities.RowChange{Version: version, Data: map[string]string{"wells": teams}}, "")
+			o.must(err)
+		}
+		change(ours, 1, "south")
+		change(theirs, 1, "east north south")
+		expect("the teams have changed", "Mine Theirs")
+		_, err := o.lists.Assign(ctx, o.may(authz.ListEdit), o.list.ID, []string{mine.ID}, "", "")
+		o.must(err)
+		_, err = o.lists.Assign(ctx, o.may(authz.ListEdit), o.list.ID, []string{ours.ID}, o.karim.ID, "")
+		o.must(err)
+		expect("the people have changed", "Ours Theirs")
+		rules(store.ListSettings{Access: "both", Property: "wells", PersonProperty: "team"})
+		expect("the column holds one value", "Ours")
+		rules(store.ListSettings{Access: "match", Property: "wells", PersonProperty: "team", Several: true})
+		expect("only the teams count", "Theirs")
 	})
 }
 

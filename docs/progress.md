@@ -5,6 +5,55 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: work that starts from a row of a shared list
+
+Somebody who visits the same households again begins with the household, not with the form ([0021](decisions/0021-work-from-a-row.md)).
+
+**New**
+
+- On the page of a household, or of any other entry of a list, the collection app in the browser offers the forms that ask for an entry of this list. A press starts the form with the household already chosen; it can still be changed. Nobody has to set anything up: the app reads it from the form. A column "forms" in the list can say which forms go with which entry.
+- If the form would not offer the household at the start, for example because its choices wait for an earlier answer, the app says so in a sentence and does not start a form in which the choice is missing. If the office has taken the household away meanwhile, it says that.
+- The drafts and finished records about the entry that are on the device stand on the same page.
+- The page of a list shows up to three columns beside the name (two on a phone), in the order of the name, of a column or of the last change, with a filter for one value and with groups. The choice is kept on the device for each list. With 20,000 entries on a processor six times slower, opening the list took about half a second, a search up to 0.3 and another order 1.0.
+- A list can give an entry to the person it is assigned to and, at the same time, to everybody whose team or area stands in a column. That column can hold several values with spaces between them. A change reaches the devices, and an entry that is no longer for somebody leaves theirs.
+- The guide for forms explains how this is used.
+
+**Corrected on the way**
+
+- With keyboards that put words together, as those of most phones do, a press right after typing in a search was lost. All searches of the website and the collection app now count such letters at once, and those of the collection app answer to every letter.
+- For a team or village whose name begins with a common word, the server read the whole list for every page that it sent to a phone. Such a page now takes about 10 thousandths of a second instead of 300 to 400 (100,000 entries).
+- The collection app tells two records apart by their form and their ID wherever it looks for what the office has said: forms that make the ID from an answer can give two records the same one.
+
+**Open**
+
+- The Android app gets the right entries, but has neither the forms on the page of an entry nor the columns, order, filter and groups of a list.
+- A list can be grouped by one column, not by one inside another.
+- Somebody who belongs to two teams needs a value of their own in the list, or has to be given the entries by name. The page of the rules says so.
+- Several values in the column make an import slower: for 100,000 entries 27 to 29 seconds instead of 14 to 16 on SQLite, and 12 instead of 8 on PostgreSQL.
+- The Bangla wording is a draft. The speed was measured with a slowed-down browser on a computer, and nobody has tried the search with the keyboard of a real phone.
+
+## 1 January 2027: e-mail from the server, for whoever wants it
+
+The server works without e-mail as before. Whoever has a mail server can now let the links for passwords go by e-mail.
+
+**New**
+
+- **E-mail, if you want it:** under *Settings*, *E-mail*, a server can be given a mail server. A trial message shows whether it works and says in plain words what is wrong: a wrong name or password, a mail server that wants a sign-in, or a certificate for another name, out of date, or from an authority this computer does not know. Everything works without e-mail, too.
+- **Only somebody with every right on the server**, such as an owner, chooses the mail server and the address of the server, because password links go through the one and begin with the other. Others who may change settings see both and can send the trial message.
+- **Invitations by e-mail:** the link with which somebody chooses a password can be sent in that person's language. It stays on the page to be copied, also when the mail server says no.
+- **Forgotten password:** people get a link by themselves, at most three messages an hour. The page never says who has an account, the second step stays on, and the old password works until a new one is chosen.
+- **Word of every changed password** goes to the person by e-mail.
+- **An old password can be ended at once** when a link for a new one is made. The person is signed out of the website everywhere and their keys for programs end; their devices stay connected. The letter says so, and the link works for 7 days.
+- Why it is as it is: [0020](decisions/0020-e-mail.md).
+
+**Open**
+
+- E-mail has been tried only with a made-up mail server in tests, not with a real provider.
+- The Bangla wording of the pages and letters is a draft.
+- Messages that wait for another try are lost when the server restarts, and the server does not notice a message that comes back later.
+- Links are sent to one person at a time.
+- Signing in at the mail server through a provider's web page (OAuth) is not offered.
+
 ## 1 January 2027: forms by link, other survey apps, and other programs
 
 **Built**
@@ -77,7 +126,7 @@ Each of the 176 core features that had no proof on the website, in the browser a
 - Two equal places are 0 metres apart, so a line with the same point twice keeps its length; the lines and areas of all entries of a repeat add up. On phones too.
 - A record with entries that the form fixes can be corrected, also when their group did not apply before.
 - Both apps refuse the same ways through a form with a clear message, instead of opening a form that would leave fields empty on the other.
-- 50 more small stories in `conformance/`, 331 in all, and four more forms that both apps must refuse.
+- 52 more small stories in `conformance/`, 333 in all, and four more forms that both apps must refuse.
 
 **New for the office**
 
@@ -100,7 +149,7 @@ Each of the 176 core features that had no proof on the website, in the browser a
 
 **Open**
 
-- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, e-mail from the server, work that starts from a row of a shared list, a view of a shared list with its columns, and limits for what a public link may see.
+- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, and limits for what a public link may see.
 - Missing, and small: "everything only over Wi-Fi", settings for the end page of a form, other ways of updating the forms on a device, the operator `|` between two sets of fields, and a test whether a line crosses itself.
 - Nobody has tried a real screen reader, a real iPhone, a really old browser, a Raspberry Pi, or a phone with the certificate of an office server.
 - The form builder does not offer the two new kinds of number keys; choices shown as a table have no buttons for sound and video; and three or four columns on a phone leave so little room that long words break in the middle.

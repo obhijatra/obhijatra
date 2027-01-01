@@ -23,6 +23,7 @@ CREATE TABLE accounts (
   name TEXT NOT NULL,
   email TEXT,
   password_hash TEXT,
+  password_ended_at {int},
   totp_secret {blob},
   totp_confirmed_at {int},
   totp_last_step {int} NOT NULL DEFAULT 0,
@@ -90,10 +91,11 @@ CREATE TABLE sessions (
 );
 CREATE INDEX sessions_account ON sessions (account_id);
 
--- Single-use codes and links: invitations, password resets, device enrolment. Only hashes are kept.
+-- Single-use codes and links: invitations, password resets by somebody who manages people, those after a forgotten
+-- password, device enrolment. Only hashes are kept.
 CREATE TABLE one_time_codes (
   hash TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('setup', 'invite', 'reset', 'enrol')),
+  kind TEXT NOT NULL CHECK (kind IN ('setup', 'invite', 'reset', 'forgot', 'enrol')),
   account_id TEXT REFERENCES accounts (id),
   created_by TEXT,
   created_at {int} NOT NULL,

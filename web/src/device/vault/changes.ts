@@ -38,6 +38,8 @@ export interface Change {
     branch: string;
     /** What the run lies on; null for a row that was made here. Only its first change says so. */
     on?: Shown | null;
+    /** When the record was finished that makes it. */
+    at?: number;
 }
 
 export type StoredChange = Change & Omit<ChangeRow, 'box'>;
@@ -63,6 +65,11 @@ export class Run {
     /** Two records that were begun side by side count as one step, as the next one cannot tell them apart. */
     get version(): number {
         return Math.max(...this.steps.map((c) => c.base)) + 1;
+    }
+
+    /** When the newest change was made; 0 if that is not known. */
+    get made(): number {
+        return Math.max(...this.steps.map((c) => c.at ?? 0));
     }
 
     /** The row as a form showed it at this version, or as it is now. */
@@ -123,6 +130,7 @@ export class Changes {
     ): Promise<ChangeRow[]> {
         const { data } = this.c.keys();
         const { record, seq, group, instance } = of;
+        const at = this.c.env.now();
         return Promise.all(
             changes.map(async (change, n) => ({
                 record,
@@ -133,7 +141,7 @@ export class Changes {
                 item: '',
                 receivedIn: 0,
                 refused: false,
-                box: await lockJson(data, this.place(record, n), change),
+                box: await lockJson(data, this.place(record, n), { ...change, at }),
             })),
         );
     }

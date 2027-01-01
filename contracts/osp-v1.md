@@ -156,7 +156,7 @@ When the answer is lost, the device sends the same code with the same two keys a
 | `project` | `{name, description, colour, capabilities}`; `capabilities` are the person's in this project |
 | `form` | see below |
 | `list` | `{project, name, title, properties:[…]}`; `properties` are the names of the columns, as texts, in their order |
-| `entity` | `{list, uuid, label, version, owner, data:{…}}`: a row of a shared list, see "Shared lists" below |
+| `entity` | `{list, uuid, label, version, owner, at, data:{…}}`: a row of a shared list, see "Shared lists" below |
 | `submission` | `{instance, form, state, note, revision, may_edit, lists}`: review results for this account's own records, see below |
 | `message` | `{title, body, from, at}`; a complete state holds those of the last 90 days |
 | `command` | `{type, …}`: an order to this device, see section 6 |
@@ -232,7 +232,7 @@ To change the server's signing key, the server first sends a descriptor signed b
 
 ### Shared lists
 
-The `id` of an `entity` item names the row in this protocol only. `uuid` is the row's ID in forms and records (the entity ID of the ODK specification). The two are not the same, and rows of two lists can have the same `uuid`, for example when a list was made again from its export: a record finds a row by the list that the form names and by `uuid`. `version` grows by one with each change on the server. `owner` is the account that made the row, or empty.
+The `id` of an `entity` item names the row in this protocol only. `uuid` is the row's ID in forms and records (the entity ID of the ODK specification). The two are not the same, and rows of two lists can have the same `uuid`, for example when a list was made again from its export: a record finds a row by the list that the form names and by `uuid`. `version` grows by one with each change on the server. `owner` is the account that the row is assigned to, or empty. `at` is when the row was last changed on the server, in milliseconds; a device must not mind when it is missing.
 
 **The file for a form.** For an attachment with `list`, the device builds a table with the columns `name` (= `uuid`), `label`, `__version`, `__trunkVersion`, `__branchId`, and then the list's `properties` in their order. A property a row does not have is empty. Rows are ordered by label, then `uuid`, both compared by code point; for this a label is taken in NFC, in which ড় comes right after ড. The row of the server has its version in both `__version` and `__trunkVersion`; each change of this device's own adds one to `__version` alone. A row made on this device begins with `__version` 1 and has an empty `__trunkVersion`. `__branchId` is never empty: the form needs it for the first change already.
 

@@ -66,7 +66,7 @@ function fill(s: FakeServer): void {
 
 const labels = async (f: Field, list = 'list-1') => {
     const view = await f.do(() => f.vault.rows.list(list));
-    return view.uuids().map((id) => view.find('').find((r) => r.uuid === id)?.label);
+    return view.names().map((r) => r.label);
 };
 
 describe('one damaged thing', () => {
