@@ -16,6 +16,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/clock"
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -59,6 +60,7 @@ func Jobs(s *site.Site, devices func(context.Context) error, audience func(conte
 			})
 			return int(n), err
 		}},
+		{"hooks", "old messages to other programs", time.Hour, hooks.New(s).Clean},
 		{"live", "live sessions whose time is over", 5 * time.Minute, audience},
 		{"devices", "what devices left behind", 6 * time.Hour, func(ctx context.Context) (int, error) { return 0, devices(ctx) }},
 	}

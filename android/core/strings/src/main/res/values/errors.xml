@@ -111,6 +111,22 @@
     <string name="errors_key_rights" formatted="false">Choose at least one thing that the program may do, from the list.</string>
     <string name="errors_key_end" formatted="false">Choose the day on which the key ends: later than today, and at most a year away.</string>
     <string name="errors_too_many_keys" formatted="false">You have as many keys as one person can have. End one that you no longer need, then make a new one.</string>
+    <string name="errors_too_many_hooks" formatted="false">This project has as many webhooks as it can have. Delete one that you no longer need, then make a new one.</string>
+    <string name="errors_hook_address" formatted="false">Enter the whole address that the other program gave you, starting with https://.</string>
+    <string name="errors_hook_address_password" formatted="false">Take the name and the password out of the address. If the other program asks for a password, send it as a header.</string>
+    <string name="errors_hook_https" formatted="false">This address must start with https://, so that nobody can read the messages on the way. Only computers inside your network that an administrator has named in the settings can do without.</string>
+    <string name="errors_hook_inside" formatted="false">This address leads to a computer inside a private network, and the server does not send anything there. If that is where the message should go, ask an administrator to name the computer in the settings.</string>
+    <string name="errors_hook_name" formatted="false">No computer with this name was found. Check the address of the webhook for mistakes.</string>
+    <string name="errors_hook_time" formatted="false">The other program did not answer within 15 seconds. The server tries again by itself.</string>
+    <string name="errors_hook_certificate" formatted="false">The other program could not prove that the address belongs to it: its certificate is missing, has expired, or is for another name. Whoever looks after that program has to put this right.</string>
+    <string name="errors_hook_connection" formatted="false">No connection to the other program could be made, or it broke off. The server tries again by itself.</string>
+    <string name="errors_hook_mistake" formatted="false">The server could not make this message. The log of the server says why.</string>
+    <string name="errors_hook_one_form" formatted="false">To send only some answers, choose one form first. Then choose its questions.</string>
+    <string name="errors_hook_answers" formatted="false">Only someone who may see and export all records of this project can send answers to another program. Choose to send no answers, or ask such a person.</string>
+    <string name="errors_hook_header" formatted="false">This header cannot be sent: its name is missing, comes twice, has signs that are not allowed, or is one that the server writes itself.</string>
+    <string name="errors_hook_header_value" formatted="false">A header can hold only English letters, digits and common signs, without spaces at the ends, and at most 2,000 of them.</string>
+    <string name="errors_hook_header_again" formatted="false">Type what is in this header again. It was not kept, because the header or the address is new.</string>
+    <string name="errors_hook_message_waits" formatted="false">This message is still waiting to be sent, so there is no need to send it again.</string>
     <string name="errors_too_many_open" formatted="false">Many records are still on their way from this device. They have to arrive before new ones can start.</string>
     <string name="errors_wrong_offset" formatted="false">Part of a file was missing. The app sends it again by itself.</string>
     <string name="errors_offset_invalid" formatted="false">Part of a file arrived in the wrong place. The app sends it again by itself.</string>

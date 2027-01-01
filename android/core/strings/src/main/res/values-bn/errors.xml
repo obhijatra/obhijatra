@@ -111,6 +111,22 @@
     <string name="errors_key_rights" formatted="false">প্রোগ্রাম কী কী করতে পারবে, তালিকা থেকে অন্তত একটি বেছে নিন।</string>
     <string name="errors_key_end" formatted="false">চাবির শেষ দিন বেছে নিন: আজকের পরের কোনো দিন, তবে এক বছরের বেশি দূরে নয়।</string>
     <string name="errors_too_many_keys" formatted="false">একজনের যতগুলো চাবি থাকতে পারে, আপনার ততগুলোই আছে। দরকার নেই এমন একটি বাতিল করুন, তারপর নতুনটি তৈরি করুন।</string>
+    <string name="errors_too_many_hooks" formatted="false">একটি প্রকল্পে যতগুলো ওয়েবহুক থাকতে পারে, এই প্রকল্পে ততগুলোই আছে। দরকার নেই এমন একটি মুছুন, তারপর নতুনটি তৈরি করুন।</string>
+    <string name="errors_hook_address" formatted="false">অন্য প্রোগ্রামটি যে ঠিকানা দিয়েছে তা পুরোটা লিখুন, শুরুতে https:// থাকবে।</string>
+    <string name="errors_hook_address_password" formatted="false">ঠিকানা থেকে নাম ও পাসওয়ার্ড বাদ দিন। অন্য প্রোগ্রামটি পাসওয়ার্ড চাইলে তা হেডার হিসেবে পাঠান।</string>
+    <string name="errors_hook_https" formatted="false">ঠিকানার শুরুতে https:// থাকতে হবে, যাতে পথে কেউ বার্তা পড়তে না পারেন। শুধু আপনাদের নিজেদের নেটওয়ার্কের যে কম্পিউটারের নাম অ্যাডমিন সেটিংসে লিখেছেন, সেটির জন্য এটি ছাড়াও চলে।</string>
+    <string name="errors_hook_inside" formatted="false">এই ঠিকানা একটি ভেতরের নেটওয়ার্কের কম্পিউটারের, আর সার্ভার সেখানে কিছু পাঠায় না। বার্তা সেখানেই পাঠাতে হলে অ্যাডমিনকে সেটিংসে কম্পিউটারটির নাম লিখতে বলুন।</string>
+    <string name="errors_hook_name" formatted="false">এই নামের কোনো কম্পিউটার পাওয়া যায়নি। ওয়েবহুকের ঠিকানায় ভুল আছে কি না দেখুন।</string>
+    <string name="errors_hook_time" formatted="false">অন্য প্রোগ্রামটি ১৫ সেকেন্ডের মধ্যে উত্তর দেয়নি। সার্ভার নিজেই আবার চেষ্টা করে।</string>
+    <string name="errors_hook_certificate" formatted="false">ঠিকানাটি যে অন্য প্রোগ্রামটিরই, তা সেটি প্রমাণ করতে পারেনি: সার্টিফিকেট নেই, মেয়াদ শেষ, অথবা অন্য নামের। ওই প্রোগ্রাম যিনি দেখেন, তাঁকে এটি ঠিক করতে হবে।</string>
+    <string name="errors_hook_connection" formatted="false">অন্য প্রোগ্রামটির সঙ্গে সংযোগ করা যায়নি, অথবা সংযোগ কেটে গেছে। সার্ভার নিজেই আবার চেষ্টা করে।</string>
+    <string name="errors_hook_mistake" formatted="false">সার্ভার এই বার্তাটি তৈরি করতে পারেনি। সার্ভারের লগে কারণ দেখুন।</string>
+    <string name="errors_hook_one_form" formatted="false">শুধু কিছু উত্তর পাঠাতে হলে আগে একটি ফর্ম বেছে নিন। তারপর তার প্রশ্ন বেছে নিন।</string>
+    <string name="errors_hook_answers" formatted="false">এই প্রকল্পের সব রেকর্ড যিনি দেখতে ও এক্সপোর্ট করতে পারেন, শুধু তিনিই অন্য প্রোগ্রামে উত্তর পাঠাতে পারেন। উত্তর না পাঠানো বেছে নিন, অথবা এমন কাউকে বলুন।</string>
+    <string name="errors_hook_header" formatted="false">এই হেডার পাঠানো যায় না: এর নাম নেই, দুবার আছে, এতে এমন চিহ্ন আছে যা চলে না, অথবা এটি সার্ভার নিজেই লেখে।</string>
+    <string name="errors_hook_header_value" formatted="false">হেডারে শুধু ইংরেজি অক্ষর, সংখ্যা ও সাধারণ চিহ্ন থাকতে পারে, শুরুতে বা শেষে ফাঁকা জায়গা ছাড়া, সব মিলিয়ে ২,০০০টি পর্যন্ত।</string>
+    <string name="errors_hook_header_again" formatted="false">এই হেডারে কী থাকবে তা আবার লিখুন। হেডার বা ঠিকানা নতুন বলে আগেরটি রাখা হয়নি।</string>
+    <string name="errors_hook_message_waits" formatted="false">এই বার্তা এখনো পাঠানোর অপেক্ষায় আছে, তাই আবার পাঠানোর দরকার নেই।</string>
     <string name="errors_too_many_open" formatted="false">এই ডিভাইস থেকে অনেক রেকর্ড এখনো আসছে। সেগুলো পৌঁছালে নতুনগুলো পাঠানো যাবে।</string>
     <string name="errors_wrong_offset" formatted="false">একটি ফাইলের কিছু অংশ পৌঁছায়নি। অ্যাপ নিজেই আবার পাঠাবে।</string>
     <string name="errors_offset_invalid" formatted="false">একটি ফাইলের কিছু অংশ ভুল জায়গায় পৌঁছেছে। অ্যাপ নিজেই আবার পাঠাবে।</string>

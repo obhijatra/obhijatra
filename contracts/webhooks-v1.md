@@ -12,10 +12,10 @@ A webhook is a message that the server sends to another program when something h
 | `record.received` | A record has come in and counts. One that is held back is told when a person has accepted it |
 | `record.changed` | Somebody corrected it, or chose between two versions of it |
 | `record.reviewed` | Its review has a new state |
-| `record.deleted`, `record.restored` | It went to the bin, or came back |
-| `test` | Somebody pressed "Send a test" on the website |
+| `record.deleted`, `record.restored` | It went to the bin, or came back. A record that turns out to be a correction of another one, and becomes part of that one, is deleted too |
+| `test` | Somebody pressed "Send a test" on the website. It has neither `form` nor `record` in its `data`, and is tried once |
 
-A webhook belongs to a project and is for all of its forms or for one. It chooses which of these it wants. Records that were there before it was made are not sent.
+A webhook belongs to a project and is for all of its forms or for one. It chooses which of these it wants. Records that were there before it was made are not sent. Nobody is told when a record is removed from the bin for good. When a form is deleted, the webhooks that are only for that form are deleted with it.
 
 ## 2. The message
 
@@ -37,8 +37,10 @@ A webhook belongs to a project and is for all of its forms or for one. It choose
 }
 ```
 
-- `timestamp` is when it happened. The record is as it was when the message was sent, so `rev` can be higher than at the moment it is about.
-- `answers` are written as [xform-profile.md](xform-profile.md), section 3 says. A webhook can leave them out, or send only chosen questions. They are missing as well for a record that is in the bin or gone, and for an end-to-end encrypted one, which has `"sealed": true` instead.
+- `timestamp` is when it happened. The record is as it was when the message was sent, so `rev` can be higher than at the moment it is about. Times inside `record` are in milliseconds since 1970.
+- `answers` are written as [xform-profile.md](xform-profile.md), section 3 says. A webhook can leave them out, or send only chosen questions. They are missing as well for a record in the bin, which has `deleted_at`, and for an end-to-end encrypted one, which has `"sealed": true` instead.
+- `title` is made from answers, so it is there only when a webhook sends all of them.
+- Of a record that is gone for good by the time the message is sent, or whose form was deleted, there are only the two IDs: `"form": { "id": "…" }, "record": { "id": "…" }`.
 - Files are not sent. A program with a key fetches them over the API.
 
 ## 3. Is it real?
@@ -49,19 +51,24 @@ The headers follow the open [Standard Webhooks](https://www.standardwebhooks.com
 - `webhook-timestamp`: when this try was made, in **seconds** since 1970. Refuse a message that is more than five minutes off.
 - `webhook-signature`: one or more signatures with a space between them, each `v1,` and base64 of HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>`.
 
-The key is the secret of the webhook, `whsec_` and base64 of 32 random bytes; the HMAC uses those bytes. The website shows it once. After a new secret was made, messages carry a signature with each of the two for 24 hours.
+The key is the secret of the webhook, `whsec_` and base64 of 32 random bytes; the HMAC uses those bytes. The website shows it once. When a new secret is made, the one before goes on signing for 24 hours, so a message can have several signatures: it is real if one of them is right. Signatures to try a program with are in [`vectors/webhooks.json`](vectors/webhooks.json).
 
-A webhook can also send up to five headers of its own, for example one that the other program asks for as a password.
+A webhook can also send up to five headers of its own, for example one that the other program asks for as a password. Nobody is shown what is in them again, and whoever changes the address has to type them again.
 
 ## 4. Answers
 
-- Any answer from 200 to 299 within 15 seconds means that the message has arrived. Its text does not matter; the website shows the first 1,000 characters.
-- Everything else counts as failed, also a redirect, which is not followed. The server tries again after 10 seconds, then 1, 5 and 30 minutes, 2, 6, 12, 24 and 24 hours, each a little longer or shorter by chance. After ten tries the message is `failed`. A person can send it again.
-- While the other side cannot be reached (no connection, no answer in time, `408`, `429` or 500 to 599), the whole webhook rests in the same steps, so that thousands of waiting messages do not all knock at once. After ten in a row it is paused and the website says so. New messages go on waiting, up to 10,000; the website counts those beyond.
-- `410` pauses the webhook at once.
-- Messages can arrive in another order than they happened, and twice. `rev` and `updated_at` say which is newer.
+- Any answer from 200 to 299 within 15 seconds means that the message has arrived. Its text does not matter; the website shows the first 1,000 characters, and the server forgets them when the record is removed for good.
+- Everything else counts as failed, also a redirect, which is not followed. The server tries again after 10 seconds, then 1, 5 and 30 minutes, 2, 6, 12, 24 and 24 hours, each a little longer or shorter by chance. After ten tries the message is `failed`. A person can send it again, with the same `webhook-id`.
+- While the other side cannot be reached (no connection, no answer in time, `408`, `429` or 500 to 599), the whole webhook rests in the same steps, so that thousands of waiting messages do not all knock at once. After ten in a row it is stopped and the website says so, until a person lets it go on. New messages go on waiting, up to 10,000; the website counts those beyond. The same holds while a person has paused the webhook.
+- `410` stops the webhook at once.
+- Messages can arrive in another order than they happened, and twice, for example when the server broke off before it had noted the answer, or was put back from a backup. `rev` and `updated_at` say which is newer.
 - What was sent or has failed is kept for 30 days.
 
 ## 5. Where a webhook may go
 
-Only to `https://` addresses on the internet. An administrator can name computers of the own network that may be reached as well (Settings, "Computers inside our network"): a name, an address, or a range such as `192.168.1.0/24`. For those `http://` is allowed too. The server looks at the address at the moment it connects. It never uses a proxy, and it never connects to addresses that only make sense on its own machine's link (`169.254.0.0/16`, `fe80::/10`), whatever the administrator has named.
+Only to `https://` addresses on the internet, without a name or password in the address. An administrator can name computers of the own network that may be reached as well (Settings, "Computers inside our network"), and `http://` is allowed for those too:
+
+- a name opens that computer when its address is a private one (such as `10.0.0.5` or `fd00::5`) or the server itself;
+- an address, or a range such as `192.168.1.0/24`, opens exactly that, whatever the computer is called.
+
+The server looks at the address at the moment it connects, so a name that points somewhere else by then is refused. It never uses a proxy. Addresses that lead to no computer on the internet are refused like private ones, also when they are written as IPv6: those for documents and measurements, shared ones of providers (`100.64.0.0/10`), and IPv6 addresses that carry an IPv4 address. It never connects to addresses that only make sense on its own machine's link (`169.254.0.0/16`, `fe80::/10`), whatever the administrator has named.
