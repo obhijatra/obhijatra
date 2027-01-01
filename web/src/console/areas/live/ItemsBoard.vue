@@ -19,6 +19,7 @@ import { useSettle } from '@/polls/settle';
 import { w } from '@/polls/words';
 import EditItem from './EditItem.vue';
 import HostItem from './HostItem.vue';
+import { useWhole } from './printing';
 import ReplyItem from './ReplyItem.vue';
 import { useSession } from './session';
 import { h } from './words';
@@ -35,6 +36,7 @@ type View = 'waiting' | 'shown' | 'star' | 'dismissed';
 const view = ref<View>(
     (waiting.value || props.poll.content.moderated) && !props.reading ? 'waiting' : 'shown',
 );
+const writing = computed(() => session.room.counts?.writing?.[props.poll.id] ?? 0);
 const sort = ref<'new' | 'liked'>(questions.value ? 'liked' : 'new');
 const group = ref('');
 const tabs = computed<{ id: View; label: string; count?: number }[]>(() => [
@@ -65,6 +67,17 @@ const list = useEntries(session.list(props.poll.id), {
     }),
     every: 1_000,
 });
+useWhole(list.whole);
+
+/** Which entries these are, for a page on paper, where nobody sees what was chosen. */
+const which = computed(() =>
+    [
+        view.value !== 'shown' && tabs.value.find((t) => t.id === view.value)?.label,
+        view.value === 'shown' && groups.value.find((g) => g.id === group.value)?.name,
+    ]
+        .filter(Boolean)
+        .join(),
+);
 
 /** An entry or a reply to one, as it stands on this page. */
 type Read = Pick<LiveItem, 'id' | 'version'>;
@@ -195,13 +208,33 @@ async function all(what: 'show' | 'dismiss') {
     const n = these.length ? await act(what, these) : 0;
     if (n && n === these.length) showSnack(h(`${what}_all_done`, { n }));
 }
+
+/** Clears the list that everybody sees, for example before the next topic. */
+async function asideAll() {
+    const sure = await confirm({
+        title: h('aside_all_title'),
+        text: h('aside_all_text'),
+        confirm: h('dismiss_all'),
+    });
+    if (!sure) return;
+    const over = await list.whole();
+    const n = await act('dismiss', list.items);
+    over();
+    if (n) showSnack(h('dismiss_all_done', { n }));
+}
 </script>
 
 <template>
     <Tabs v-model="view" :label="h('items')" :tabs="tabs">
         <template v-for="t in tabs" :key="t.id" #[t.id]>
             <div class="ui-stack">
-                <div v-if="view === 'shown' && (list.items.length > 1 || group)" class="h-items-tools">
+                <p v-if="writing && !reading" class="ui-caption ui-muted">
+                    {{ w('writing_n', { n: writing }) }}
+                </p>
+                <div
+                    v-if="view === 'shown' && (list.items.length > 1 || group)"
+                    class="h-items-tools ui-no-print"
+                >
                     <SegmentedControl
                         v-model="sort"
                         :label="w('order')"
@@ -220,6 +253,13 @@ async function all(what: 'show' | 'dismiss') {
                             ...groups.map((g) => ({ value: g.id, label: g.name })),
                         ]"
                     />
+                    <Button
+                        v-if="session.may && !reading && list.items.length > 1"
+                        kind="text"
+                        :busy="busy === 'all'"
+                        @click="press(asideAll)"
+                        >{{ h('dismiss_all') }}</Button
+                    >
                 </div>
                 <div v-if="view === 'waiting' && session.may && list.items.length > 1" class="ui-cluster">
                     <Button :busy="busy === 'all'" @click="press(() => all('show'))">{{
@@ -238,6 +278,7 @@ async function all(what: 'show' | 'dismiss') {
                     :heading="NONE[view]()"
                     :text="view === 'waiting' ? h('none_waiting_text') : undefined"
                 />
+                <p v-if="which" class="ui-only-print ui-strong">{{ which }}</p>
                 <ul class="h-items">
                     <HostItem
                         v-for="i in list.items"
@@ -254,6 +295,7 @@ async function all(what: 'show' | 'dismiss') {
                 </ul>
                 <div v-if="list.more">
                     <Button :busy="list.loading" @click="further">{{ w('more') }}</Button>
+                    <p class="ui-only-print">{{ h('print_cut') }}</p>
                 </div>
             </div>
         </template>

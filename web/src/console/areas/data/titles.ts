@@ -8,12 +8,5 @@ import { d } from './words';
 export const recordTitle = (r: Pick<RecordOut, 'title' | 'instance'>): string =>
     r.title || d('untitled', { id: r.instance.slice(-6) });
 
-/** A name for a file, without the marks that Windows, Android and others do not allow in one. */
-export const fileName = (name: string, ending: string): string =>
-    `${name
-        .replace(/[\\/:*?"<>|\p{Cc}\s]+/gu, ' ')
-        .trim()
-        .slice(0, 100)}.${ending}`;
-
 /** A question before a colon, where a question mark would be one mark too many. */
 export const topic = (question: string): string => question.replace(/[\s?:]+$/, '');

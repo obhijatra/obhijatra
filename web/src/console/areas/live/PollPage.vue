@@ -13,6 +13,7 @@ import {
     iconChevronLeft,
     iconCoPresent,
     iconEdit,
+    iconImage,
     iconLock,
     iconPlayArrow,
     iconVisibilityOff,
@@ -20,16 +21,18 @@ import {
 import PageHeader from '@/ui/PageHeader.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import Switch from '@/ui/Switch.vue';
-import { beside, goTo, type Move, phaseOf } from '@/polls/course';
+import { beside, goTo, type Move, phaseOf, pictureOf } from '@/polls/course';
 import { kindName } from '@/polls/kinds';
-import { pictureUrl } from '@/polls/room';
+import { pictureUrl, screenOrder } from '@/polls/room';
 import { w } from '@/polls/words';
 import NotFound from '../../frame/NotFound.vue';
 import { useTitle } from '../../title';
+import OrderField from './OrderField.vue';
 import PollResults from './PollResults.vue';
 import QuizCourse from './QuizCourse.vue';
 import { pollLook, useSession } from './session';
 import SurveyScreen from './SurveyScreen.vue';
+import { useWish } from './wish';
 import { h } from './words';
 
 // One poll while it runs: what a host can do with it on the left, and what the audience says on the right.
@@ -51,9 +54,14 @@ const cleared = computed(() => session.session.cleared_at > 0);
 const solved = computed(() => kind.value === 'choice' && poll.value.content.options?.some((o) => o.correct));
 const previous = computed(() => beside(session.room.interactions, id, -1));
 const next = computed(() => beside(session.room.interactions, id, 1));
-/** A quiz goes through its questions first. */
+/** The picture stands alone on the screen. */
+const alone = computed(() => onScreen.value && !!poll.value.step?.large && !!pictureOf(poll.value));
+/** A quiz goes through its questions first, and after a picture alone comes the rest of the poll. */
 const done = computed(
-    () => poll.value.state !== 'draft' && (kind.value !== 'quiz' || phaseOf(poll.value) === 'final'),
+    () =>
+        poll.value.state !== 'draft' &&
+        !alone.value &&
+        (kind.value !== 'quiz' || phaseOf(poll.value) === 'final'),
 );
 const note = computed(() =>
     [kindName(kind.value), w('people_answered', { n: poll.value.totals?.people ?? 0 })].join(' · '),
@@ -74,6 +82,10 @@ const SWITCHES: readonly Move['do'][] = [
     'take_votes',
     'stop_votes',
 ];
+const order = useWish(
+    () => (found.value ? screenOrder(found.value.kind, found.value.content) : ''),
+    (to) => session.act({ do: 'sort', interaction: id, to }),
+);
 const busy = (what: string) => session.doing === `${what} ${id}`;
 
 /**
@@ -102,7 +114,7 @@ async function go(to: LiveInteraction) {
                 }}</StatusChip>
                 <StatusChip :tone="look.tone" :icon="look.icon" filled>{{ look.text }}</StatusChip>
                 <Button
-                    v-if="session.may && !cleared"
+                    v-if="session.makes && !cleared"
                     :icon="iconEdit"
                     :to="session.at('polls', id, 'edit')"
                     >{{ h('edit') }}</Button
@@ -180,7 +192,23 @@ async function go(to: LiveInteraction) {
                                 @update:model-value="act({ do: $event ? 'take_votes' : 'stop_votes' })"
                             />
                         </template>
+                        <OrderField
+                            v-if="['text', 'ideas', 'questions'].includes(kind)"
+                            :key="`order ${order.tries}`"
+                            :kind="kind"
+                            :content="{ ...poll.content, sort: order.value }"
+                            @choose="order.choose"
+                        />
                         <SurveyScreen v-if="kind === 'survey'" :poll="poll" />
+                        <Button
+                            v-if="onScreen && pictureOf(poll)"
+                            :kind="alone ? 'filled' : 'outlined'"
+                            block
+                            :icon="iconImage"
+                            :busy="busy('enlarge') || busy('reduce')"
+                            @click="act({ do: poll.step?.large ? 'reduce' : 'enlarge' })"
+                            >{{ poll.step?.large ? h('picture_beside') : h('picture_alone') }}</Button
+                        >
                         <Button
                             v-if="solved"
                             block

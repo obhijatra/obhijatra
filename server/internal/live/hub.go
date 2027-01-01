@@ -25,6 +25,7 @@ const (
 	totalsEvery = 1000   // totals and counts change at most once in this time
 	hereFor     = 10_000 // someone who asks without a stream counts as here for so long
 	lookEvery   = 5_000  // how often to see who is still here
+	writingFor  = 6_000  // someone whose page last said so then is still writing
 	projectLook = 30_000 // how often to see whether the project is still in use
 	hubIdle     = time.Minute
 	maxLists    = 200      // pages of lists kept ready
@@ -98,6 +99,7 @@ type hub struct {
 	views    [3]view
 	here     map[string]*presence
 	lines    map[string]*listening // the streams of pages
+	writing  map[string]writer     // by participant
 
 	listing sync.Mutex
 	lists   map[string]readyList
@@ -145,7 +147,7 @@ type view struct {
 
 func (s *Service) newHub(session string) *hub {
 	h := &hub{s: s, id: session, mark: rand.Int64N(revMarks), totals: map[string]*Totals{}, standings: map[string]*standings{}, pointed: map[string]*store.LiveItem{}, readable: map[string]string{}, changed: map[string]listRevs{},
-		count: map[string]int64{}, made: map[string]int64{}, dirty: map[string]*dirt{}, tokens: map[string]string{}, names: map[string]string{}, came: map[string]int64{}, screens: map[string]bool{}, meRev: map[string]int64{}, tellSome: map[string]bool{}, here: map[string]*presence{}, lines: map[string]*listening{}, lists: map[string]readyList{}}
+		count: map[string]int64{}, made: map[string]int64{}, dirty: map[string]*dirt{}, tokens: map[string]string{}, names: map[string]string{}, came: map[string]int64{}, screens: map[string]bool{}, meRev: map[string]int64{}, tellSome: map[string]bool{}, here: map[string]*presence{}, lines: map[string]*listening{}, writing: map[string]writer{}, lists: map[string]readyList{}}
 	for i := range h.views {
 		h.views[i] = view{things: map[string]object{}, gone: map[string]int64{}, ready: map[int64][]byte{}, wake: make(chan struct{})}
 	}
@@ -425,7 +427,7 @@ func (h *hub) publish(now, rev int64) {
 	defer h.arm(now)
 	h.pub.Lock()
 	defer h.pub.Unlock()
-	counts := pack(Counts{Joined: int64(len(h.names)) + h.session.Joined, Here: h.present(now)})
+	counts := pack(Counts{Joined: int64(len(h.names)) + h.session.Joined, Here: h.present(now), Writing: h.writers(now)})
 	told := h.tellAll || h.tellQuiz || len(h.tellSome) > 0
 	if h.tellAll {
 		h.allRev = rev
@@ -507,6 +509,52 @@ func pack(v any) []byte {
 		panic(err) // our own types
 	}
 	return b
+}
+
+// writer is somebody who is writing an entry.
+type writer struct {
+	interaction string
+	until       int64
+}
+
+// writes notes that a participant is writing an entry for an interaction.
+func (h *hub) writes(person, interaction string) error {
+	now := h.s.Site.Clock.Ms()
+	h.pub.Lock()
+	defer h.pub.Unlock()
+	if _, seen := h.views[people].things[interaction]; !seen {
+		return store.ErrNotFound
+	}
+	h.writing[person] = writer{interaction, now + writingFor}
+	if len(h.writing) == 1 {
+		h.later()
+	}
+	return nil
+}
+
+// writers counts who is writing for each interaction that takes entries, and forgets those who have stopped. The
+// caller holds h.mu and pub.
+func (h *hub) writers(now int64) map[string]int64 {
+	out := map[string]int64{}
+	for person, w := range h.writing {
+		if w.until <= now {
+			delete(h.writing, person)
+			continue
+		}
+		if i := h.find(w.interaction); i != nil && i.State == "live" && listed(i.Kind) && (i.Kind != Questions || i.content.Asking) {
+			out[w.interaction]++
+		}
+	}
+	return out
+}
+
+// later sets the timer again. It does not wait for a change that is being saved.
+func (h *hub) later() {
+	go func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.arm(h.s.Site.Clock.Ms())
+	}()
 }
 
 // present counts who is here, and forgets those who are not. The caller holds pub.
@@ -673,6 +721,9 @@ func (h *hub) arm(now int64) {
 	if len(h.here) > 0 {
 		next(now + lookEvery)
 	}
+	if len(h.writing) > 0 {
+		next(max(h.refreshed+totalsEvery, now+1))
+	}
 	h.pub.RUnlock()
 	if at == 0 || h.timer != nil && h.timerAt > now && h.timerAt <= at {
 		return
@@ -766,13 +817,7 @@ func (h *hub) arrive(person string, stream bool) (leave func()) {
 	alone := first && len(h.here) == 1
 	h.pub.Unlock()
 	if alone {
-		// From now on the hub looks now and then who is here. This must not wait for a change that is
-		// being saved.
-		go func() {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			h.arm(h.s.Site.Clock.Ms())
-		}()
+		h.later() // from now on the hub looks now and then who is here
 	}
 	return func() {
 		h.pub.Lock()

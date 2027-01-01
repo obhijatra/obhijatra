@@ -3,6 +3,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { firefoxUserPrefs } from '../firefox';
 
 // The screens for filling in a form, in the three kinds of browser: npm run e2e:fill
 // BROWSERS=webkit runs only one.
@@ -31,8 +32,9 @@ export default defineConfig({
             use: {
                 ...devices['Desktop Firefox'],
                 launchOptions: {
-                    // Firefox asks a server on the Internet where it is, unless it is given an answer.
                     firefoxUserPrefs: {
+                        ...firefoxUserPrefs,
+                        // Firefox asks a server on the Internet where it is, unless it is given an answer.
                         'geo.provider.network.url':
                             'data:application/json,{"location":{"lat":23.7806,"lng":90.4074},"accuracy":4}',
                     },

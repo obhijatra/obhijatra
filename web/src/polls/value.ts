@@ -12,6 +12,12 @@ import { w } from './words';
 /** Letters as the server counts them: an emoji is one. */
 export const letters = (text: string): number => [...text].length;
 
+/** Whether a text reads like several in a list: lines with signs or numbers before them, or many lines. */
+export function likeAList(text: string): boolean {
+    const lines = text.split('\n').filter((l) => l.trim());
+    return lines.length > 3 || lines.filter((l) => /^\s*([-–•*·]|[\d০-৯]{1,2}[.)।])\s/.test(l)).length > 1;
+}
+
 const line = (text: string | undefined): string => (text ?? '').trim().replace(/\s+/g, ' ');
 
 /** The answer as it is sent, without what is empty. */

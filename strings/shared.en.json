@@ -1,0 +1,19 @@
+{
+  "title": "Results of a live session",
+  "over": "This link does not work any more",
+  "over_text": "Links to results end after some time, and organisers can end them earlier. Ask the person who gave you this one for another.",
+  "failed": "The results could not be fetched",
+  "none": "No results yet",
+  "none_text": "A poll appears here once nobody can answer it any more.",
+  "look": "Look again",
+  "held": "Held on {date}",
+  "joined": "{n, plural, one {# person} other {# people}} joined",
+  "question_n": "Question {n}",
+  "words_kept": "What people wrote here in their own words is only for the organisers.",
+  "texts_none": "Nobody has written anything that is shown here.",
+  "texts_gone": "{n, plural, one {One text was written here. It has been deleted since.} other {# texts were written here. They have been deleted since.}}",
+  "texts_more": "These are the 200 that people liked best. There are more.",
+  "likes": "{n, plural, one {# person agrees} other {# people agree}}",
+  "until": "This page can be read until {date}. It shows no names.",
+  "print": "Print or save as PDF"
+}

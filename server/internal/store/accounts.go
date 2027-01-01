@@ -270,9 +270,13 @@ func (t *Tx) CancelEnrolCodes(now int64) ([]string, error) {
 	return names, err
 }
 
-// EndAccess signs everyone out and cancels every code and link that was not used.
+// EndAccess signs everyone out, cancels every code and link that was not used, and ends every link to results of live
+// sessions.
 func (t *Tx) EndAccess() error {
 	if _, err := t.Exec(`DELETE FROM sessions`); err != nil {
+		return err
+	}
+	if _, err := t.Exec(`DELETE FROM live_shares`); err != nil {
 		return err
 	}
 	_, err := t.Exec(`DELETE FROM one_time_codes WHERE used_at IS NULL`)

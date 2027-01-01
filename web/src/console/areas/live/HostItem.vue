@@ -196,6 +196,12 @@ const lines = computed<MenuItem[]>(() => [
     border-block-end: 1px solid var(--kds-color-divider);
 }
 
+@media print {
+    .h-item {
+        break-inside: avoid;
+    }
+}
+
 .h-item-on {
     margin-inline: calc(-1 * var(--kds-space-12));
     padding-inline: var(--kds-space-12);

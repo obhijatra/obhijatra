@@ -37,7 +37,7 @@ func (q ListQuery) check(to audience) (offset int, err error) {
 	if !id.Valid(q.Interaction) {
 		return 0, store.ErrNotFound
 	}
-	if q.Sort != "" && oneOf("sort", q.Sort, "new", "old", "liked") != nil {
+	if q.Sort != "" && oneOf("sort", q.Sort, "new", "old", "liked") != nil && (to != screens || q.Sort != starred) {
 		return 0, wrong("sort", "choice")
 	}
 	if to != hosts && (q.State != "" || q.Star) || oneOf("state", q.State, "", "waiting", "shown", "dismissed") != nil {
@@ -80,6 +80,9 @@ func (h *hub) list(ctx context.Context, to audience, q ListQuery) ([]byte, error
 	if to != hosts && (seen.Totals == nil || seen.Totals.Few || seen.Results == "hidden" || seen.Totals.Parts[q.Part].Few) {
 		return pack(List{Changed: changed, Items: []Item{}}), nil
 	}
+	if q.Sort == starred && i.content.Sort != starred {
+		return nil, wrong("sort", "choice") // what hosts mark is theirs, unless they want it on the screen
+	}
 	if q.Group != "" && !slices.ContainsFunc(slices.Concat(i.content.Groups, i.content.Labels), func(l Label) bool { return l.ID == q.Group }) {
 		return nil, wrong("group", "invalid")
 	}
@@ -117,6 +120,9 @@ func (h *hub) items(t *store.Tx, i *interaction, to audience, q ListQuery, offse
 	ask := store.LiveItemQuery{Interaction: i.ID, States: []string{"shown", "answered"}, Star: q.Star, Sort: q.Sort, Limit: pageSize + 1, Offset: offset}
 	if ask.Sort == "" {
 		ask.Sort = or(i.content.Sort, "liked")
+	}
+	if ask.Sort == starred {
+		ask.Sort, ask.Star = "new", ask.Star || to == screens
 	}
 	if i.Kind == Questions {
 		ask.Label = q.Group

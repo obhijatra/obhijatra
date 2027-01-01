@@ -16,6 +16,11 @@ export interface Entries {
     readonly round: number;
     next(): Promise<void>;
     reload(): Promise<void>;
+    /**
+     * Fetches everything there is, however long the list, and goes on doing so until the function that comes back is
+     * called: something new may arrive while other lists are still being fetched.
+     */
+    whole(): Promise<() => void>;
 }
 
 /**
@@ -120,5 +125,11 @@ export function useEntries(
             await fetchAll();
         },
         reload: fetchAll,
+        async whole() {
+            const before = pages;
+            pages = Infinity;
+            await fetchAll();
+            return () => void (pages = before);
+        },
     }) as Entries;
 }

@@ -6,7 +6,7 @@ import type { LiveInteraction } from '@/lib/api/types.gen';
 import Icon from '@/ui/Icon.vue';
 import { iconCheckCircle, iconEmojiEvents, iconLock } from '@/ui/icons/icons';
 import Countdown from '@/polls/Countdown.vue';
-import { phaseOf } from '@/polls/course';
+import { partOn, phaseOf, pictureOf } from '@/polls/course';
 import type { AskList } from '@/polls/entries';
 import Face from '@/polls/Face.vue';
 import { kindIcon, kindName } from '@/polls/kinds';
@@ -26,16 +26,14 @@ const props = defineProps<{
     least: number;
     /** The session has ended. */
     over: boolean;
+    /** So many people are writing an entry for it at the moment. */
+    writing?: number | undefined;
 }>();
 const phase = computed(() => phaseOf(props.poll));
 const quiz = computed(() => props.poll.kind === 'quiz');
-const part = computed(() => {
-    const parts = props.poll.content.parts ?? [];
-    if (quiz.value) return ['ask', 'stop', 'answer'].includes(phase.value) ? parts[0] : undefined;
-    return parts.find((p) => p.id === props.poll.step?.part);
-});
+const part = computed(() => partOn(props.poll));
 const title = computed(() => part.value?.title ?? props.poll.title);
-const picture = computed(() => part.value?.picture ?? (part.value ? undefined : props.poll.picture));
+const picture = computed(() => pictureOf(props.poll));
 const kind = computed(() => (quiz.value ? 'quiz' : (part.value?.kind ?? props.poll.kind)));
 const content = computed(() => part.value ?? props.poll.content);
 /** Those of a part. While there are none, for example because too few have answered, those of the whole. */
@@ -76,6 +74,12 @@ const note = computed(() => {
             <p dir="auto">{{ highlighted.text }}</p>
             <footer dir="auto">{{ highlighted.name || w('no_name') }}</footer>
         </blockquote>
+        <img
+            v-else-if="picture && poll.step?.large"
+            class="s-picture s-picture-large"
+            :src="pictureUrl(picture)"
+            alt=""
+        />
         <div v-else :class="['s-content', { 's-with-picture': picture }]">
             <img v-if="picture" class="s-picture" :src="pictureUrl(picture)" alt="" />
             <div class="s-main">
@@ -107,6 +111,7 @@ const note = computed(() => {
                         :part="part?.id"
                     />
                     <p v-else class="s-lead">{{ w('texts_n', { n: people }) }}</p>
+                    <p v-if="writing" class="s-hint">{{ w('writing_n', { n: writing }) }}</p>
                 </template>
                 <template v-else-if="kind === 'survey'">
                     <p v-if="poll.content.intro" class="s-hint" dir="auto">{{ poll.content.intro }}</p>
