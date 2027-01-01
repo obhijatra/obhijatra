@@ -1,13 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { MarkdownNode, TextRange, TextRole } from '@getodk/xforms-engine';
+import type { MarkdownNode, TextChunk, TextRange, TextRole } from '@getodk/xforms-engine';
 import type { Media, Text, TextNode, TextStyle } from './types';
 
 type AnyRange = TextRange<TextRole>;
 
 /** Anything markdown could mean something by. Text without it needs no reading, which is nearly all text. */
-const MARKUP = /[*_`[\]<>#\\&\n\r]|^\s*(?:[-+=]|\d+[.)])/;
+const MARKUP = /[*_`[\]<>#\\&\n\r]|^\s*[-+=]/;
+/** The number in front of a question or of a line: `12) Age`. */
+const NUMBERED = /^([ \t]*\d{1,9})([.)])(?=\s|$)/gm;
+/** Stands behind such a number while markdown is read, which then sees no list. XML cannot hold this character. */
+const HELD = '\u0001';
+/** The engine reads markdown with this in the place of an answer, and leaves it there within HTML and code. */
+const ANSWER = /`*--ODK-OUTPUT-STRING-(\d+)--`*/g;
 
 const COLOUR = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d\s.,%/]{1,40}\))$/i;
 const SIZE =
@@ -29,25 +35,32 @@ function safeStyle(style: Partial<Record<string, string | undefined>> | undefine
     return Object.keys(safe).length > 0 ? safe : null;
 }
 
+/** Text without what was put in to read it, and with the answers, letter by letter as they were given. */
+function asGiven(text: string, chunks: readonly TextChunk[]): string {
+    return text.replaceAll(HELD, '').replace(ANSWER, (_, at: string) => chunks[Number(at)]?.asString ?? '');
+}
+
 /** HTML the forms standard does not list: its words stay, its tags go. */
-function plainHtml(html: string): TextNode[] {
+function plainHtml(html: string, chunks: readonly TextChunk[]): TextNode[] {
     if (/^\s*<br\s*\/?>\s*$/i.test(html)) return [{ kind: 'break' }];
-    const text = html
+    const words = html
         .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
         .replace(/<\/?[a-z][^>]*(?:>|$)/gi, '')
         .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) => ENTITIES[name] ?? '');
+    const text = asGiven(words, chunks);
     return text.trim() === '' ? [] : [{ kind: 'text', text }];
 }
 
-function convert(nodes: readonly MarkdownNode[]): TextNode[] {
-    return nodes.flatMap(convertOne);
+/** `chunks` are what the text was put together from. */
+function convert(nodes: readonly MarkdownNode[], chunks: readonly TextChunk[]): TextNode[] {
+    return nodes.flatMap((node) => convertOne(node, chunks));
 }
 
-function convertOne(node: MarkdownNode): TextNode[] {
-    if (node.role === 'child') return [{ kind: 'text', text: node.value }];
+function convertOne(node: MarkdownNode, chunks: readonly TextChunk[]): TextNode[] {
+    if (node.role === 'child') return [{ kind: 'text', text: asGiven(node.value, chunks) }];
     if (node.role === 'line-break') return [{ kind: 'break' }];
-    if (node.role === 'html') return plainHtml(node.unsafeHtml);
-    const children = convert(node.children);
+    if (node.role === 'html') return plainHtml(node.unsafeHtml, chunks);
+    const children = convert(node.children, chunks);
     const { url, properties } = node as {
         url?: string;
         properties?: { style: Record<string, string | undefined> };
@@ -82,7 +95,7 @@ function convertOne(node: MarkdownNode): TextNode[] {
     }
 }
 
-const BLOCKS = new Set<TextNode['kind']>(['paragraph', 'block', 'heading', 'item']);
+const BLOCKS = new Set<TextNode['kind']>(['paragraph', 'block', 'heading', 'bullets', 'numbers', 'item']);
 
 function plainOf(nodes: readonly TextNode[]): string {
     let out = '';
@@ -105,11 +118,14 @@ export function plainText(words: string): Text {
 class FormattedText implements Text {
     private parts: { plain: string; nodes: readonly TextNode[] } | null = null;
 
-    constructor(private readonly read: () => readonly MarkdownNode[]) {}
+    constructor(
+        private readonly read: () => readonly MarkdownNode[],
+        private readonly chunks: readonly TextChunk[],
+    ) {}
 
     private get content() {
         if (!this.parts) {
-            const nodes = convert(this.read());
+            const nodes = convert(this.read(), this.chunks);
             this.parts = { nodes, plain: plainOf(nodes) };
         }
         return this.parts;
@@ -124,6 +140,30 @@ class FormattedText implements Text {
     }
 }
 
+/** What the engine makes a text of. */
+interface Chunked {
+    readonly chunks: readonly TextChunk[];
+    readonly guidanceChunks?: readonly TextChunk[];
+}
+
+const chunked = (range: AnyRange) => range as unknown as Chunked;
+
+/**
+ * The same words, with each number as the form has it. Markdown makes a list of lines with numbers, of which the
+ * engine does not say where it begins, so all lists would be counted from 1.
+ */
+function numbered(range: AnyRange): AnyRange {
+    const { chunks, guidanceChunks } = chunked(range);
+    const held = ({ source, asString }: TextChunk) => ({
+        source,
+        asString: asString.replace(NUMBERED, `$1${HELD}$2`),
+    });
+    return Object.create(range, {
+        chunks: { value: chunks.map(held) },
+        guidanceChunks: { value: guidanceChunks?.map(held) },
+    }) as AnyRange;
+}
+
 const known = new WeakMap<AnyRange, Text>();
 
 /** The engine makes a new range whenever its words change, so what was read from one can be kept. */
@@ -132,15 +172,17 @@ export function textOf(range: AnyRange | null | undefined): Text | null {
     const before = known.get(range);
     if (before) return before;
     const words = range.asString;
-    const text = MARKUP.test(words) ? new FormattedText(() => range.formatted) : plainText(words.trim());
+    const text = MARKUP.test(words)
+        ? new FormattedText(() => numbered(range).formatted, chunked(range).chunks)
+        : plainText(words.trim());
     known.set(range, text);
     return text;
 }
 
 export function guidanceOf(range: AnyRange | null | undefined): Text | null {
-    const nodes = range?.guidance;
+    const nodes = range && numbered(range).guidance;
     if (!nodes || nodes.length === 0) return null;
-    const text = new FormattedText(() => nodes);
+    const text = new FormattedText(() => nodes, chunked(range).guidanceChunks ?? []);
     return text.plain === '' ? null : text;
 }
 

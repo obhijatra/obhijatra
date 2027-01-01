@@ -87,6 +87,11 @@ def languages_of(root: Element) -> list[dict[str, Any]]:
     return languages
 
 
+def lists_written(root: Element) -> set[str]:
+    """The shared lists that the form adds rows to or changes."""
+    return {entity.get("dataset", "") for entity in root.iter(f"{_XFORMS}entity")}
+
+
 def expected_files(root: Element, source: Source, itemsets: bool) -> list[dict[str, Any]]:
     """Every file the form will ask for, and the first cell that names it."""
     cells = _cells_with_files(source)

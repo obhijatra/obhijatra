@@ -488,6 +488,36 @@ it's | 2 | High
         },
         problems=("entity_label_missing@entities!B2",),
     ),
+    # pyxform leaves out both rows of the sheet "entities": each names an answer that has more groups and repeats
+    # around it, up to its innermost repeat, than the question that is saved.
+    Sample(
+        "entity_inner_repeat",
+        {
+            "survey": """
+type | name | label | save_to
+select_one_from_file houses.csv | known | A house from last year? | places#house
+begin_repeat | house | House |
+text | head | Who is the head? | houses#head
+begin_repeat | member | Member |
+text | person | Name |
+integer | age | Age |
+end_repeat | | |
+end_repeat | | |
+""",
+            "entities": """
+list_name | label | entity_id | create_if | update_if
+places | ${known} | | count(${member}) > 3 |
+houses | concat(${head}, ', ', ${person}) | ${person} | ${age} = '' | ${age} > 3
+""",
+        },
+        problems=(
+            "entity_inner_repeat@entities!D2",
+            "entity_inner_repeat@entities!B3",
+            "entity_inner_repeat@entities!C3",
+            "entity_inner_repeat@entities!D3",
+            "entity_inner_repeat@entities!E3",
+        ),
+    ),
     Sample(
         "entity_reserved",
         {

@@ -7,7 +7,7 @@ import { errorText, formatDate, formatNumber } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
-import { iconCheckCircle } from '@/ui/icons/icons';
+import { iconCheckCircle, iconInfo } from '@/ui/icons/icons';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import { showSnack } from '@/ui/snackbar';
 import PinField from '../parts/PinField.vue';
@@ -62,9 +62,16 @@ async function run(work: (id: string) => Promise<unknown>) {
 }
 const bring = () =>
     run(async (id) => {
-        await device().openEarlier(id, pin.value);
-        await device().bringOver(id, personId.value, {
-            onProgress: (part, whole) => (done.value = { part, whole }),
+        const open = async () => {
+            await device().openEarlier(id, pin.value);
+            await device().bringOver(id, personId.value, {
+                onProgress: (part, whole) => (done.value = { part, whole }),
+            });
+        };
+        await open().catch((e: unknown) => {
+            // The office may have had the old store locked in this moment. It asks for the PIN that was just given.
+            if (!isCode(e, 'locked')) throw e;
+            return open();
         });
         showSnack(t('earlier_done'));
     });
@@ -143,11 +150,12 @@ const notMine = () => run((id) => device().notSame(id, personId.value));
                 <Button kind="text" to="/">{{ t('earlier_later') }}</Button>
             </div>
         </div>
+        <!-- Nothing may be left because the office had it deleted when it was to be brought here. -->
         <EmptyState
             v-else
-            :icon="iconCheckCircle"
+            :icon="problem ? iconInfo : iconCheckCircle"
             :heading="t('earlier_none')"
-            :text="t('earlier_none_text')"
+            :text="problem ?? t('earlier_none_text')"
         >
             <template #actions>
                 <Button to="/">{{ t('to_forms') }}</Button>

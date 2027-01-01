@@ -1,0 +1,136 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Totals, averages and shares</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="totals" version="1">
+          <plot jr:template="">
+            <crop/>
+            <area/>
+            <share/>
+            <harvest jr:template="">
+              <kg/>
+            </harvest>
+            <harvest>
+              <kg/>
+            </harvest>
+            <yield/>
+          </plot>
+          <plot>
+            <crop/>
+            <area/>
+            <share/>
+            <harvest>
+              <kg/>
+            </harvest>
+            <yield/>
+          </plot>
+          <plots/>
+          <total/>
+          <average/>
+          <largest/>
+          <crops/>
+          <kilos/>
+          <sold/>
+          <eaten/>
+          <seed/>
+          <times/>
+          <helper jr:template="">
+            <helped/>
+          </helper>
+          <helper>
+            <helped/>
+          </helper>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/plot/crop" type="string"/>
+      <bind nodeset="/data/plot/area" type="decimal"/>
+      <bind nodeset="/data/plot/share" type="string" calculate="round( ../area  div  /data/total  * 100, 1)"/>
+      <bind nodeset="/data/plot/harvest/kg" type="int"/>
+      <bind nodeset="/data/plot/yield" type="string" calculate="sum( ../harvest/kg )"/>
+      <bind nodeset="/data/plots" type="string" calculate="count( /data/plot )"/>
+      <bind nodeset="/data/total" type="string" calculate="sum( /data/plot/area )"/>
+      <bind nodeset="/data/average" type="string" calculate="sum( /data/plot/area ) div count( /data/plot/area )"/>
+      <bind nodeset="/data/largest" type="string" calculate="max( /data/plot/area )"/>
+      <bind nodeset="/data/crops" type="string" calculate="join(', ',  /data/plot/crop )"/>
+      <bind nodeset="/data/kilos" type="string" calculate="sum( /data/plot/harvest/kg )"/>
+      <bind nodeset="/data/sold" type="decimal" constraint=". &lt;= 1" jr:constraintMsg="More than the whole harvest"/>
+      <bind nodeset="/data/eaten" type="decimal" constraint=" /data/sold  + . &lt;= 1" jr:constraintMsg="More than the whole harvest"/>
+      <bind nodeset="/data/seed" type="decimal" relevant=" /data/sold  +  /data/eaten  &lt; 1" constraint=" /data/sold  +  /data/eaten  + . = 1" jr:constraintMsg="The parts do not make a whole"/>
+      <bind nodeset="/data/times" type="string"/>
+      <bind nodeset="/data/helper/helped" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/plot">
+      <label>Plot</label>
+      <repeat nodeset="/data/plot">
+        <input ref="/data/plot/crop">
+          <label>Crop</label>
+        </input>
+        <input ref="/data/plot/area">
+          <label>Area in hectares</label>
+        </input>
+        <input ref="/data/plot/share">
+          <label>Share of all land, in per cent</label>
+        </input>
+        <group ref="/data/plot/harvest">
+          <label>Harvest</label>
+          <repeat nodeset="/data/plot/harvest">
+            <input ref="/data/plot/harvest/kg">
+              <label>Kilograms</label>
+            </input>
+          </repeat>
+        </group>
+        <input ref="/data/plot/yield">
+          <label>Kilograms from this plot</label>
+        </input>
+      </repeat>
+    </group>
+    <input ref="/data/plots">
+      <label>Number of plots</label>
+    </input>
+    <input ref="/data/total">
+      <label>All land</label>
+    </input>
+    <input ref="/data/average">
+      <label>Average plot</label>
+    </input>
+    <input ref="/data/largest">
+      <label>Largest plot</label>
+    </input>
+    <input ref="/data/crops">
+      <label>Crops</label>
+    </input>
+    <input ref="/data/kilos">
+      <label>Kilograms from all plots</label>
+    </input>
+    <input ref="/data/sold">
+      <label>Part of the harvest that was sold</label>
+    </input>
+    <input ref="/data/eaten">
+      <label>Part that was eaten</label>
+    </input>
+    <input ref="/data/seed">
+      <label>Part that was kept for seed</label>
+    </input>
+    <input ref="/data/times">
+      <label>How many people helped?</label>
+    </input>
+    <group ref="/data/helper">
+      <label>Helper</label>
+      <repeat nodeset="/data/helper" jr:count=" /data/times ">
+        <input ref="/data/helper/helped">
+          <label>Who helped?</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

@@ -1,0 +1,61 @@
+{
+  "form": "roster.xml",
+  "cases": [
+    {
+      "name": "within an entry, the choices are the people of the same household, without the guest",
+      "steps": [
+        { "set": { "/data/hh[1]/guest": "Dipa", "/data/hh[1]/person[1]/pname": "Asha", "/data/hh[1]/person[1]/sex": "f", "/data/hh[1]/person[1]/age": 34 } },
+        { "add": "/data/hh[1]/person" },
+        { "set": { "/data/hh[1]/person[2]/pname": "Babul", "/data/hh[1]/person[2]/sex": "m", "/data/hh[1]/person[2]/age": 12 } },
+        { "add": "/data/hh[1]/person" },
+        { "set": { "/data/hh[1]/person[3]/pname": "Dipa", "/data/hh[1]/person[3]/sex": "f", "/data/hh[1]/person[3]/age": 50 } },
+        { "add": "/data/hh" },
+        { "set": { "/data/hh[2]/guest": "Asha", "/data/hh[2]/person[1]/pname": "Chitra", "/data/hh[2]/person[1]/sex": "f", "/data/hh[2]/person[1]/age": 41 } },
+        { "add": "/data/hh[2]/person" },
+        { "set": { "/data/hh[2]/person[2]/pname": "Ela", "/data/hh[2]/person[2]/sex": "f", "/data/hh[2]/person[2]/age": 9 } },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/mother": { "choices": ["Asha"] },
+            "/data/hh[1]/person[2]/care/carers": { "choices": ["Asha", "Babul", "Dipa"] },
+            "/data/hh[2]/person[2]/mother": { "choices": ["Chitra"] },
+            "/data/hh[2]/person[2]/care/carers": { "choices": ["Chitra"] }
+          }
+        },
+        { "set": { "/data/hh[1]/person[2]/mother": "Asha", "/data/hh[1]/person[2]/care/carers": "Asha Dipa", "/data/hh[2]/person[2]/mother": "Chitra" } },
+        { "set": { "/data/hh[1]/guest": "Asha" } },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/mother": { "value": null, "choices": ["Dipa"] },
+            "/data/hh[1]/person[2]/care/carers": { "value": "Asha Dipa" },
+            "/data/hh[2]/person[2]/mother": { "value": "Chitra", "choices": ["Chitra"] }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/hh[1]/person[2]/care/carers": "Asha Dipa", "/data/hh[2]/person[2]/mother": "Chitra" } }
+      ]
+    },
+    {
+      "name": "the choices follow when another person of the household changes, comes or goes",
+      "steps": [
+        { "set": { "/data/hh[1]/person[1]/pname": "Asha", "/data/hh[1]/person[1]/age": 11 } },
+        { "add": "/data/hh[1]/person" },
+        { "set": { "/data/hh[1]/person[2]/pname": "Babul", "/data/hh[1]/person[2]/age": 40 } },
+        { "expect": { "/data/hh[1]/person[2]/care/carers": { "choices": ["Babul"] } } },
+        { "set": { "/data/hh[1]/person[1]/age": 34 } },
+        { "expect": { "/data/hh[1]/person[2]/care/carers": { "choices": ["Asha", "Babul"] } } },
+        { "remove": "/data/hh[1]/person[1]" },
+        { "expect": { "/data/hh[1]/person[1]/care/carers": { "choices": ["Babul"] } } },
+        { "undo": true },
+        { "expect": { "/data/hh[1]/person[2]/care/carers": { "choices": ["Asha", "Babul"] } } }
+      ]
+    },
+    {
+      "name": "the same in a repeat that stands in no other",
+      "steps": [
+        { "set": { "/data/worker[1]/wname": "Farid" } },
+        { "add": "/data/worker" },
+        { "set": { "/data/worker[2]/wname": "Gita" } },
+        { "expect": { "/data/worker[1]/boss": { "choices": ["Farid", "Gita"] }, "/data/worker[2]/boss": { "choices": ["Farid", "Gita"] } } }
+      ]
+    }
+  ]
+}

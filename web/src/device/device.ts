@@ -327,7 +327,8 @@ export class Device {
      * were sent, and changes of lists. Both stores must be open. Then the old one is deleted, or kept
      * without anything readable until its finished records are handed in. withoutPin brings over only
      * finished records; the rest stays, in case the PIN is found again. If this is interrupted, call it
-     * again. Throws 'open_elsewhere' when a draft is open in another tab; the others have moved then.
+     * again. Throws 'open_elsewhere' when a draft is open in another tab; the others have moved then. Throws
+     * 'locked', 'wiped' or 'wiped_still_sent' when the server has ordered that in the meantime.
      */
     async bringOver(
         earlier: string,
@@ -338,14 +339,25 @@ export class Device {
         const me = rows.find((r) => r.id === person);
         const old = rows.find((r) => r.id === earlier);
         if (!me || !old || !mayBeEarlier(old, me, rows)) throw new DeviceError('not_found');
-        const [from, to] = [(await this.engine(earlier)).vault, await this.engine(person)];
+        const [last, to] = [await this.engine(earlier), await this.engine(person)];
+        const from = last.vault;
         if (!o.withoutPin) needOpen(from, to.vault);
         const empty = await this.alone(async () => {
             await this.setHeir(earlier, person);
-            const restored = old.refused === 'unknown_device';
+            const before = await from.personRow();
+            await last.hearLast();
+            const now = await from.personRow();
+            // The server had it wiped in this moment. What still waits there goes by itself.
+            if (before.wrapping && !now.wrapping) {
+                const goes = (await contentsOf(from)).packages.some((p) => p.state === 'waiting');
+                throw new DeviceError(goes ? 'wiped_still_sent' : 'wiped');
+            }
+            const restored = now.refused === 'unknown_device';
             // One that cannot move now is tried again at every start.
             if (restored) await each([from], (old) => adoptPackages(old, to.vault));
             if (o.withoutPin) return false;
+            // Or the server had it locked, or another tab has brought everything over by now.
+            needOpen(from, to.vault);
             await to.vault.library.trust.takeOver(old);
             await moveContents(from, to.vault, {
                 restored: restored ? { client: to.about() } : undefined,
@@ -502,9 +514,16 @@ export class Device {
      */
     private async rescueNow(): Promise<void> {
         const rows = await this.rows();
-        const vaultOf = async (id: string) =>
-            rows.some((r) => r.id === id) ? (await this.engine(id)).vault : null;
-        const passed = await each(rows, async (row) => passOn((await this.engine(row.id)).vault, vaultOf));
+        // A record that is being moved is in two stores for a moment; the later one keeps it.
+        const latest = rows.toSorted((a, b) => b.order - a.order);
+        const holderOf = async (record: string) => {
+            for (const { id } of latest) {
+                const { vault } = await this.engine(id);
+                if (await vault.records.row(record)) return vault;
+            }
+            return undefined;
+        };
+        const passed = await each(rows, async (row) => passOn((await this.engine(row.id)).vault, holderOf));
         const moved = await each(rows, async (old) => {
             const heir = heirOf(old, rows);
             if (!heir?.wrapping || heir.refused) return;

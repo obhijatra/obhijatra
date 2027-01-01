@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>What may stand there only once</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="only-once" version="1">
+          <field jr:template="">
+            <number/>
+          </field>
+          <field>
+            <number/>
+          </field>
+          <hh jr:template="">
+            <person jr:template="">
+              <pname/>
+              <born/>
+            </person>
+            <person>
+              <pname/>
+              <born/>
+            </person>
+          </hh>
+          <hh>
+            <person>
+              <pname/>
+              <born/>
+            </person>
+          </hh>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/field/number" type="string" constraint="count( /data/field [number = current()/.]) &lt;= 1" jr:constraintMsg="This number is there already."/>
+      <bind nodeset="/data/hh/person/pname" type="string" constraint="count( ../../person [pname = current()/. and born = current()/../born]) &lt;= 1" jr:constraintMsg="This person is there already."/>
+      <bind nodeset="/data/hh/person/born" type="int"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/field">
+      <label>Field</label>
+      <repeat nodeset="/data/field">
+        <input ref="/data/field/number">
+          <label>Number of the field</label>
+        </input>
+      </repeat>
+    </group>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/pname">
+              <label>Name</label>
+            </input>
+            <input ref="/data/hh/person/born">
+              <label>Year of birth</label>
+            </input>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

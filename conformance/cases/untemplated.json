@@ -1,0 +1,92 @@
+{
+  "form": "untemplated.xml",
+  "cases": [
+    {
+      "name": "entries of repeats without templates are added empty, and counted where they belong",
+      "steps": [
+        {
+          "expect": {
+            "/data/farm[1]/field[1]/crop": { "value": "rice" },
+            "/data/farm[1]/field[1]/worker[1]/days": { "value": "1" },
+            "/data/work": { "value": "1" }
+          }
+        },
+        {
+          "set": {
+            "/data/farm[1]/village": "Hill",
+            "/data/farm[1]/field[1]/worker[1]/days": 4
+          }
+        },
+        { "add": "/data/farm[1]/field[1]/worker" },
+        {
+          "expect": {
+            "/data/farm[1]/field[1]/worker[2]/days": { "value": null }
+          }
+        },
+        { "set": { "/data/farm[1]/field[1]/worker[2]/days": 3 } },
+        { "add": "/data/farm[1]/field" },
+        { "expect": { "/data/farm[1]/field[2]/crop": { "value": null } } },
+        { "add": "/data/farm" },
+        { "expect": { "/data/farm[2]/village": { "value": null } } },
+        { "add": "/data/farm[2]/field" },
+        { "add": "/data/farm[2]/field[1]/worker" },
+        {
+          "set": {
+            "/data/farm[2]/field[1]/crop": "jute",
+            "/data/farm[2]/field[1]/worker[1]/days": 5
+          }
+        },
+        {
+          "expect": {
+            "/data/farm[1]/field[1]/work": { "value": "7" },
+            "/data/farm[1]/work": { "value": "7" },
+            "/data/farm[2]/field[1]/work": { "value": "5" },
+            "/data/farm[2]/work": { "value": "5" },
+            "/data/work": { "value": "12" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an entry goes and comes back with those within it",
+      "steps": [
+        {
+          "set": {
+            "/data/farm[1]/village": "Hill",
+            "/data/farm[1]/field[1]/crop": "jute"
+          }
+        },
+        { "add": "/data/farm[1]/field[1]/worker" },
+        {
+          "set": {
+            "/data/farm[1]/field[1]/worker[1]/days": 2,
+            "/data/farm[1]/field[1]/worker[2]/name": "Asha",
+            "/data/farm[1]/field[1]/worker[2]/days": 3
+          }
+        },
+        { "add": "/data/farm" },
+        { "set": { "/data/farm[2]/village": "Mill" } },
+        { "remove": "/data/farm[1]" },
+        {
+          "expect": {
+            "/data/farm[1]/village": { "value": "Mill" },
+            "/data/farm": { "entries": 1 }
+          }
+        },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/farm[1]/village": { "value": "Hill" },
+            "/data/farm[1]/field": { "entries": 1 },
+            "/data/farm[1]/field[1]/crop": { "value": "jute" },
+            "/data/farm[1]/field[1]/worker": { "entries": 2 },
+            "/data/farm[1]/field[1]/worker[2]/name": { "value": "Asha" },
+            "/data/farm[1]/work": { "value": "5" },
+            "/data/farm[2]/village": { "value": "Mill" },
+            "/data/work": { "value": "5" }
+          }
+        }
+      ]
+    }
+  ]
+}

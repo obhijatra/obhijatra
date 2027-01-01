@@ -28,6 +28,8 @@ const OURS: ReadonlySet<FormulaProblem['code']> = new Set([
     'other_repeat',
     'brackets_in_repeat',
     'brackets_two_answers',
+    'brackets_with_itself',
+    'brackets_with_itself_unclear',
     'answers_calculated',
     'answers_compared',
     'not_in_repeat',

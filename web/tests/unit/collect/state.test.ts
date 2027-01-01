@@ -6,8 +6,10 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { FormSummary } from '@/device';
 import { byProject } from '@/collect/state/forms';
+import { foundNote } from '@/collect/state/lists';
 import { daysLeft } from '@/collect/state/notices';
 import { platformOf } from '@/collect/state/platform';
+import { t } from '@/collect/words';
 
 const day = 86_400_000;
 
@@ -57,5 +59,23 @@ describe('the list of forms', () => {
             ['Health', 'New survey', 'Old survey'],
             ['Water', 'Well'],
         ]);
+    });
+});
+
+describe('the search in a shared list', () => {
+    const note = (search: string, found: number, size = 900) =>
+        foundNote({ search, most: 50, size, found: Array.from({ length: found }) });
+
+    it('says how to find an entry that is not among those shown', async () => {
+        await t.load();
+        expect(note('', 51)).toBe('The first 50 of 900 entries. Type a few letters to find one.');
+        expect(note('ra', 51)).toBe('The first 50 that fit. Type more letters to find one.');
+        expect(note('rahi', 3)).toBe('3 entries');
+        expect(note('xyz', 0)).toBe('Nothing found. Try fewer letters.');
+    });
+
+    it('does not ask for fewer letters while the list is empty', async () => {
+        await t.load();
+        expect(note('', 0, 0)).toBe('This list has no entries yet.');
     });
 });

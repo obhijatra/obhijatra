@@ -185,6 +185,14 @@ export interface Rules {
     maxOfflineDays: number;
 }
 
+/** What a pull that was broken off has taught about the line. */
+export interface PageState {
+    /** What may have been too much for it: the items asked for last, or twice as many as came last. */
+    items: number;
+    /** Files went before the news the last time; see filesGoFirst(). */
+    filesFirst: boolean;
+}
+
 /** What the lines of this device have carried so far; see Pace. */
 export interface SizeState {
     /** The most to send at once: half after a request that did not get through, and more again step by step. */
@@ -207,6 +215,7 @@ export interface MetaRows {
     /** Counts how often own changes of lists were dropped; see rows.ts. */
     runs: number;
     sizes: SizeState;
+    page: PageState;
     lastSync: number;
     lastCheckIn: number;
     rules: Rules;
@@ -243,6 +252,8 @@ export interface ChangeRow {
     /** From the record, which may be deleted before its changes; see RecordRow. */
     group: string;
     instance: string;
+    /** The revisions that were made of the record since: the server names only the newest. */
+    later?: string[];
     item: string;
     receivedIn: number;
     /** The server refused the record for good, and not only because it does not know the form or the role now. */
@@ -372,9 +383,13 @@ export interface PackageRow {
     attempts: number;
     /** How often the server threw away a file of it that was complete. */
     thrownAway?: number;
+    /** When the server last said what it lacks of this one; 0 while nobody knows what it has. */
+    toldAt?: number;
     /** A request with it and others failed. It goes in one of its own until the server has answered for it. */
     alone?: boolean;
     nextAt: number;
+    /** Until then the server itself has asked to be left alone with this one; 0 if it has not. */
+    askedUntil?: number;
     /** When the record was finished. */
     createdAt: number;
 }

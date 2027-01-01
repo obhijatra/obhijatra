@@ -1,0 +1,64 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- By hand, as other tools write forms: repeats within repeats, none of them with a template. The answers that the
+     first entry begins with are its own; a new entry has none of them. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>Repeats without templates</h:title>
+    <model>
+      <instance>
+        <data id="untemplated" version="1">
+          <farm>
+            <village/>
+            <field>
+              <crop>rice</crop>
+              <worker>
+                <name/>
+                <days>1</days>
+              </worker>
+              <work/>
+            </field>
+            <work/>
+          </farm>
+          <work/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/farm/village" type="string"/>
+      <bind nodeset="/data/farm/field/crop" type="string"/>
+      <bind nodeset="/data/farm/field/worker/name" type="string"/>
+      <bind nodeset="/data/farm/field/worker/days" type="int"/>
+      <bind nodeset="/data/farm/field/work" type="int" calculate="sum(../worker/days)"/>
+      <bind nodeset="/data/farm/work" type="int" calculate="sum(../field/worker/days)"/>
+      <bind nodeset="/data/work" type="int" calculate="sum(/data/farm/field/worker/days)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/farm">
+      <label>Farm</label>
+      <repeat nodeset="/data/farm">
+        <input ref="/data/farm/village"><label>Village</label></input>
+        <group ref="/data/farm/field">
+          <label>Field</label>
+          <repeat nodeset="/data/farm/field">
+            <input ref="/data/farm/field/crop"><label>What grows there?</label></input>
+            <group ref="/data/farm/field/worker">
+              <label>Worker</label>
+              <repeat nodeset="/data/farm/field/worker">
+                <input ref="/data/farm/field/worker/name"><label>Name</label></input>
+                <input ref="/data/farm/field/worker/days"><label>Days of work</label></input>
+              </repeat>
+            </group>
+            <input ref="/data/farm/field/work"><label>Days of work on this field</label></input>
+          </repeat>
+        </group>
+        <input ref="/data/farm/work"><label>Days of work on this farm</label></input>
+      </repeat>
+    </group>
+    <input ref="/data/work"><label>All days of work</label></input>
+  </h:body>
+</h:html>

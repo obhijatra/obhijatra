@@ -190,10 +190,11 @@ function picksList(step: string | Expression): boolean {
     return typeof step === 'object' && /^list_name\s*=/.test(writeExpression(step));
 }
 
-/** `instance('a')/root/item[b = 1]` in `randomize(instance('a')/root/item[b = 1])`. */
+/** `instance('a')/root/item[b = 1]` in `randomize(instance('a')/root/item[b = 1])`, and `../a` in `(../a)`. */
 function listIn(nodeset: string): Extract<Expression, { kind: 'path' }> | null {
     const expression = parseExpression(nodeset);
     const list = expression.kind === 'call' ? expression.args[0] : expression;
+    if (list?.kind === 'brackets') return listIn(writeExpression(list.inside));
     return list?.kind === 'path' ? list : null;
 }
 

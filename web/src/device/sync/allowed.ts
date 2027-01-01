@@ -10,6 +10,10 @@ export const smallFile = 1 << 20;
 
 export const cargoOf = (size: number): Cargo => (size <= smallFile ? 'small_file' : 'large_file');
 
+/** True if something is left to go, and all of it is in large files. */
+export const areLarge = (sizes: number[]): boolean =>
+    sizes.length > 0 && sizes.every((size) => cargoOf(size) === 'large_file');
+
 export interface Conditions {
     connection: Connection;
     /** The person pressed "Send now". */

@@ -151,6 +151,22 @@ describe('what the form needs besides what the converter finds', () => {
         ]);
         expect(found(costly('count(${illness}[cost > 5])'))).toEqual([]);
     });
+    it('is one answer that a formula in the same repeat compares with itself', () => {
+        const twice = (formula: string) =>
+            form([
+                ['begin_repeat', 'member', 'Member'],
+                ['text', 'named', 'Name'],
+                ['calculate', 'twice', null, null, formula],
+                ['end_repeat'],
+            ]);
+        expect(found(twice('count(${named}[. = ${named}])'))).toEqual([
+            'warning brackets_with_itself survey E4 calculation',
+        ]);
+        expect(found(twice('string-length(${named}[. = ${named}])'))).toEqual([
+            'warning brackets_with_itself_unclear survey E4 calculation',
+        ]);
+        expect(found(twice('count(${member}[named = current()/../named])'))).toEqual([]);
+    });
     it('is a number that is looked for among choices', () => {
         const only = (relevant: string) =>
             book(

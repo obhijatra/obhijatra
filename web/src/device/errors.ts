@@ -17,6 +17,9 @@ export type DeviceErrorCode =
     | 'app_too_old'
     | 'damaged'
     | 'not_found'
+    | 'wiped'
+    // The same, but finished records of it are still sent
+    | 'wiped_still_sent'
     | 'open_elsewhere'
     // Connection
     | 'no_connection'

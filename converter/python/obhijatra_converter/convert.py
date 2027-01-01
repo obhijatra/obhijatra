@@ -15,7 +15,7 @@ from pyxform.xls2json import workbook_to_json
 from pyxform.xls2json_backends import get_xlsform
 
 from . import check_cells, check_circles, check_sheets, dialects, pyxform_messages, vocabulary, xform
-from .check_survey import check_name, check_survey, tidy_name, uses_external_choices
+from .check_survey import Survey, check_name, check_survey, tidy_name, uses_external_choices
 from .report import Report
 from .source import Row, Source, composed
 
@@ -45,9 +45,9 @@ def convert(workbook: dict[str, Any], options: dict[str, Any] | None = None) -> 
         dialects.convert(result["dialect"], source, report)
         _join_lines(source, report)
         _settings(workbook, source, options, report)
-        _check(workbook, source, report)
+        survey = _check(workbook, source, report)
         if not report.has_error(*_NOT_FOR_PYXFORM):
-            _build(source, options, report, result)
+            _build(source, survey, options, report, result)
     result["ok"] = result["xform"] is not None and not report.problems
     if not result["ok"]:
         result["xform"] = None
@@ -140,21 +140,24 @@ def next_version(today: datetime.date, previous: str) -> str:
     return str(version)
 
 
-def _check(workbook: dict[str, Any], source: Source, report: Report) -> None:
+def _check(workbook: dict[str, Any], source: Source, report: Report) -> Survey:
     check_cells.check_cells(workbook, source, report)
     survey = check_survey(source, report)
     if report.has_error("nested_too_deep"):
         # The rest of the form was not looked at, so there is nothing to compare with.
-        return
+        return survey
     check_sheets.check_choices(source, survey, report)
     check_sheets.check_expressions(source, survey, report)
     check_circles.check_circles(source, survey, report)
     check_sheets.check_languages(source, report)
     check_sheets.check_columns(source, report)
     check_sheets.check_appearances(source, report)
+    return survey
 
 
-def _build(source: Source, options: dict[str, Any], report: Report, result: dict[str, Any]) -> None:
+def _build(
+    source: Source, survey: Survey, options: dict[str, Any], report: Report, result: dict[str, Any]
+) -> None:
     messages: list[str] = []
     try:
         text, itemsets = _run_pyxform(source, bool(options.get("prettyPrint")), messages)
@@ -179,6 +182,7 @@ def _build(source: Source, options: dict[str, Any], report: Report, result: dict
     finally:
         pyxform_messages.add_warnings(messages, source, report)
     result["xform"] = text
+    check_sheets.check_entities(source, survey, xform.lists_written(root), report)
     if itemsets:
         result["itemsets"] = itemsets
     result["settings"] = xform.settings_of(root)

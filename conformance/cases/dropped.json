@@ -70,7 +70,6 @@
     },
     {
       "name": "a question with several choices is asked again when all of them drop out",
-      "only": ["web"],
       "steps": [
         { "set": { "/data/village": "pond" } },
         { "set": { "/data/seen": "h1 h2" } },

@@ -7,7 +7,7 @@ import { DeviceError } from '@/device/errors';
 import { Monitor } from '@/device/stability/monitor';
 import { type Connection, type Samples, judge, speedOf } from '@/device/stability/stability';
 import { allowed } from '@/device/sync/allowed';
-import { Pace, waitAfter } from '@/device/sync/pace';
+import { Pace, PageSize, waitAfter } from '@/device/sync/pace';
 import type { SizeState } from '@/device/vault/schema';
 import { World } from './world';
 
@@ -243,6 +243,27 @@ describe('sizes and waits', () => {
         for (const next of [128 << 10, 256 << 10, 512 << 10]) expect(pass()).toBe(next);
     });
 
+    it('asks for as many items as the line carries, also when those of the next list are larger', () => {
+        const mostBytes = 75_000;
+        const ask = new PageSize(100);
+        const lost = (pages: number, itemBytes: number) => {
+            let n = 0;
+            for (let i = 0; i < pages; i++) {
+                if (ask.items * itemBytes <= mostBytes) ask.passed();
+                else {
+                    n++;
+                    ask.lost();
+                }
+            }
+            return n;
+        };
+        expect(lost(40, 100)).toBeLessThan(5);
+        expect(ask.items).toBeGreaterThan(300);
+        // Half as many get through, and what got through before is too much now.
+        expect(lost(40, 200)).toBeLessThan(5);
+        expect(ask.items).toBeGreaterThan(150);
+    });
+
     it('sends nothing larger again than something on the way lets pass, whatever else gets through', () => {
         const { pace, fail, pass } = line();
         expect(fail(refused(413))).toBe(true);
@@ -252,6 +273,15 @@ describe('sizes and waits', () => {
         expect(pace.chunk).toBe(64 << 10);
         expect(fail(refused(413))).toBe(false);
         expect(fail(refused(500))).toBe(false);
+    });
+
+    it('learns nothing better about it from something larger that was turned away', () => {
+        const { pace, fail } = line();
+        for (let i = 0; i < 6; i++) fail(refused(413));
+        expect(pace.chunk).toBe(64 << 10);
+        // What is said about a record cannot be cut into pieces.
+        expect(fail(refused(413), 240 << 10)).toBe(true);
+        expect(pace.chunk).toBe(64 << 10);
     });
 
     it('takes a file that is too large in the words of the server for no matter of the pieces', () => {
