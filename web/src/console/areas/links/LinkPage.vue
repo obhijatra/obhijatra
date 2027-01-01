@@ -167,7 +167,7 @@ const records = (x: PublicLinkOut) => `${at('data', context.form.id)}?where=@lin
                 <Stat
                     :label="t('last_record')"
                     :value="link.last_record_at ? formatRelative(link.last_record_at) : t('none_yet')"
-                    class="form-last"
+                    class="c-first-upper-value"
                 />
                 <Stat
                     v-if="link.settings.mode === 'person'"

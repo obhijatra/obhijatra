@@ -83,7 +83,7 @@ CREATE TABLE hooks (
   headers {blob} NOT NULL,
   secrets {blob} NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'stopped')),
-  -- Why the server has stopped it: "unreachable" or "gone".
+  -- Why the server has stopped it: "unreachable", "gone", or "restored" after a backup was put back.
   stopped_why TEXT NOT NULL DEFAULT '',
   -- How often in a row the other side could not be reached, and until when to leave it in peace.
   failures {int} NOT NULL DEFAULT 0,

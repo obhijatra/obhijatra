@@ -12,6 +12,9 @@ const (
 	HookActive  = "active"
 	HookPaused  = "paused"
 	HookStopped = "stopped"
+
+	// HookRestored is why the server stopped all webhooks after the database was put back from a backup.
+	HookRestored = "restored"
 )
 
 // Hook tells another program about records (contracts/webhooks-v1.md). What its settings mean is for package hooks
@@ -28,7 +31,7 @@ type Hook struct {
 	Headers  []byte
 	Secrets  []byte
 	Status   string
-	// StoppedWhy is "unreachable" or "gone" for one that the server stopped.
+	// StoppedWhy is for one that the server stopped: "unreachable", "gone", or HookRestored.
 	StoppedWhy string
 	// Failures is how often in a row the other side could not be reached, and RestUntil when to knock again.
 	Failures  int64
@@ -133,6 +136,11 @@ func (t *Tx) UpdateHook(h Hook) error {
 func (t *Tx) SetHookState(h Hook) error {
 	return t.MustChange(`UPDATE hooks SET status = ?, stopped_why = ?, failures = ?, rest_until = ?, missed = ?, last_ok_at = ? WHERE id = ?`,
 		h.Status, h.StoppedWhy, h.Failures, h.RestUntil, h.Missed, h.LastOKAt, h.ID)
+}
+
+// StopHooks stops every webhook that is going, and returns how many those were. Their messages go on waiting.
+func (t *Tx) StopHooks(why string) (int64, error) {
+	return t.Exec(`UPDATE hooks SET status = 'stopped', stopped_why = ? WHERE status = 'active'`, why)
 }
 
 // DeleteHook removes a webhook with its messages.

@@ -8,6 +8,7 @@ import { formatDate, formatRelative } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
+import IconButton from '@/ui/IconButton.vue';
 import { confirm } from '@/ui/dialogs';
 import { iconAdd, iconCheckCircle, iconLinkOff } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
@@ -97,13 +98,12 @@ async function end(x: SurveyAppOut) {
             ><span class="c-first-upper">{{ value }}</span></template
         >
         <template v-if="can('devices.manage')" #row-end="{ row }">
-            <Button
+            <IconButton
                 v-if="!over(row)"
-                kind="danger-text"
-                :aria-label="o('app_end_name', { name: row.name })"
+                :icon="iconLinkOff"
+                :label="o('app_end_name', { name: row.name })"
                 @click="end(row)"
-                >{{ o('app_end') }}</Button
-            >
+            />
         </template>
     </DataTable>
 </template>

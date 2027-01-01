@@ -235,7 +235,8 @@ ol.c-steps {
     display: inline-block;
 }
 
-.c-first-upper::first-letter {
+.c-first-upper::first-letter,
+.c-first-upper-value .ui-stat-value::first-letter {
     text-transform: uppercase;
 }
 

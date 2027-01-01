@@ -29,8 +29,9 @@ type HookOut struct {
 	Fields  []string `json:"fields"`
 	// Headers are the names of the headers that it sends along. Nobody is shown what is in them.
 	Headers []string `json:"headers"`
-	// Status is active, paused (by a person) or stopped (by the server). StoppedWhy is then unreachable, or gone if
-	// the other program said that it does not want to hear anything any more.
+	// Status is active, paused (by a person) or stopped (by the server). StoppedWhy is then unreachable, gone if
+	// the other program said that it does not want to hear anything any more, or restored if the server was put back
+	// from a backup, so that somebody has to look first.
 	Status     string `json:"status"`
 	StoppedWhy string `json:"stopped_why"`
 	// Failures is how often in a row the other program could not be reached, and RestUntil when the server tries again.

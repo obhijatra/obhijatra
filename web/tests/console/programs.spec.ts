@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { createHash, createHmac } from 'node:crypto';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { request } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { collect, Desk } from './forms-kit';
-import { expect, type Someone, test as base } from './site';
+import { allow, Listener } from './listener';
+import { expect, test as base } from './site';
 
 // What lets other apps and programs in, and what tells them something: phones with another survey app, keys, and
 // webhooks. Each is used here by a program that knows nothing but what the page shows.
@@ -15,36 +14,6 @@ import { expect, type Someone, test as base } from './site';
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const status = (page: Page) => page.locator('.ui-page-actions .ui-status');
 const team = [{ role: 'collector', rows: { kind: 'all' } }] as const;
-
-interface Said {
-    body: string;
-    headers: Record<string, string | string[] | undefined>;
-}
-/** Another program, on this computer. It answers with `status` and `text`. */
-class Listener {
-    readonly said: Said[] = [];
-    status = 200;
-    text = 'thank you';
-    private constructor(private readonly server: ReturnType<typeof createServer>) {}
-
-    static async start(): Promise<Listener> {
-        const server = createServer((q, r) => {
-            let body = '';
-            q.on('data', (x: Buffer) => (body += x.toString()));
-            q.on('end', () => {
-                me.said.push({ body, headers: q.headers });
-                r.writeHead(me.status).end(me.text);
-            });
-        });
-        const me: Listener = new Listener(server);
-        await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-        return me;
-    }
-    get url(): string {
-        return `http://localhost:${(this.server.address() as AddressInfo).port}/records`;
-    }
-    stop = () => new Promise((done) => this.server.close(done));
-}
 
 const test = base.extend<{ other: Listener }>({
     // eslint-disable-next-line no-empty-pattern
@@ -54,12 +23,6 @@ const test = base.extend<{ other: Listener }>({
         await listener.stop();
     },
 });
-
-/** What an administrator has opened, for tests that begin after that. */
-async function allow(owner: Someone, some: { survey_apps?: boolean; hook_hosts?: string[] }) {
-    const now = await owner.call('GET /api/v1/settings', {});
-    await owner.put('PUT /api/v1/settings', { body: { ...now, outside: { ...now.outside, ...some } } });
-}
 
 test('an administrator opens the doors for other apps and programs', async ({ owner, open }) => {
     await allow(owner, { survey_apps: false, hook_hosts: [] });
@@ -303,7 +266,8 @@ test('a webhook that does not get through says so, and waits while it is paused'
         .toBe('Not reached');
     await expect(page.getByText('The last try did not get through')).toBeVisible();
     await button(page, 'Waiting').click();
-    await page.getByRole('button', { name: 'Details of this message' }).click();
+    await expect(page.getByRole('row', { name: /Test/ })).toHaveCount(0);
+    await button(page, 'Details of this message').click();
     await expect(page.getByRole('dialog').getByText('closed for lunch')).toBeVisible();
     await expect(page.getByRole('dialog').getByText('Next try')).toBeVisible();
     await button(page, 'Close').last().click();

@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue';
 import { call } from '@/lib/api/client';
 import type { HookMessage, HookOut } from '@/lib/api/types.gen';
-import { common, formatDateTime } from '@/lib/i18n';
+import { common, formatDateTime, formatNumber } from '@/lib/i18n';
 import { errors, errorText } from '@/lib/i18n/errors';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -92,7 +92,7 @@ const facts = computed(() => {
     if (!m) return [];
     const all: [string, string | false][] = [
         [o('message_when'), formatDateTime(m.created_at)],
-        [o('message_tries'), String(m.attempts)],
+        [o('message_tries'), formatNumber(m.attempts)],
         [o('message_next'), !!m.next && formatDateTime(m.next)],
         [o('message_answer'), !!m.status && String(m.status)],
         [o('message_problem'), !!m.problem && problem(m)],
@@ -104,10 +104,10 @@ const facts = computed(() => {
 </script>
 
 <template>
-    <section class="o-messages" aria-labelledby="o-messages">
+    <div class="o-messages">
         <header class="c-part-head">
             <div>
-                <h2 id="o-messages" class="ui-title-s">{{ o('messages') }}</h2>
+                <h2 class="ui-title-s">{{ o('messages') }}</h2>
                 <p class="ui-muted">{{ o('messages_text') }}</p>
             </div>
             <Button v-if="may && only === 'failed'" :icon="iconReplay" :busy="sending" @click="again()">{{
@@ -174,7 +174,7 @@ const facts = computed(() => {
                 <Button kind="filled" @click="close">{{ common('close') }}</Button>
             </template>
         </Dialog>
-    </section>
+    </div>
 </template>
 
 <style>

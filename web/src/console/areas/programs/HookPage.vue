@@ -39,6 +39,12 @@ useTitleWithin(() => state.data?.name ?? o('hooks'));
 const hook = computed(() => state.data!);
 const look = computed(() => hookLook(hook.value));
 const now = computed(() => hookState(hook.value));
+/** Why the server has stopped it. */
+const stopped = computed(() => {
+    const why = hook.value.stopped_why;
+    if (why === 'restored') return o('hook_restored_text');
+    return o(why === 'gone' ? 'hook_gone_text' : 'hook_stopped_text');
+});
 const active = project.status !== 'archived';
 const messages = useTemplateRef<InstanceType<typeof HookMessages>>('messages');
 
@@ -153,9 +159,7 @@ const facts = computed((): [string, string][] => {
                     o('hook_trouble_text', { n: hook.failures })
                 }}</Banner>
                 <Banner v-else-if="now === 'paused'" tone="neutral">{{ o('hook_paused_text') }}</Banner>
-                <Banner v-else-if="now === 'stopped'" tone="error">{{
-                    o(hook.stopped_why === 'gone' ? 'hook_gone_text' : 'hook_stopped_text')
-                }}</Banner>
+                <Banner v-else-if="now === 'stopped'" tone="error">{{ stopped }}</Banner>
                 <Banner v-if="hook.missed" tone="warning">{{ o('hook_missed', { n: hook.missed }) }}</Banner>
             </div>
             <dl class="ui-stats o-stats">
@@ -163,7 +167,7 @@ const facts = computed((): [string, string][] => {
                 <Stat
                     :label="o('hook_last')"
                     :value="hook.last_ok_at ? formatRelative(hook.last_ok_at) : o('hook_never')"
-                    class="form-last"
+                    class="c-first-upper-value"
                 />
             </dl>
             <HookMessages ref="messages" :hook="hook" :may="active" @changed="state.run()" />

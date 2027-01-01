@@ -118,7 +118,7 @@ func (s *Server) foundOlder(ctx context.Context, c cursor) error {
 		s.start.Store(&start)
 		s.Site.Log.Error("this server's data is older than what a device has already seen, so it was put back from a backup. "+
 			"Devices now fetch everything again and send again what they still have. "+
-			"Read \"After a backup was put back\" in server/README.md: some things only you can put right", "devices", done.Devices, "on_old_key", done.OnOldKey)
+			"Read \"After a backup was put back\" in server/README.md: some things only you can put right", "devices", done.Devices, "on_old_key", done.OnOldKey, "webhooks_stopped", done.Hooks)
 	}
 	return err
 }
@@ -130,6 +130,8 @@ type Restored struct {
 	// OnOldKey counts those that, when the backup was made, had not heard yet of the server's newest
 	// signing key. Some may know only that key by now; trusted finds out which.
 	OnOldKey int64
+	// Hooks counts the webhooks that are stopped until somebody has looked at them.
+	Hooks int64
 }
 
 // AfterRestore does what is needed once after the database was put back from a backup:
@@ -137,7 +139,9 @@ type Restored struct {
 //   - it sends once more all it still holds, also what it had a receipt for: that record may be gone here;
 //   - the versions of rows in shared lists go on from a number that no device has seen;
 //   - codes and links that were not used at the time of the backup are cancelled, since they may have been
-//     used later, and everyone has to sign in again.
+//     used later, and everyone has to sign in again;
+//   - webhooks stop: one may have been deleted or changed since, or this may be a copy that somebody only tries.
+//     What they have to say waits until a person lets them go on.
 //
 // Who was switched off or lost a role since the backup, and which device was cut off, nobody knows any
 // more. The operator has to go through that.
@@ -169,6 +173,9 @@ func afterRestore(t *store.Tx, s *site.Site, seen, by string) (out Restored, err
 	if out.OnOldKey, err = t.DevicesOnOtherKeys(keys.Current.KID()); err != nil {
 		return out, err
 	}
+	if out.Hooks, err = t.StopHooks(store.HookRestored); err != nil {
+		return out, err
+	}
 	return out, audit.Append(t, now, authz.System, audit.Event{Action: "site.restored", ObjectKind: "site", ObjectID: s.ID,
-		Details: map[string]any{"devices": out.Devices, "on_old_key": out.OnOldKey, "found_by": by}})
+		Details: map[string]any{"devices": out.Devices, "on_old_key": out.OnOldKey, "hooks": out.Hooks, "found_by": by}})
 }

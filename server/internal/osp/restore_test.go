@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/osp/osptest"
 	"github.com/obhijatra/obhijatra/server/internal/site"
@@ -263,4 +264,49 @@ func TestARecordFromAfterTheBackupComesBack(t *testing.T) {
 	if n := w.count(`SELECT COUNT(*) FROM submissions`); n != 2 {
 		t.Fatalf("%d records", n)
 	}
+}
+
+// A webhook that the backup still has may have been deleted since, so it says nothing until a person lets it go on.
+func TestWebhooksWaitAfterARestore(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		states := func() (out string) {
+			w.write(func(t *store.Tx) error {
+				hooks, err := t.Hooks(w.project)
+				for _, h := range hooks {
+					out += h.Name + ": " + h.Status + " " + h.StoppedWhy + "\n"
+				}
+				return err
+			})
+			return out
+		}
+		w.write(func(t *store.Tx) error {
+			for _, name := range []string{"going", "paused", "gone"} {
+				h := store.Hook{ID: id.New(), Project: w.project, Name: name, URL: "https://example.org/", Events: []string{"record.received"},
+					Settings: json.RawMessage(`{}`), Headers: []byte{}, Secrets: []byte{}, Status: store.HookActive}
+				if err := t.CreateHook(h); err != nil {
+					return err
+				}
+				switch name {
+				case "paused":
+					h.Status = store.HookPaused
+				case "gone":
+					h.Status, h.StoppedWhy = store.HookStopped, "gone"
+				}
+				if err := t.SetHookState(h); err != nil {
+					return err
+				}
+			}
+			done, err := osp.AfterRestore(t, w.s)
+			if done.Hooks != 1 {
+				w.t.Errorf("%d webhooks stopped", done.Hooks)
+			}
+			return err
+		})
+		if got, want := states(), "going: stopped restored\npaused: paused \ngone: stopped gone\n"; got != want {
+			t.Error(got)
+		}
+		if n := w.count(`SELECT COUNT(*) FROM hooks WHERE status = 'active'`); n != 0 {
+			t.Error(n, "webhooks would still send")
+		}
+	})
 }
