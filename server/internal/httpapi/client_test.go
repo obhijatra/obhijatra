@@ -49,7 +49,7 @@ func newWorld(t *testing.T, s *site.Site, c *testkit.Clock) *world {
 func worldOf(t *testing.T, s *site.Site, c *testkit.Clock, a *API) *world {
 	t.Helper()
 	w := &world{t: t, s: s, api: a, clk: c}
-	h := w.worded(w.audited(a.Handler(nil)))
+	h := w.worded(w.audited(a.Handler(map[string]http.Handler{"/public/v1/": a.Links.Handler()})))
 	w.srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Body != http.NoBody {
 			r.Body = &countedBody{ReadCloser: r.Body, begun: &w.read}

@@ -202,4 +202,17 @@
     <string name="errors_live_step" formatted="false">This is not possible at this point any more. Look at where the session is now, then try again.</string>
     <string name="errors_live_pictures_full" formatted="false">A session can have at most 500 pictures. Delete polls you no longer need, or start another session.</string>
     <string name="errors_live_picture_type" formatted="false">This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file.</string>
+    <string name="errors_before_start" formatted="false">The end must be after the beginning. Choose a later time.</string>
+    <string name="errors_https_address" formatted="false">Enter a full address that begins with https://</string>
+    <string name="errors_not_for_mode" formatted="false">This belongs only to links for single persons. Load the page again and retry.</string>
+    <string name="errors_fixed" formatted="false">This cannot be changed later. Make a new link instead.</string>
+    <string name="errors_form_reads_list" formatted="false">The form uses a shared list, so everyone with the link can read its rows. Switch this on only if that is all right.</string>
+    <string name="errors_not_yours_to_share" formatted="false">Your role does not let you see every row of this list, so you cannot share it by a link. Ask somebody who may.</string>
+    <string name="errors_list_limited" formatted="false">The rules of the shared list give each person only some rows. Such a form cannot have a link.</string>
+    <string name="errors_question_unknown" formatted="false">The form has no such question. It may have changed: load the page again.</string>
+    <string name="errors_cursor" formatted="false">This place in the list no longer exists. Load the page again.</string>
+    <string name="errors_link_revoked" formatted="false">This link was ended for good. Make a new one.</string>
+    <string name="errors_too_many_links" formatted="false">There are too many links already. End those that nobody uses any more.</string>
+    <string name="errors_link_not_answered" formatted="false">This person has not answered yet, so their link still works.</string>
+    <string name="errors_link_not_for_people" formatted="false">This link is the same for everyone. Make one with a link for each person.</string>
 </resources>

@@ -43,6 +43,20 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
         ],
     ],
     [
+        'link',
+        [
+            'made',
+            'updated',
+            'paused',
+            'resumed',
+            'revoked',
+            'people_added',
+            'people_exported',
+            'answer_again',
+            'renewed',
+        ],
+    ],
+    [
         'submission',
         [
             'received',

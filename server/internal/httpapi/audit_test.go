@@ -47,6 +47,8 @@ var mayChangeNothing = []string{
 	"POST /api/v1/forms/{form}/submissions/delete",
 	"POST /api/v1/forms/{form}/submissions/restore",
 	"POST /api/v1/forms/{form}/submissions/purge",
+	"POST /api/v1/links/{link}/people",
+	"POST /api/v1/links/{link}/status",
 }
 
 // Every change by a person goes into the audit log. All tests in this package help to check that:
@@ -83,7 +85,7 @@ func (w *world) audited(h http.Handler) http.Handler {
 		return n
 	}
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
+		if r.Method == http.MethodGet || strings.HasPrefix(r.URL.Path, "/public/") { // those are no changes by a person
 			h.ServeHTTP(rw, r)
 			return
 		}

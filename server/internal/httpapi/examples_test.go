@@ -156,6 +156,7 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/projects/{project}/messages/{message}", example{path: p + "/messages/" + note.ID})
 
 	w.formExamples(me, p)
+	w.linkExamples(me)
 	w.listExamples(p)
 	w.recordExamples()
 	w.liveExamples(me, p)
@@ -215,6 +216,42 @@ func (w *everything) formExamples(me store.Account, p string) {
 	w.examples["DELETE /api/v1/forms/{form}"] = example{path: at}
 	w.examples["PUT /api/v1/forms/{form}"] = example{path: open, in: FormIn{Name: "Homes", Status: "open", Access: "project"}}
 	w.examples["PUT /api/v1/forms/{form}/people"] = example{path: open + "/people", in: FormPeopleIn{Access: "listed", People: []string{w.karim.Account}}}
+}
+
+func (w *everything) linkExamples(me store.Account) {
+	b := w.signIn(me)
+	l := store.List{ID: id.New(), Project: w.project, Name: "guests", Title: "Guests", Properties: []string{}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
+	w.tx(func(t *store.Tx) error {
+		return errors.Join(t.CreateList(l), t.SaveEntities(l, []store.EntityWrite{{
+			Row:  store.Entity{ID: id.New(), Label: "Rina", Version: 1, Data: map[string]string{}, CreatedAt: 1, UpdatedAt: 1},
+			Step: store.EntityVersion{Action: "create", Source: "person", At: 1},
+		}}))
+	})
+	links := "/api/v1/forms/" + w.form.ID + "/links"
+	made := func(mode string) PublicLinkOut {
+		st := linkSettings(mode)
+		if mode == "person" {
+			st.List = l.ID
+		}
+		var out PublicLinkOut
+		b.ok("POST", links, PublicLinkNew{Name: "A link", Settings: st}, &out)
+		return out
+	}
+	person := func() (at string) {
+		one := made("person")
+		at = "/api/v1/links/" + one.ID + "/people"
+		var ps PublicLinkPeople
+		b.ok("POST", at, nil, nil)
+		b.ok("GET", at, nil, &ps)
+		w.tx(func(t *store.Tx) error { return t.AnswerLinkPerson(ps.People[0].ID, id.New(), 1) })
+		return at + "/" + ps.People[0].ID
+	}
+	w.examples["POST /api/v1/forms/{form}/links"] = example{path: links, in: PublicLinkNew{Name: "Another", Settings: linkSettings("open")}}
+	w.examples["PUT /api/v1/links/{link}"] = example{path: "/api/v1/links/" + made("open").ID, in: PublicLinkIn{Name: "Other name", Settings: linkSettings("open")}}
+	w.examples["POST /api/v1/links/{link}/status"] = example{path: "/api/v1/links/" + made("open").ID + "/status", in: PublicLinkStatusIn{"paused"}}
+	w.examples["POST /api/v1/links/{link}/people"] = example{path: "/api/v1/links/" + made("person").ID + "/people"}
+	w.examples["POST /api/v1/links/{link}/people/{person}/again"] = example{path: person() + "/again"}
+	w.examples["POST /api/v1/links/{link}/people/{person}/renew"] = example{path: person() + "/renew"}
 }
 
 func (w *everything) listExamples(p string) {

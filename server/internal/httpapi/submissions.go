@@ -174,6 +174,10 @@ type RecordDetail struct {
 	// SameInstance are the IDs of other records that came with the same instance ID, for a person to
 	// compare. They are the reason "same_instance" of a record that is held back.
 	SameInstance []string `json:"same_instance"`
+	// LinkName is the name of the link by which the record came. LinkPerson is the label of the person whose
+	// link it was, for whoever may see them in the shared list.
+	LinkName   string `json:"link_name"`
+	LinkPerson string `json:"link_person"`
 }
 
 // RecordFile is a file of a record.
@@ -360,7 +364,14 @@ func (a *API) oneRecordRoutes(records data.Service) {
 	read, review := Project(authz.SubmissionRead, recordProject), Project(authz.SubmissionReview, recordProject)
 	route(a, "GET "+base, read, func(r *Req, _ None) (RecordDetail, error) {
 		rec, err := records.Get(r.Ctx(), r.Scope, r.Path("submission"))
-		return recordDetail(rec), err
+		out := recordDetail(rec)
+		if err != nil || out.Record.Link == "" {
+			return out, err
+		}
+		return out, a.Site.DB.Read(r.Ctx(), func(t *store.Tx) (err error) {
+			out.LinkName, out.LinkPerson, err = a.Links.Who(t, r.Who, out.Record.Link, out.Record.ID)
+			return err
+		})
 	})
 	route(a, "GET "+base+"/revisions/{revision}", read, func(r *Req, _ None) (RecordRevisionData, error) {
 		n, err := revisionNumber(r.Path("revision"))

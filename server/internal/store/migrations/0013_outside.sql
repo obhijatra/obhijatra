@@ -42,6 +42,11 @@ CREATE TABLE link_people (
   created_at {int} NOT NULL
 );
 CREATE UNIQUE INDEX link_people_row ON link_people (link_id, row_key);
+-- Which of them sent which record. link_people names only the last one: whoever may answer again has sent more.
+CREATE TABLE link_answers (
+  submission_id TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES link_people (id)
+);
 
 CREATE TABLE survey_apps (
   id TEXT PRIMARY KEY,

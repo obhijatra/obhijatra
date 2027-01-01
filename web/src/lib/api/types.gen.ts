@@ -498,6 +498,23 @@ export interface LinkOut {
   expires_at: number;
 }
 
+export interface LinkSettings {
+  mode: string;
+  opens_at: number;
+  closes_at: number;
+  max_records: number;
+  per_hour: number;
+  question: boolean;
+  keep_drafts: boolean;
+  share_lists: boolean;
+  max_file_mb: number;
+  intro: string;
+  thanks: string;
+  follow: string;
+  list: string;
+  prefill: Record<string, string>;
+}
+
 export interface ListAssignIn {
   rows: string[];
   owner: string;
@@ -1231,6 +1248,59 @@ export interface ProjectOut {
   revision: string;
 }
 
+export interface PublicLinkIn {
+  name: string;
+  settings: LinkSettings;
+  revision: string;
+}
+
+export interface PublicLinkNew {
+  name: string;
+  settings: LinkSettings;
+}
+
+export interface PublicLinkOut {
+  id: string;
+  project: string;
+  form: string;
+  name: string;
+  settings: LinkSettings;
+  status: string;
+  blocked: string;
+  url: string;
+  records: number;
+  last_record_at: number;
+  people: number;
+  answered: number;
+  created_at: number;
+  created_by_name: string;
+  revoked_at: number;
+  revision: string;
+}
+
+export interface PublicLinkPeople {
+  people: PublicLinkPerson[];
+  next: string;
+}
+
+export interface PublicLinkPeopleMade {
+  made: number;
+  more: boolean;
+}
+
+export interface PublicLinkPerson {
+  id: string;
+  row: string;
+  label: string;
+  url: string;
+  submission: string;
+  answered_at: number;
+}
+
+export interface PublicLinkStatusIn {
+  status: string;
+}
+
 export interface PublishIn {
   base: number;
   notes: string;
@@ -1283,6 +1353,8 @@ export interface RecordDetail {
   revisions: RecordRevision[];
   events: RecordEvent[];
   same_instance: string[];
+  link_name: string;
+  link_person: string;
 }
 
 export interface RecordDevice {
@@ -1630,10 +1702,13 @@ export interface Routes {
   'GET /api/v1/devices/{device}': { in: void; out: DeviceOut };
   'GET /api/v1/forms/{form}': { in: void; out: FormOut };
   'GET /api/v1/forms/{form}/draft': { in: void; out: FormDraftOut };
+  'GET /api/v1/forms/{form}/links': { in: void; out: PublicLinkOut[] };
   'GET /api/v1/forms/{form}/people': { in: void; out: FormPeopleOut };
   'GET /api/v1/forms/{form}/submissions/fields': { in: void; out: RecordForm };
   'GET /api/v1/forms/{form}/versions': { in: void; out: FormVersionOut[] };
   'GET /api/v1/forms/{form}/versions/{version}': { in: void; out: FormVersionDetail };
+  'GET /api/v1/links/{link}': { in: void; out: PublicLinkOut };
+  'GET /api/v1/links/{link}/people': { in: void; out: PublicLinkPeople };
   'GET /api/v1/lists/{list}': { in: void; out: ListOut };
   'GET /api/v1/lists/{list}/held': { in: void; out: ListHeldPage };
   'GET /api/v1/lists/{list}/rows': { in: void; out: ListRows };
@@ -1675,6 +1750,7 @@ export interface Routes {
   'POST /api/v1/backups/key': { in: BackupKeyIn; out: void };
   'POST /api/v1/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/forms/{form}/exports': { in: ExportIn; out: ExportOut };
+  'POST /api/v1/forms/{form}/links': { in: PublicLinkNew; out: PublicLinkOut };
   'POST /api/v1/forms/{form}/publish': { in: PublishIn; out: FormOut };
   'POST /api/v1/forms/{form}/submissions/delete': { in: RecordIDsIn; out: RecordBulk };
   'POST /api/v1/forms/{form}/submissions/points': { in: RecordPointsIn; out: RecordPoints };
@@ -1685,6 +1761,10 @@ export interface Routes {
   'POST /api/v1/forms/{form}/submissions/summary': { in: RecordSummaryIn; out: RecordSummary };
   'POST /api/v1/invitation': { in: TokenIn; out: InvitationOut };
   'POST /api/v1/invitation/accept': { in: AcceptIn; out: Me };
+  'POST /api/v1/links/{link}/people': { in: void; out: PublicLinkPeopleMade };
+  'POST /api/v1/links/{link}/people/{person}/again': { in: void; out: void };
+  'POST /api/v1/links/{link}/people/{person}/renew': { in: void; out: void };
+  'POST /api/v1/links/{link}/status': { in: PublicLinkStatusIn; out: PublicLinkOut };
   'POST /api/v1/lists/{list}/assign': { in: ListAssignIn; out: ListAssignOut };
   'POST /api/v1/lists/{list}/held/{held}/apply': { in: ListHeldIn; out: ListRow };
   'POST /api/v1/lists/{list}/import': { in: void; out: ListImportOut };
@@ -1732,6 +1812,7 @@ export interface Routes {
   'PUT /api/v1/forms/{form}/draft': { in: FormDraftIn; out: FormDraftOut };
   'PUT /api/v1/forms/{form}/encryption': { in: FormEncryptionIn; out: FormOut };
   'PUT /api/v1/forms/{form}/people': { in: FormPeopleIn; out: FormPeopleOut };
+  'PUT /api/v1/links/{link}': { in: PublicLinkIn; out: PublicLinkOut };
   'PUT /api/v1/lists/{list}': { in: ListIn; out: ListOut };
   'PUT /api/v1/live/{session}': { in: LiveIn; out: LiveDetail };
   'PUT /api/v1/live/{session}/interactions/{interaction}': { in: LiveInteractionIn; out: void };

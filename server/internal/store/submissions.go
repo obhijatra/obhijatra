@@ -593,6 +593,7 @@ func (t *Tx) PurgeSubmission(form, id string, at int64) ([]string, error) {
 		`DELETE FROM submission_files_wanted WHERE submission_id = ?`,
 		`DELETE FROM submission_events WHERE submission_id = ?`,
 		`DELETE FROM submission_revisions WHERE submission_id = ?`,
+		`DELETE FROM link_answers WHERE submission_id = ?`,
 	} {
 		if _, err := t.Exec(q, id); err != nil {
 			return nil, err

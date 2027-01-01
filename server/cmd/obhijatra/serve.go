@@ -498,7 +498,7 @@ func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, wit
 	api := httpapi.NewWith(s, audience)
 	with(api)
 	devices.TrustProxy, audience.TrustProxy = api.TrustProxy, api.TrustProxy
-	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})
+	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler(), "/public/v1/": api.Links.Handler()})
 }
 
 func announceSetup(ctx context.Context, s *site.Site) error {

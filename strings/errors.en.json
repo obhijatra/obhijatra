@@ -197,5 +197,18 @@
   "live_questions_once": "This session has audience questions already. One session has them once.",
   "live_step": "This is not possible at this point any more. Look at where the session is now, then try again.",
   "live_pictures_full": "A session can have at most 500 pictures. Delete polls you no longer need, or start another session.",
-  "live_picture_type": "This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file."
+  "live_picture_type": "This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file.",
+  "before_start": "The end must be after the beginning. Choose a later time.",
+  "https_address": "Enter a full address that begins with https://",
+  "not_for_mode": "This belongs only to links for single persons. Load the page again and retry.",
+  "fixed": "This cannot be changed later. Make a new link instead.",
+  "form_reads_list": "The form uses a shared list, so everyone with the link can read its rows. Switch this on only if that is all right.",
+  "not_yours_to_share": "Your role does not let you see every row of this list, so you cannot share it by a link. Ask somebody who may.",
+  "list_limited": "The rules of the shared list give each person only some rows. Such a form cannot have a link.",
+  "question_unknown": "The form has no such question. It may have changed: load the page again.",
+  "cursor": "This place in the list no longer exists. Load the page again.",
+  "link_revoked": "This link was ended for good. Make a new one.",
+  "too_many_links": "There are too many links already. End those that nobody uses any more.",
+  "link_not_answered": "This person has not answered yet, so their link still works.",
+  "link_not_for_people": "This link is the same for everyone. Make one with a link for each person."
 }
