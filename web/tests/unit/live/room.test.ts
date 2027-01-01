@@ -160,6 +160,43 @@ describe('the stream', () => {
         follower.stop();
     });
 
+    it('does not stand in the way of a question that somebody asks beside it', async () => {
+        let there = true;
+        let rev = 1;
+        const follower = new Follower((path, signal) => {
+            if (!there || path.startsWith('updates'))
+                return new Promise((_, no) =>
+                    signal.addEventListener('abort', () => no(new DOMException('', 'AbortError'))),
+                );
+            if (path === 'state') return Promise.resolve(json(news(rev, { all: true })));
+            return Promise.resolve(
+                path === `changes?after=${rev}` ? new Response(null, { status: 204 }) : json(news(rev)),
+            );
+        });
+        follower.start();
+        await vi.advanceTimersByTimeAsync(10);
+        // The stream is held back, and the question brings the news.
+        rev = 2;
+        await follower.look();
+        expect([follower.room.rev, follower.link.value]).toEqual([2, 'here']);
+
+        there = false;
+        const unheard = expect(follower.look(8_000)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(8_010);
+        await unheard;
+        expect(follower.link.value).toBe('lost');
+        // However often somebody asks, it comes back as soon as the network does.
+        for (let i = 0; i < 40; i++) {
+            void follower.look(8_000).catch(() => {});
+            await vi.advanceTimersByTimeAsync(1_000);
+        }
+        expect(follower.link.value).toBe('lost');
+        [there, rev] = [true, 3];
+        await follower.look();
+        expect([follower.room.rev, follower.link.value]).toEqual([3, 'here']);
+        follower.stop();
+    });
+
     it('stops when the server has said no for good, and leaves old news out', async () => {
         const gone = new Follower(() => Promise.reject(new ApiError(404, 'not_found')));
         gone.start();
