@@ -221,10 +221,10 @@ test('a step whose answer is lost is not followed by one that nobody has seen', 
     const line = await Line.to(site);
     const page = await open(host, await e.screen(), {}, line);
     await expect(page.getByRole('button', { name: 'Go on (space bar)' })).toBeVisible();
-    // The server answers what holds now, and after that nothing comes back any more.
-    await page.route('**/api/v1/live/*/state', async (route) => {
+    // The server hears the step, and nothing comes back any more.
+    await page.route('**/api/v1/live/*/control', (route) => {
         line.mute();
-        await route.fulfill({ json: await e.state() });
+        return route.continue();
     });
     const focus = async () => (await e.state()).session!.focus;
     await page.keyboard.press('Space');
@@ -236,14 +236,50 @@ test('a step whose answer is lost is not followed by one that nobody has seen', 
     await settled(page);
     expect(await focus()).toBe(first);
 
-    await page.unroute('**/api/v1/live/*/state');
     line.mend();
+    await page.unroute('**/api/v1/live/*/control');
     await expect(page.getByRole('heading', { name: 'First' })).toBeVisible({ timeout: 40_000 });
     await settled(page);
     await page.keyboard.press('Space');
     await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible();
     await page.context().close();
     line.close();
+});
+
+test('where a network holds the stream back, the screen shows a step at once and takes none that follows another unseen', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host);
+    await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 });
+    const second = await e.add('rating', 'Second', { steps: 5, look: 'stars' });
+    await e.add('words', 'Third', { length: 25, entries: 3 });
+    await e.do('open');
+    const page = await open(host, await e.screen());
+    await page.route('**/updates*', () => {});
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Go on (space bar)' })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
+    await settled(page);
+
+    // Another host goes on, and the screen does not know yet.
+    let pass = () => {};
+    const held = new Promise<void>((done) => (pass = done));
+    await page.route('**/changes*', async (route) => {
+        await held;
+        await route.continue();
+    });
+    await e.do('start', second, { alone: true });
+    await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(500);
+    pass();
+    await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible();
+    await settled(page);
+    expect((await e.state()).session!.focus).toBe(second);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: 'Third' })).toBeVisible();
 });
 
 test('only somebody who may host leads with the keys of the screen', async ({ host, open, site }) => {

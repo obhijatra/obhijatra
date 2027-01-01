@@ -138,21 +138,38 @@ if (fits && !framed)
 
 type Choice = (now: typeof room) => Move | null;
 let busy = false;
-/** Keys do nothing while a step is on its way, so a request that gets no answer is given up, and said so. */
-const soon = () => AbortSignal.timeout(8_000);
+/** Keys do nothing while a step is on its way, so a request without an answer is given up after this, and said so. */
+const PATIENCE = 8_000;
+const soon = () => AbortSignal.timeout(PATIENCE);
 const unheard = new ApiError(0, 'no_connection');
+/** Where the session is, as the wall shows it. */
+const place = () => {
+    const p = poll.value;
+    return p
+        ? [
+              p.id,
+              p.state,
+              p.results,
+              phaseOf(p),
+              p.step?.n,
+              p.step?.part,
+              p.step?.large,
+              p.step?.revealed,
+          ].join()
+        : '';
+};
 async function lead(choose: Choice) {
     if (busy || !mayLead.value || link.value === 'starting') return;
-    // What stands on a wall that hears nothing may be old, and the next step would follow one that nobody has seen.
-    if (link.value === 'lost') {
-        follower.nudge();
-        showSnack(errorText(unheard));
-        return;
-    }
     busy = true;
+    const seen = place();
     try {
         // Hosts see drafts too, and the screen does not know them.
-        const now = await call('GET /api/v1/live/{session}/state', { path: { session }, signal: soon() });
+        const [now] = await Promise.all([
+            call('GET /api/v1/live/{session}/state', { path: { session }, signal: soon() }),
+            follower.look(PATIENCE),
+        ]);
+        // The wall was behind, and the key was meant for what stood there.
+        if (place() !== seen) return;
         const move = choose(merged(emptyRoom(), now));
         if (!move) return;
         await call('POST /api/v1/live/{session}/control', {
@@ -161,7 +178,8 @@ async function lead(choose: Choice) {
             attempt: new Attempt(),
             signal: soon(),
         });
-        follower.nudge();
+        // Until the wall shows this step, no key takes the next one.
+        await follower.look(PATIENCE);
     } catch (e) {
         const silent = e instanceof DOMException || (e instanceof ApiError && e.status === 0);
         // It may have arrived all the same, so the screen asks what holds now.
