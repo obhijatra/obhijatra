@@ -59,7 +59,15 @@ const questions = computed(() => {
         label: questionAt(f.path, schema.data!),
     }));
     const older = had.value.filter((path) => !now.some((f) => f.path === path));
-    return [...now, ...older.map((path) => ({ path, label: o('hook_field_old', { name: path }) }))];
+    // A question that people cannot change any more is none to choose from, but its answers still go out.
+    const still = (path: string) => schema.data!.fields.some((f) => f.path === path && f.kind === 'value');
+    return [
+        ...now,
+        ...older.map((path) => ({
+            path,
+            label: still(path) ? questionAt(path, schema.data!) : o('hook_field_old', { name: path }),
+        })),
+    ];
 });
 
 const turn = (list: readonly string[], x: string, on: boolean) =>

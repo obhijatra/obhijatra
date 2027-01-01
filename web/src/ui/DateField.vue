@@ -46,6 +46,9 @@ const shownError = computed(() => {
     return problem.value ? common(problem.value) : undefined;
 });
 
+// For whoever sends the form: what cannot be read is no day, but it is not nothing either.
+watch(problem, (now) => input.value?.setCustomValidity(now ?? ''), { flush: 'sync' });
+
 watch(
     [model, locale],
     () => {

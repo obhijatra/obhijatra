@@ -126,7 +126,7 @@ A record that came by a link has the source `public` and names the link; with `p
 
 The answers, when they came, by which link, and with `person` for which row. Nothing else: no network address, no name of a browser, no cookie. Limits for an address are kept in memory only. The browser keeps finished records until the server has them (sealed), then the number of each for 30 days, so that another tab does not take it for a deleted one, and with `once` and `person` a note that it has answered. With `keep_drafts` it also keeps unfinished answers (not encrypted) and a copy of the page, the form, its files and the first answers of the link, so that the form opens again without a connection. Nothing runs in a browser whose page is closed: what nobody has used for 30 days goes when a link of this server is opened there again, and until then it stays. Without `keep_drafts` none of that stays.
 
-A browser that has no room, or that keeps nothing at all, still opens the form and sends the answers. The page then holds the finished record itself until the server has it, and says that it has to stay open.
+A browser that has no room, or that keeps nothing at all, still opens the form and sends the answers. The page then holds the finished record itself until the server has it, and says that it has to stay open. If somebody closes it before, a `once` link is not used up, and where unfinished answers could be kept, they are still there.
 
 Whoever answers can delete what waits. What is on its way then is stopped. When all of a record had left before an answer came, the page says that the office may have it.
 

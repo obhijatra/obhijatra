@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { readNumber, readTime } from '@/fill/typed';
+import { type Reading, readNumber, readTime } from '@/fill/typed';
 import type { Field, Schema } from '@/lib/api/types.gen';
 import DateField from '@/ui/DateField.vue';
 import Select from '@/ui/Select.vue';
@@ -26,19 +26,12 @@ const choices = computed(() =>
 
 const typed = ref('');
 const wrong = ref('');
-const READ: Record<string, (text: string) => string | null> = {
-    int: (text) => number(text, true),
-    integer: (text) => number(text, true),
-    decimal: (text) => number(text, false),
-    time: (text) => {
-        const at = readTime(text);
-        return 'wrong' in at ? null : (at.value ?? '');
-    },
+const READ: Record<string, (text: string) => Reading<number | string>> = {
+    int: (text) => readNumber(text, true),
+    integer: (text) => readNumber(text, true),
+    decimal: (text) => readNumber(text, false),
+    time: readTime,
 };
-function number(text: string, whole: boolean): string | null {
-    const n = readNumber(text, whole);
-    return 'wrong' in n ? null : n.value === null ? '' : String(n.value);
-}
 const HELP = {
     int: 'number_unclear',
     integer: 'number_unclear',
@@ -48,9 +41,13 @@ const HELP = {
 function read(text: string) {
     typed.value = text;
     const type = props.field.type as keyof typeof HELP;
-    const value = READ[type] ? READ[type](text) : text;
-    wrong.value = value === null ? l(HELP[type]) : '';
-    model.value = value ?? '';
+    const got: Reading<number | string> = READ[type]?.(text) ?? { value: text };
+    wrong.value = '';
+    if ('wrong' in got) {
+        const why = got.wrong;
+        wrong.value = l(why === 'number_long' || why === 'number_long_decimal' ? why : HELP[type]);
+    }
+    model.value = 'value' in got ? String(got.value ?? '') : '';
 }
 
 const moment = ref(0);

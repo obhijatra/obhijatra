@@ -14,8 +14,9 @@ const pressed = ref('');
 const words = computed(() => {
     if (!page.goesOn) return w('drafts_left_text');
     if (page.stage !== 'problem') return '';
-    const { begun, until } = page.problem?.more ?? {};
-    if (!begun) return w('drafts_paused');
+    const { passes, more } = page.problem!;
+    const { begun, until } = more;
+    if (!begun) return w(passes ? 'drafts_offline' : 'drafts_paused');
     return until ? w('drafts_until', { when: formatDateTime(until) }) : w('drafts_closing');
 });
 

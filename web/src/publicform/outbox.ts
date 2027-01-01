@@ -41,8 +41,8 @@ export interface Asked {
 export interface Loose {
     /** Its sealed files, by their fingerprints. */
     readonly files: ReadonlyMap<string, Blob>;
-    /** Called once it has arrived or was taken back. */
-    readonly gone?: () => Promise<unknown>;
+    /** Called once it has arrived or was taken back, with whether the office has it or may have it. */
+    readonly gone?: (used: boolean) => Promise<unknown>;
 }
 
 /** A page that stays open for long tries at least this often. */
@@ -52,6 +52,10 @@ const LOCK = 'obhijatra-forms-send';
 
 /** With these the server says that it does not have a record (contracts/public-v1.md, section 5). */
 const NOT_THERE = ['link_closed', 'link_paused', 'link_full', 'already_answered', 'files_missing'];
+
+/** With these it did not take the record just now. Of an earlier try that got no answer they say nothing. */
+const notTaken = ({ code, status }: Refusal): boolean =>
+    code === 'disk_full' || (status >= 400 && status < 500 && status !== 408);
 
 /** The record is no longer one that waits: another tab has sent it, or its person has taken it back. */
 class Gone extends Error {
@@ -169,7 +173,7 @@ export class Outbox {
                 sent: false,
                 left: row.left === true,
             };
-            this.drop(row, sent ? 'sent' : 'deleted');
+            this.drop(row, sent ? 'sent' : 'deleted', sent || left);
             this.view.parcels = this.view.parcels.filter((p) => p.id !== id);
             return sent ? 'yes' : left ? 'maybe' : 'no';
         } finally {
@@ -250,12 +254,12 @@ export class Outbox {
     }
 
     /** It waits no more. */
-    private drop(row: WaitingRow, state: 'sent' | 'deleted'): void {
+    private drop(row: WaitingRow, state: 'sent' | 'deleted', used = state === 'sent'): void {
         if (!this.rows.includes(row)) return;
         this.rows = this.rows.filter((r) => r !== row);
         const parcel = this.parcel(row.id);
         if (parcel) Object.assign(parcel, { state, why: '' }, state === 'sent' && { sent: parcel.total });
-        void this.loose.get(row.id)?.gone?.();
+        void this.loose.get(row.id)?.gone?.(used);
         this.loose.delete(row.id);
         // A sum that nothing waits for would only be in the way.
         if (this.view.sum && !this.holds(this.view.sum.link)) this.view.sum = null;
@@ -343,6 +347,7 @@ export class Outbox {
         stop: AbortSignal,
     ): Promise<void> {
         await this.ask(row);
+        const before = parcel.left;
         const mark = async (left: boolean) => {
             if (parcel.left === left) return;
             parcel.left = left;
@@ -362,7 +367,9 @@ export class Outbox {
                 { stop, onLeft: () => void mark(true) },
             );
         } catch (e) {
-            if (e instanceof Refusal && NOT_THERE.includes(e.code)) await mark(false);
+            const why = refusalOf(e);
+            if (NOT_THERE.includes(why.code)) await mark(false);
+            else if (notTaken(why)) await mark(before);
             throw e;
         }
     }

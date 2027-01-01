@@ -102,16 +102,22 @@ test('answers are written as people write them, and arrive in every kind of ques
         { name: 'seen', type: 'dateTime', label: 'Last seen' },
         { name: 'place', type: 'geopoint', label: 'Where is it?' },
         { name: 'plan', type: 'binary', label: 'The plan', media: 'application/*' },
+        { name: 'village', label: 'Which village?', from: 'villages.csv' },
     ];
-    const link = await PublicLink.make(owner, {}, { asks, name: 'Wells in numbers' });
+    const files = { 'villages.csv': Buffer.from('name,label\nv1,Char Bhadra\n') };
+    const link = await PublicLink.make(owner, {}, { asks, files, name: 'Wells in numbers' });
     const page = await open(owner, `/projects/${link.desk.project}/forms/${link.form}/links/${link.out.id}`);
     const answerBox = (i: number) => page.getByLabel('Answer', { exact: true }).nth(i);
     for (let i = 0; i < 5; i++) await button(page, 'Add an answer').click();
-    // A place and a file have no way of writing that somebody could type here.
+    // A place and a file have no way of writing that somebody could type here, and of choices from a file nobody
+    // knows the names.
     await expect(button(page, 'Add an answer')).toHaveCount(0);
+    await expect(page.getByText('are not offered here')).toBeVisible();
 
     await answerBox(0).fill('about ten');
     await expect(page.getByText('Enter a whole number.')).toBeVisible();
+    await answerBox(0).fill('১২৩৪৫৬৭৮৯০');
+    await expect(page.getByText('Enter a number with 9 digits or fewer.')).toBeVisible();
     await answerBox(0).fill('১,২০০');
     await expect(page.getByText('Enter a whole number.')).toHaveCount(0);
     await answerBox(1).fill('12,5');
@@ -333,13 +339,24 @@ test('a personal link can be changed when the form or the list is no longer what
     await visitor.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(visitor.getByLabel('How deep is it, in feet?')).toHaveValue('120');
 
-    // A new version does not ask for the depth any more, and one person has left the list.
+    // A new version does not ask for the depth any more, and nobody may change the name that the list gives. And one
+    // person has left the list.
     const { xml_form_id } = await owner.call('GET /api/v1/forms/{form}', { path: { form: link.form } });
-    await desk.next(link.form, xml_form_id, { version: '2', asks: WELLS.filter((a) => a.name !== 'depth') });
+    const asks = WELLS.filter((a) => a.name !== 'depth').map((a) =>
+        a.name === 'owner' ? { ...a, rules: 'readonly="true()"' } : a,
+    );
+    await desk.next(link.form, xml_form_id, { version: '2', asks });
     await desk.publish(link.form);
     await owner.call('DELETE /api/v1/lists/{list}/rows/{row}', { path: { list: list.id, row: row.id } });
     await page.goto(`${at}/change`);
-    await expect(page.getByText('The form no longer has this question. Remove this row.')).toBeVisible();
+    await expect(page.getByText('The form no longer has this question. Remove this row.')).toHaveCount(1);
+    await expect(page.getByLabel('Question').nth(1)).toHaveValue('owner');
+    // It is only a note: what is wrong and stops the saving stands further down.
+    const closes = page.getByRole('group', { name: 'Closes' });
+    await closes.getByLabel('Day').fill('the day after');
+    await button(page, 'Save').click();
+    await expect(closes.getByLabel('Day')).toBeFocused();
+    await closes.getByLabel('Day').fill('');
     await page.getByLabel('After sending').fill('Thank you.');
     await button(page, 'Save').click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();

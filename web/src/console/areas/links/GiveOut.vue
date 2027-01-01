@@ -47,7 +47,9 @@ const frame = computed(
 
 /** Places, lines and orders have no way of writing that anybody knows by heart. */
 const TYPES = ['string', 'int', 'integer', 'decimal', 'date', 'time', 'dateTime', 'select1', 'select'];
-const fields = computed(() => questionsOnce(schema.value).filter((f) => TYPES.includes(f.type || 'string')));
+const simple = computed(() => questionsOnce(schema.value).filter((f) => TYPES.includes(f.type || 'string')));
+/** Choices that are not in the form itself cannot be shown here, and a name that is none of them would be lost. */
+const fields = computed(() => simple.value.filter((f) => !f.choices_from && !f.choices_cut));
 const questions = computed(() =>
     fields.value.map((f) => ({ value: f.path, label: questionAt(f.path, schema.value) })),
 );
@@ -75,7 +77,7 @@ const add = () => known.value.push({ id: ++rows, path: left('')[0]!.value, value
             </div>
         </div>
     </PageSection>
-    <PageSection v-if="questions.length" :heading="l('along')" :text="l('along_text')">
+    <PageSection v-if="simple.length" :heading="l('along')" :text="l('along_text')">
         <Select
             v-model="language"
             :label="l('language')"
@@ -106,6 +108,7 @@ const add = () => known.value.push({ id: ++rows, path: left('')[0]!.value, value
         <div v-if="left('').length">
             <Button :icon="iconAdd" @click="add">{{ l('along_add') }}</Button>
         </div>
+        <p v-if="fields.length < simple.length" class="ui-caption ui-muted">{{ l('along_left_out') }}</p>
         <Banner v-if="url !== link.url" tone="info">{{
             l(fits ? 'along_changed' : 'along_changed_address')
         }}</Banner>

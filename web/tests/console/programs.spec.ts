@@ -345,11 +345,16 @@ test('a webhook that nothing gets into says so, and can be stopped in a project 
     await expect.poll(() => other.said.length, { timeout: 15_000 }).toBe(3);
 
     // A newer version has dropped a question. Records of the older one still have it, so it can be seen and unticked.
-    await desk.next(wells.id, 'tube-wells', { version: '2', asks: WELLS.filter((x) => x.name !== 'depth') });
+    // Another one can only be read there, and its answers go out as before.
+    const asks = WELLS.filter((x) => x.name !== 'depth').map((x) =>
+        x.name === 'owner' ? { ...x, rules: 'readonly="true()"' } : x,
+    );
+    await desk.next(wells.id, 'tube-wells', { version: '2', asks });
     await desk.publish(wells.id);
     await page.getByRole('link', { name: 'Change', exact: true }).click();
     const dropped = page.getByLabel('depth (only in older versions of the form)');
     await expect(dropped).toBeChecked();
+    await expect(page.getByLabel('Who owns the tube well?')).toBeChecked();
     await dropped.uncheck();
     await button(page, 'Save').click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();

@@ -146,17 +146,23 @@ export class Store {
 
     link = (id: string): Promise<LinkRow | undefined> => this.db.get('links', id);
 
+    /** Writes down what the server has said about a link. */
     async opened(id: string, opening: Opening): Promise<LinkRow> {
-        const tx = this.db.transaction('links', 'readwrite');
-        const old = await tx.store.get(id);
+        const tx = this.db.transaction(['links', 'waiting'], 'readwrite');
+        const old = await tx.objectStore('links').get(id);
+        // For a personal link the server knows better than a note that was written down here, unless a record waits.
+        const free =
+            opening.mode === 'person' &&
+            !opening.answered &&
+            (await tx.objectStore('waiting').getAll()).every((r) => r.link !== id);
         const row: LinkRow = {
             id,
             opening: opening.keep_drafts ? opening : null,
             opened: Date.now(),
-            answered: old?.answered ?? 0,
+            answered: free ? 0 : (old?.answered ?? 0),
             pass: opening.pass || old?.pass || '',
         };
-        await tx.store.put(row);
+        await tx.objectStore('links').put(row);
         await tx.done;
         return row;
     }

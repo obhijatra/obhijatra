@@ -24,13 +24,23 @@ const sources = computed(() => [
     ...props.list.properties.map((p) => ({ value: p, label: p })),
 ]);
 const rows = computed(() => Object.entries(model.value));
-/** What a new version of the form, or a change of the list, has taken away. */
+/**
+ * What a new version of the form, or a change of the list, has taken away. Such a row does not stop anybody from
+ * saving something else. A question that people cannot change any more still gets its answer.
+ */
 const noQuestion = (path: string) =>
-    questions.value.some((q) => q.value === path) ? undefined : l('prefill_no_question');
+    props.schema?.fields.some((f) => f.path === path && f.kind === 'value')
+        ? undefined
+        : l('prefill_no_question');
 const noSource = (from: string) =>
     sources.value.some((s) => s.value === from) ? undefined : l('prefill_no_source');
 const broken = computed(() => rows.value.some(([path, from]) => noQuestion(path) || noSource(from)));
-const left = (own: string) => questions.value.filter((q) => q.value === own || !(q.value in model.value));
+const left = (own: string) => [
+    ...questions.value.filter((q) => q.value === own || !(q.value in model.value)),
+    ...(own && !noQuestion(own) && !questions.value.some((q) => q.value === own)
+        ? [{ value: own, label: questionAt(own, props.schema) }]
+        : []),
+];
 
 function put(at: number, path: string, from: string) {
     model.value = Object.fromEntries(rows.value.map((r, i) => (i === at ? [path, from] : r)));
@@ -55,14 +65,16 @@ const drop = (path: string) => (model.value = Object.fromEntries(rows.value.filt
             <Select
                 :label="l('prefill_question')"
                 :options="left(path)"
-                :error="noQuestion(path)"
+                :hint="error ? undefined : noQuestion(path)"
+                :error="error ? noQuestion(path) : undefined"
                 :model-value="path"
                 @update:model-value="$event && put(i, $event, from)"
             />
             <Select
                 :label="l('prefill_from')"
                 :options="sources"
-                :error="noSource(from)"
+                :hint="error ? undefined : noSource(from)"
+                :error="error ? noSource(from) : undefined"
                 :model-value="from"
                 @update:model-value="$event && put(i, path, $event)"
             />

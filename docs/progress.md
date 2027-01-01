@@ -19,12 +19,21 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Among them: a stand-in for ODK Collect, written from what that app is known to send; every request that the description names, compared with what the server really answers; and names that lead to another address between two looks.
-- 28 tests open public forms in a browser, and 39 use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+- NNP tests open public forms in a browser, and NNO use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it, and another session checked each finding.
+
+- The first reviews confirmed 58 faults, about 20 of them serious. Among them: on a phone without free space the page could not open a form or lost answers; a limit for each network address shut out a whole school behind one address; files that were sent without a record could fill the server's disk; a form made for another server sent its records there; a deleted row of a list still opened its personal link; and "Delete" did not stop what was on its way.
+- A second look at the corrected version confirmed 17 smaller ones. Among them: answers that only the open page still held counted as sent when the page was closed too early; two shared lists under one file name got mixed up in ODK Collect; and a webhook that somebody had put right still waited for up to a day.
+- While these were corrected, one more was found in the pages of the office: a date that nobody can read, such as "the day after", was saved as no date at all. Now it has to be corrected first.
 
 **Open**
 
 - **Not tried with the real ODK Collect app**, nor with any other app that speaks OpenRosa.
 - No webhook has been sent to a program on the internet yet, only to programs that the tests start.
+- Choices that come from a file or a shared list cannot be sent along with an address yet, such as the village where a poster hangs.
 - After sending, people press a button to go on to the page that the office has named; nobody is sent there by itself.
 - Webhooks cannot put their own text around the record, and the server sends no e-mail when one fails; the website shows it.
 - Programs read records through the API or through files; there is no ready connection for spreadsheets and dashboards that want OData.

@@ -43,6 +43,7 @@
   "drafts_until": "What was begun in time can still be sent until {when}.",
   "drafts_closing": "What was begun in time can still be sent.",
   "drafts_paused": "You can go on with them. They are sent as soon as the form takes answers again.",
+  "drafts_offline": "You can go on with them. They are sent as soon as the office can be reached again.",
   "sum_title": "A small sum first",
   "sum_text": "It keeps out programs that fill in forms by themselves.",
   "sum_label": "What is {a} + {b}?",

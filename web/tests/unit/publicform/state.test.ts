@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
+
+// @vitest-environment happy-dom
+
+import { IDBFactory } from 'fake-indexeddb';
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Draft, Finished } from '@/engine/types';
+import type { LinkedForm, Opening, RecordToSend, Refusal } from '@/publicform/server';
+
+// What the page of a link does when it is opened again and again, in one tab or two. Each visit loads the page's own
+// modules anew, as a browser does; what the browser has kept is the same for all of them.
+
+const office = vi.hoisted(() => ({
+    /** The code, the status and the rest of what it says instead of an opening. */
+    closed: null as readonly [string, number, object?] | null,
+    /** The same for a record. */
+    refuses: null as readonly [string, number, object?] | null,
+    opening: {} as object,
+    got: [] as unknown[],
+}));
+
+vi.mock('@/publicform/server', async (original) => {
+    const real = await original<typeof import('@/publicform/server')>();
+    const no = ([code, status, more]: readonly [string, number, object?]) =>
+        new real.Refusal(code, status, 0, (more ?? {}) as Refusal['more']);
+    class Server {
+        opening = async () => {
+            if (office.closed) throw no(office.closed);
+            return office.opening;
+        };
+        file = async () => new Blob(['<form/>']);
+        upload = async (sha: string) => {
+            if (office.refuses?.[0] === 'no_connection') throw no(office.refuses);
+            return `receipt of ${sha}`;
+        };
+        record = async (r: RecordToSend, _: string, way: { onLeft?: () => void }) => {
+            if (office.refuses?.[0] !== 'no_connection') way.onLeft?.();
+            if (office.refuses) throw no(office.refuses);
+            office.got.push(r.instance);
+            return 'accepted';
+        };
+    }
+    return { ...real, Server };
+});
+vi.mock('@/publicform/offline', () => ({ keepPage: async () => {} }));
+vi.mock('@/fill', () => ({ fetchParts: async () => {} }));
+vi.mock('@/publicform/seal', () => ({
+    getReady: async () => {},
+    sealRecord: async (r: Finished, _: Opening, __: string, keep: (f: object) => Promise<void>) => {
+        await keep({ sha256: `photo of ${r.instanceId}`, bytes: new Uint8Array(3) });
+        return 'c2VhbGVk';
+    },
+}));
+
+const held = new Set<string>();
+Object.defineProperty(navigator, 'locks', {
+    value: {
+        request: async (name: string, _: object, work: (lock: object | null) => unknown) => {
+            if (held.has(name)) return work(null);
+            held.add(name);
+            try {
+                return await work({});
+            } finally {
+                held.delete(name);
+            }
+        },
+        query: async () => ({ held: [...held].map((name) => ({ name })) }),
+    },
+});
+vi.stubGlobal('isSecureContext', true);
+
+const form = (version: string): LinkedForm => ({
+    name: 'Tube wells',
+    xml_form_id: 'wells',
+    version_id: version,
+    version,
+    xform: { sha256: version, size: 7 },
+    files: [],
+});
+const opens = (some: Partial<Opening> = {}) =>
+    (office.opening = {
+        mode: 'once',
+        keep_drafts: true,
+        pass: 'pass',
+        closes_at: 0,
+        prefill: {},
+        seal: { mode: 'sealed' },
+        form: form('v1'),
+        ...some,
+    });
+
+type Page = typeof import('@/publicform/state');
+const tabs: Page[] = [];
+/** Opens the page. What an earlier tab still holds in its memory stays there, until `reload` throws it away. */
+async function visit(): Promise<Page> {
+    vi.resetModules();
+    const tab = await import('@/publicform/state');
+    tabs.push(tab);
+    await tab.start();
+    return tab;
+}
+async function reload(): Promise<Page> {
+    for (const tab of tabs.splice(0)) tab.outbox.stop();
+    held.clear();
+    return visit();
+}
+const shown = ({ page }: Page) => ({ stage: page.stage, goesOn: page.goesOn, drafts: page.drafts.length });
+
+let n = 0;
+/** Begins, or goes on with what is there, and writes some answers down. */
+async function fillIn(tab: Page): Promise<void> {
+    await tab.begin(tab.page.drafts[0]);
+    expect(tab.page.stage).toBe('filling');
+    await tab.saveDraft({ xml: '<data/>', at: null, language: '', files: [] } as Draft);
+}
+const finish = (tab: Page) => tab.finish({ instanceId: `uuid:${++n}` } as Finished);
+/** From now on the browser has no room for sealed files. */
+const full = (tab: Page) => vi.spyOn(tab.store!, 'keepSealed').mockRejectedValue(new DOMException('full'));
+
+beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory();
+    Object.assign(office, { closed: null, refuses: null, got: [] });
+    location.hash = `#${'a'.repeat(22)}`;
+    opens();
+});
+afterEach(() => {
+    for (const tab of tabs.splice(0)) tab.outbox.stop();
+    held.clear();
+    vi.restoreAllMocks();
+});
+
+test('a link for one answer is used up only when answers that only the page holds have arrived', async () => {
+    const first = await visit();
+    await fillIn(first);
+    full(first);
+    office.refuses = ['no_connection', 0];
+    await finish(first);
+    await vi.waitFor(() => expect(first.page.parcel).toMatchObject({ loose: true, why: 'no_connection' }));
+    // In this tab nobody begins a second time.
+    await first.leave();
+    expect(shown(first)).toEqual({ stage: 'answered', goesOn: false, drafts: 0 });
+
+    // The phone throws the page away. The answers are still in the draft, and its person goes on with them.
+    const second = await reload();
+    expect(shown(second)).toEqual({ stage: 'door', goesOn: true, drafts: 1 });
+    await fillIn(second);
+    full(second);
+    office.refuses = null;
+    await finish(second);
+    await vi.waitFor(() => expect(second.page.parcel!.state).toBe('sent'));
+    await vi.waitFor(async () => expect(await second.store!.drafts(second.page.parcel!.link)).toEqual([]));
+    expect(office.got).toHaveLength(1);
+    expect(shown(await reload())).toEqual({ stage: 'answered', goesOn: false, drafts: 0 });
+});
+
+test('answers that were refused and then deleted do not use up the link, those that may be there do', async () => {
+    for (const [no, fate] of [
+        [['too_fast', 429], 'no'],
+        [['disk_full', 503], 'no'],
+        [['record_invalid', 422], 'no'],
+        [['busy', 503], 'maybe'],
+    ] as const)
+        for (const room of [true, false]) {
+            globalThis.indexedDB = new IDBFactory();
+            const tab = await reload();
+            await fillIn(tab);
+            if (!room) full(tab);
+            office.refuses = no;
+            await finish(tab);
+            const { id } = tab.page.parcel!;
+            await vi.waitFor(() => expect(tab.outbox.parcel(id)!.why).toBe(no[0]));
+            expect(await tab.outbox.remove(id), no[0]).toBe(fate);
+            office.refuses = null;
+            await vi.waitFor(() => expect(held.size).toBe(0));
+            expect((await reload()).page.stage, `${no[0]}, ${room}`).toBe(
+                fate === 'no' ? 'door' : 'answered',
+            );
+        }
+});
+
+test('what was begun goes on after the end, in a pause and without a connection, also with an older form', async () => {
+    const first = await visit();
+    await fillIn(first);
+    opens({ form: form('v2') });
+    await reload();
+    for (const no of [
+        ['link_closed', 410, { begun: true }],
+        ['link_paused', 403],
+        ['no_connection', 0],
+    ] as const) {
+        office.closed = no;
+        const tab = await reload();
+        expect(shown(tab), no[0]).toEqual({ stage: 'problem', goesOn: true, drafts: 1 });
+        await tab.begin(tab.page.drafts[0]);
+        expect([tab.page.stage, tab.page.task?.form.version_id]).toEqual(['filling', 'v1']);
+    }
+    office.closed = ['link_closed', 410, {}];
+    expect(shown(await reload())).toEqual({ stage: 'problem', goesOn: false, drafts: 1 });
+
+    // Without a word from the server the clock says that the time of the link is over, and for how long it was.
+    for (const [ago, goesOn] of [
+        [1, true],
+        [25 * 3_600_000, false],
+    ] as const) {
+        office.closed = null;
+        opens({ form: form('v2'), closes_at: Date.now() - ago });
+        await reload();
+        office.closed = ['no_connection', 0];
+        const tab = await reload();
+        expect([tab.page.problem?.code, tab.page.goesOn]).toEqual(['link_closed', goesOn]);
+    }
+});
+
+test('a personal link is free again when the server says so, but not while a record of another tab waits', async () => {
+    opens({ mode: 'person' });
+    const early = await visit();
+    const late = await visit();
+    await fillIn(late);
+    office.refuses = ['no_connection', 0];
+    await finish(late);
+    await early.look();
+    expect(early.page.stage).toBe('answered');
+    await early.begin();
+    expect(early.page.stage).toBe('answered');
+
+    office.refuses = null;
+    late.outbox.now();
+    await vi.waitFor(() => expect(late.page.parcel!.state).toBe('sent'));
+    await vi.waitFor(async () => expect(await late.store!.waiting()).toEqual([]));
+    opens({ mode: 'person', answered: true });
+    await early.look();
+    expect(early.page.stage).toBe('answered');
+    // The office has made room for another answer of this person.
+    opens({ mode: 'person' });
+    await early.look();
+    expect(early.page.stage).toBe('door');
+});

@@ -122,19 +122,23 @@ export async function look(): Promise<void> {
 
 async function lookUp(at: Server): Promise<void> {
     let kept = await store?.link(link).catch(() => undefined);
-    const copy = (await hasForm(kept)) ? kept!.opening : null;
-    let opening = copy;
+    /** With what the server said last, unfinished answers go on. To begin anew, its form must be here too. */
+    const last = kept?.opening ?? null;
+    const copy = (await hasForm(kept)) ? last : null;
+    let opening = last;
     let problem: Refusal | null = null;
     let offline = false;
     try {
         opening = await at.opening(copy ? 8_000 : undefined);
-        kept = await remember(opening, kept);
+        // What the browser has no room for, the page can still show.
+        kept = (await store?.opened(link, opening).catch(() => undefined)) ?? kept;
     } catch (e) {
         problem = refusalOf(e);
         // Any word of the server about this link counts more than a copy. That it cannot be reached does not.
-        if (copy && problem.passes) {
-            offline = true;
-            problem = over(copy);
+        if (last && problem.passes) {
+            const late = over(last);
+            offline = copy !== null;
+            if (copy || late) problem = late;
         }
     }
     const pass = opening?.pass || kept?.pass || '';
@@ -144,8 +148,10 @@ async function lookUp(at: Server): Promise<void> {
     const goesOn =
         !answered &&
         (!problem ||
-            (copy !== null &&
-                (problem.code === 'link_paused' || (problem.more.begun === true && pass !== ''))));
+            (last !== null &&
+                (problem.passes ||
+                    problem.code === 'link_paused' ||
+                    (problem.more.begun === true && pass !== ''))));
     await findDrafts();
     Object.assign(page, { opening, pass, offline, problem, goesOn });
     page.stage = problem ? 'problem' : answered ? 'answered' : 'door';
@@ -154,15 +160,6 @@ async function lookUp(at: Server): Promise<void> {
 const hasForm = async (kept: LinkRow | undefined): Promise<boolean> =>
     kept?.opening?.form !== undefined &&
     (await store!.form(kept.opening.form.version_id).catch(() => undefined)) !== undefined;
-
-/** Writes down what the server has said. What the browser has no room for, the page can still show. */
-async function remember(opening: Opening, kept: LinkRow | undefined): Promise<LinkRow | undefined> {
-    const row = (await store?.opened(link, opening).catch(() => undefined)) ?? kept;
-    // For a personal link the server knows better than a note that was written down here.
-    if (!row?.answered || opening.mode !== 'person' || opening.answered || outbox.holds(link)) return row;
-    await store?.changeLink(link, { answered: 0 }).catch(() => {});
-    return { ...row, answered: 0 };
-}
 
 /** Without a word from the server the clock of this device has to say whether the time of a link is over. */
 function over({ closes_at }: Opening): Refusal | null {
@@ -360,10 +357,11 @@ export async function finish(record: Finished): Promise<void> {
     const release = letGo;
     letGo = async () => {};
     onTheirWay.add(id);
-    if (single) await store?.changeLink(link, { answered: row.finished }).catch(() => {});
     page.parcel = outbox.add(row, {
         files: loose,
-        gone: async () => {
+        gone: async (used) => {
+            // Only now: if the page is closed before, its person has to go on with the draft.
+            if (single && used) await store?.changeLink(link, { answered: row.finished }).catch(() => {});
             await store?.discard(id).catch(() => {});
             onTheirWay.delete(id);
             await release();
