@@ -871,6 +871,40 @@ func TestBackupWhileFilesAreRemoved(t *testing.T) {
 	})
 }
 
+// Windows lets nobody open a file for the moment in which it is removed. Here a link to itself stands for such a file.
+// The one is soon there again, the other is no longer needed, and the third cannot be opened at all.
+func TestBackupOfFilesThatCannotBeOpenedForAMoment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need rights there; TestBackupWhileFilesAreRemoved meets the real thing")
+	}
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		files := fill(t, s)
+		spare, _, err := s.StoreFile(t.Context(), strings.NewReader("nobody needs this"), 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		place := func(sha string) string { return filepath.Join(s.Config.Data, "files", sha[:2], sha[2:4], sha) }
+		for _, sha := range []string{files[0], files[1], spare} {
+			if err := errors.Join(os.Rename(place(sha), place(sha)+".away"), os.Symlink(sha, place(sha))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		done := make(chan error)
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			done <- errors.Join(os.Rename(place(files[0])+".away", place(files[0])),
+				s.DB.Write(t.Context(), func(tx *store.Tx) error { return tx.ForgetBlob(spare) }))
+		}()
+		made, _ := makeOne(t, s)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if c := made.Contents; c.Files != 2 || c.Missing != 0 || c.Damaged != 1 || !slices.Equal(c.Named, files[1:2]) {
+			t.Errorf("%+v", c)
+		}
+	})
+}
+
 // What gives the key back is damaged. Whoever tries the backup with the key file learns of it too.
 func TestDamageWhereTheCodeIs(t *testing.T) {
 	s, _ := testkit.Open(t, "")
