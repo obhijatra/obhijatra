@@ -55,7 +55,9 @@ const icon = computed(() =>
         <SumForm v-if="sum" class="f-thanks-sum" :sum="sum" />
         <div class="f-thanks-actions">
             <FollowLink v-if="sent && opening.follow" :to="opening.follow" />
-            <Button v-if="opening.mode === 'open'" :icon="iconAdd" @click="another">{{ w('another') }}</Button>
+            <Button v-if="opening.mode === 'open'" :icon="iconAdd" @click="another">{{
+                w('another')
+            }}</Button>
         </div>
     </div>
 </template>

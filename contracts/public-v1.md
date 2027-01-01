@@ -122,7 +122,9 @@ A record that came by a link has the source `public` and names the link; with `p
 
 ## 6. What is kept about whoever answers
 
-The answers, when they came, by which link, and with `person` for which row. Nothing else: no network address, no name of a browser, no cookie. Limits for an address are kept in memory only. The browser keeps unfinished answers (not encrypted, and only if `keep_drafts` is set, for at most 30 days), finished ones that wait (sealed), and with `once` a note that it has answered.
+The answers, when they came, by which link, and with `person` for which row. Nothing else: no network address, no name of a browser, no cookie. Limits for an address are kept in memory only. The browser keeps finished records until the server has them (sealed), and with `once` a note that it has answered. With `keep_drafts` it also keeps, for at most 30 days after the last use, unfinished answers (not encrypted) and a copy of the page, the form, its files and the first answers of the link, so that the form opens again without a connection. Without `keep_drafts` none of that stays.
+
+What waits is sent while a page of a link is open, whichever link that is. A closed page sends nothing.
 
 ## 7. Problems
 

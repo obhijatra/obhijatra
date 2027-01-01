@@ -138,13 +138,22 @@ A collector needs no password: someone makes a *device code* for them, which wor
 
 A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists, with all their rows, of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. A project manager or supervisor who is limited to some rows can make neither for people who fill in forms. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
+## Forms by link
+
+Whoever looks after links in a project can give out a link or a QR code with which people without an account answer a form. Nothing has to be set up on the server for that. Two things to know:
+
+- **Each network address may send only so many records in an hour**, which the link sets. Behind a proxy the server sees the address of the visitor only with the lines [above](#who-can-connect); without them everybody shares one limit.
+- **Another website may show a form in a frame.** Pages below `/f/` and `/live/` allow that, all others refuse it. A proxy that adds `X-Frame-Options` or its own `frame-ancestors` takes that away.
+
+What a page and the server say to each other is in [`contracts/public-v1.md`](../contracts/public-v1.md), and what such links cannot do in [the list of limits](../docs/security/limits.md).
+
 ## Other survey apps
 
 ODK Collect and other apps that speak [OpenRosa](https://docs.getodk.org/openrosa/), a public protocol for survey apps, can fetch forms and send records too. What the server offers them is in [`contracts/openrosa-v1.md`](../contracts/openrosa-v1.md), and what is weaker than with our own app is in [the list of limits](../docs/security/limits.md). Read that first.
 
-Nobody gets in that way until an administrator allows it in the settings (`survey_apps` under `outside`). Every address below `/openrosa` answers `404` until then, and again when it is switched off.
+Nobody gets in that way until an administrator allows it on the website: Settings, "Other apps and programs". Every address below `/openrosa` answers `404` until then, and again when it is switched off.
 
-After that, whoever looks after the devices of a project connects a phone for one person of its team. The server makes a user name and a password and shows them once, with a code that ODK Collect can scan. In other apps, type:
+After that, whoever looks after the devices of a project connects a phone for one person of its team, under Devices, "Other survey apps". The server makes a user name and a password and shows them once, with a code that ODK Collect can scan. In other apps, type:
 
 | Setting | What to enter |
 |---|---|
@@ -283,7 +292,7 @@ The server keeps 2 GB of the disk with its data free, so that the database can a
 
 **Webhooks.** A project can tell another program when a record comes in, changes, is reviewed or is deleted. What arrives there, and how that program checks that it is real, is in [`contracts/webhooks-v1.md`](../contracts/webhooks-v1.md). The server sends the messages itself while `serve` runs. It needs a way out to the internet for that, over port 443 or the one in the address, and it never uses a proxy. If the other side cannot be reached, messages wait and are sent later; after ten failures in a row the webhook stops until somebody lets it go on.
 
-Messages go to `https://` addresses on the internet only. For a program on a computer inside your own network, an administrator names that computer in the settings: a name, an address, or a range such as `192.168.1.0/24`.
+Messages go to `https://` addresses on the internet only. For a program on a computer inside your own network, an administrator names that computer in the settings, under "Other apps and programs": a name, an address, or a range such as `192.168.1.0/24`.
 
 ## Someone is locked out
 

@@ -5,6 +5,32 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: forms by link, other survey apps, and other programs
+
+**Built**
+
+- **Forms by link.** A form can be answered without an account, by a link or a QR code: by anyone, once from each browser, or with a link of their own for each person in a shared list. A link can have a beginning and an end, a highest number of records, a limit for each network address, and a small sum that keeps simple programs out without asking another company. First answers and the language can stand in the address. After sending there is a text of one's own and a page to go on to. The page fits into a frame on another website.
+- **Without a connection.** A form that was opened once opens again, unfinished answers wait in the browser, and finished ones are encrypted and sent as soon as the page is open and the server can be reached. For sensitive questions and shared computers the office can switch that off.
+- **Links in the office**: give out, change, pause and end them; see how many records came; make links for a whole list of people and take them along as a spreadsheet; see who has answered.
+- **Other survey apps.** ODK Collect and others that speak OpenRosa can fetch the forms of a project and send records, each phone with a password of its own. Nobody gets in that way until an administrator allows it. What is weaker is in [`security/limits.md`](security/limits.md).
+- **Keys for other programs**, with an end and with only the rights that somebody ticks, and a description of every request in the format OpenAPI, which the server makes from its own code ([`api.md`](api.md)).
+- **Webhooks**: a project tells another program when a record comes in, is corrected, reviewed, deleted or brought back. Messages are signed, wait when the other side cannot be reached, and are tried again with growing pauses. The website shows each message and what was answered. Addresses inside the office's own network are refused unless an administrator has named them. After a backup was put back, webhooks wait until somebody has looked at them.
+
+**How it is checked**
+
+- The server's tests run on SQLite and on PostgreSQL. Among them: a stand-in for ODK Collect, written from what that app is known to send; every request that the description names, compared with what the server really answers; and names that lead to another address between two looks.
+- 28 tests open public forms in a browser, and 39 use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Open**
+
+- **Not tried with the real ODK Collect app**, nor with any other app that speaks OpenRosa.
+- No webhook has been sent to a program on the internet yet, only to programs that the tests start.
+- After sending, people press a button to go on to the page that the office has named; nobody is sent there by itself.
+- Webhooks cannot put their own text around the record, and the server sends no e-mail when one fails; the website shows it.
+- Programs read records through the API or through files; there is no ready connection for spreadsheets and dashboards that want OData.
+- A closed page sends nothing. Answers that wait go out when somebody opens the link again.
+- The Bangla wording is a draft.
+
 ## 31 December 2026: a form builder on the screen
 
 A form can now be made on the website without Excel, and a form that came from Excel can be changed there.
