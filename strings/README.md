@@ -9,33 +9,35 @@ All wording that people see, in English and Bangla, for the website and the Andr
 
 Each area of the product has two files with the same keys: `<area>.en.json` and `<area>.bn.json`.
 
-| Area               | What it holds                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `common`           | Words every part shares: buttons, field messages, tables, dates, record states                                                     |
-| `errors`           | One text for every error code the server can answer with, and for some that only the Android app has: what happened and what to do |
-| `changes`          | What changed between two versions of a form, one text for each code in `server/internal/xform/compare.go`                          |
-| `converter`        | What is wrong with a spreadsheet and how to put it right                                                                           |
-| `console`          | The frame of the admin website, the names of all places in it, signing in, the overview, projects and the account                  |
-| `people`           | People, teams, roles, rights, settings of the site and the audit log                                                               |
-| `server`           | The Server page: backups and what opens them, room, unfinished work, the program, licences                                         |
-| `office`           | The page that explains a server's own certificate, in an office without internet                                                   |
-| `lists`            | Shared lists: their rows, columns and rules, importing, and what a person has to decide                                            |
-| `forms`            | The Forms area: adding, trying, publishing, versions, who may use a form, encryption, deleting                                     |
-| `forms_guide`      | The guide "Your first form" with an example of every type of question                                                              |
-| `builder`          | The form builder: the page, the outline, adding and moving questions                                                               |
-| `builder_question` | The form builder: the panel of one question, the names of all types, looks and parameters                                          |
-| `builder_choices`  | The form builder: lists of choices, languages, settings of the form, lists a form makes                                            |
-| `builder_rules`    | The form builder: conditions and calculations                                                                                      |
-| `builder_saving`   | The form builder: saving, two people at one form, mistakes                                                                         |
-| `keys`             | Making, saving and checking the keys of end-to-end encrypted forms                                                                 |
-| `fill`             | The screens for filling in a form: moving, mistakes, dates, places, photos, the end                                                |
-| `device`           | What the collection app says about joining a server, locking, sending and corrections                                              |
-| `collect`          | The collection app itself: its pages, warnings, joining a server, PIN, outbox, settings                                            |
-| `devices`          | The page about connected phones and browsers: problems, revoking, commands                                                         |
-| `messages`         | Messages from the office to the people of a project, and who has received them                                                     |
-| `data`             | The records of a form: table, one record, review, charts, map, checks, export, and opening encrypted ones                          |
-| `live`             | What participants of a live session and the screen in the room see: joining, polls, quizzes, results, questions                    |
-| `hosting`          | The Live tab of the admin website: preparing and running live sessions, moderation, results                                        |
+| Area               | What it holds                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `common`           | Words every part shares: buttons, field messages, tables, dates, record states                                                         |
+| `errors`           | One text for every error code the server can answer with, and for some that only the Android app has: what happened and what to do     |
+| `changes`          | What changed between two versions of a form, one text for each code in `server/internal/xform/compare.go`                              |
+| `converter`        | What is wrong with a spreadsheet and how to put it right                                                                               |
+| `console`          | The frame of the admin website, the names of all places in it, signing in, the overview, projects and the account                      |
+| `people`           | People, teams, roles, rights, settings of the site and the audit log                                                                   |
+| `server`           | The Server page: backups and what opens them, room, unfinished work, the program, licences                                             |
+| `office`           | The page that explains a server's own certificate, in an office without internet                                                       |
+| `lists`            | Shared lists: their rows, columns and rules, importing, and what a person has to decide                                                |
+| `forms`            | The Forms area: adding, trying, publishing, versions, who may use a form, encryption, deleting                                         |
+| `forms_guide`      | The guide "Your first form" with an example of every type of question                                                                  |
+| `builder`          | The form builder: the page, the outline, adding and moving questions                                                                   |
+| `builder_question` | The form builder: the panel of one question, the names of all types, looks and parameters                                              |
+| `builder_choices`  | The form builder: lists of choices, languages, settings of the form, lists a form makes                                                |
+| `builder_rules`    | The form builder: conditions and calculations                                                                                          |
+| `builder_saving`   | The form builder: saving, two people at one form, mistakes                                                                             |
+| `links`            | The links by which people without an account answer a form: making them, handing them out, one for each person                         |
+| `keys`             | Making, saving and checking the keys of end-to-end encrypted forms                                                                     |
+| `fill`             | The screens for filling in a form: moving, mistakes, dates, places, photos, the end                                                    |
+| `device`           | What the collection app says about joining a server, locking, sending and corrections                                                  |
+| `collect`          | The collection app itself: its pages, warnings, joining a server, PIN, outbox, settings                                                |
+| `devices`          | The page about connected phones and browsers: problems, revoking, commands                                                             |
+| `messages`         | Messages from the office to the people of a project, and who has received them                                                         |
+| `data`             | The records of a form: table, one record, review, charts, map, checks, export, and opening encrypted ones                              |
+| `live`             | What participants of a live session and the screen in the room see: joining, polls, quizzes, results, questions                        |
+| `hosting`          | The Live tab of the admin website: preparing and running live sessions, moderation, results                                            |
+| `public`           | What people without an account see who open a form by its link: before the first question, after sending, and why a link does not open |
 
 The website loads an area only when a page needs it, and only in the language on screen.
 

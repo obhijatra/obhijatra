@@ -25,7 +25,7 @@ import { t } from '../../words';
 import LinksField from './LinksField.vue';
 import { useSession } from './session';
 import { emptySettings, nameChoices, NAMELESS_LEAST } from './settings';
-import WhenField from './WhenField.vue';
+import WhenField from '../../parts/WhenField.vue';
 import { h } from './words';
 
 // Everything about a session that is not a poll.

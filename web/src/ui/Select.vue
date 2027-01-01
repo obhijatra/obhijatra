@@ -75,7 +75,8 @@ const groups = computed(() => {
 </template>
 
 <style>
-.ui-box > .ui-select {
+/* Named twice, or the padding that box.css gives every field wins and long text runs under the arrow. */
+.ui-box > .ui-select.ui-select {
     padding-inline-end: 44px;
     text-overflow: ellipsis;
     cursor: pointer;

@@ -139,6 +139,20 @@ form[inert] > :not(.c-form-actions) {
     border-block-start: 1px solid var(--kds-color-divider);
 }
 
+/* Fields beside each other, and below each other where there is no room. */
+.c-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--kds-space-16);
+}
+
+/* With letters twice the size, 11rem is wider than a phone. */
+.c-row > .ui-field {
+    flex: 1;
+    min-inline-size: min(11rem, calc(100% - var(--ui-control) - var(--kds-space-16)));
+}
+
 /* A notice that belongs right below the page's title. */
 .c-after-head {
     margin-block-end: var(--kds-space-24);

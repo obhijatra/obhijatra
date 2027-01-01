@@ -12,7 +12,8 @@ export function languageFor(languages: readonly string[], first: string): string
     return languages.find((l) => l === locale.value || l.endsWith(`(${locale.value})`)) ?? first;
 }
 
-function textIn(text: Record<string, string> | undefined, schema: Schema): string {
+/** A wording in the language that suits the reader, or in the form's own. */
+export function textIn(text: Record<string, string> | undefined, schema: Schema): string {
     const all = text ?? {};
     const own = all[languageFor(schema.languages, schema.default_language)];
     return (own || all[schema.default_language] || Object.values(all).find(Boolean)) ?? '';

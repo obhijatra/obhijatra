@@ -5,6 +5,7 @@ import { defineArea } from '../../area';
 import { k } from '../../parts/keys';
 import { t } from '../../words';
 import { b, builderWords } from '../builder/words';
+import { l } from '../links/words';
 import { draftWords, f, guideWords } from './words';
 
 export default defineArea({
@@ -48,6 +49,26 @@ export default defineArea({
                         path: 'encryption',
                         meta: { needs: 'form.publish', title: () => f('encryption'), strings: k },
                         component: () => import('./EncryptionPage.vue'),
+                    },
+                    {
+                        path: 'links',
+                        meta: { needs: 'links.manage', title: () => t('links'), strings: l },
+                        component: () => import('../links/LinksPage.vue'),
+                    },
+                    {
+                        path: 'links/new',
+                        meta: { alone: true, needs: 'links.manage', title: () => t('links'), strings: l },
+                        component: () => import('../links/NewLink.vue'),
+                    },
+                    {
+                        path: 'links/:link',
+                        meta: { alone: true, needs: 'links.manage', title: () => t('links'), strings: l },
+                        component: () => import('../links/LinkPage.vue'),
+                    },
+                    {
+                        path: 'links/:link/change',
+                        meta: { alone: true, needs: 'links.manage', title: () => t('links'), strings: l },
+                        component: () => import('../links/ChangeLink.vue'),
                     },
                     {
                         path: 'settings',

@@ -16,6 +16,7 @@
   "forms": "Forms",
   "data": "Data",
   "lists": "Lists",
+  "links": "Links",
   "team": "Team",
   "devices": "Devices",
   "messages": "Messages",
@@ -255,5 +256,7 @@
   "browser_out_done": "Signed out",
   "browsers_out": "Sign out all others",
   "browsers_out_title": "Sign out all other browsers?",
-  "about_you": "About you"
+  "about_you": "About you",
+  "day": "Day",
+  "time": "Time"
 }
