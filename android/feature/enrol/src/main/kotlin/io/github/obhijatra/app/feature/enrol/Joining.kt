@@ -86,7 +86,7 @@ class Joining {
         typed = false
     }
 
-    private fun forgetFound() {
+    internal fun forgetFound() {
         found = null
         confirmed = false
         trusted = null

@@ -60,7 +60,13 @@ class JoinCheckHolder(
             joining.follow()
             // The app was closed meanwhile, or what somebody opened was no link.
             if (joining.link.value == null) host.go(EnrolDestination.Join)
-            joining.link.collect { if (it != null) look(it) }
+            var before = joining.link.value
+            joining.link.collect { link ->
+                // The answer about the one before may have come at the very moment at which this one took its place.
+                if (link != before) joining.forgetFound()
+                before = link
+                if (link != null) look(link)
+            }
         }
     }
 
