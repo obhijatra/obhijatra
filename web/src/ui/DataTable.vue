@@ -629,9 +629,16 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
     /* The heading row stays in view while the rows scroll under it. */
     overflow-anchor: none;
     max-block-size: var(--ui-table-height, calc(100vh - 9rem));
-    max-block-size: var(--ui-table-height, calc(100dvh - 9rem));
     overflow: auto;
     border-block: 1px solid var(--kds-color-divider);
+}
+
+/* As a second line it would take the first one away where it is not known: a value with var() is judged
+   too late for that. */
+@supports (block-size: 1dvh) {
+    .ui-table-scroll {
+        max-block-size: var(--ui-table-height, calc(100dvh - 9rem));
+    }
 }
 
 .ui-table table {

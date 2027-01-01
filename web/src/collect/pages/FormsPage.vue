@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { FormSummary, ProjectItem, RecordSummary } from '@/device';
-import { formatRelative, toLocalDigits } from '@/lib/i18n';
+import type { FarRequest, FormSummary, ProjectItem, RecordSummary } from '@/device';
+import { formatDateTime, formatRelative, toLocalDigits } from '@/lib/i18n';
 import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
@@ -23,12 +23,13 @@ import { t } from '../words';
 // The first page: what the office asks to correct, what was begun, and the forms.
 
 const page = useLive(['forms', 'records', 'outbox', 'rows'], async ({ library, records }) => {
-    const [site, forms, projects, drafts, sent] = await Promise.all([
+    const [site, forms, projects, drafts, sent, far] = await Promise.all([
         library.all('site'),
         library.forms(),
         library.all<ProjectItem>('project'),
         records.list('draft'),
         records.list('final', 'sent'),
+        records.farRequests(),
     ]);
     return {
         /** The server has said once what there is. While the store was locked it could not. */
@@ -36,7 +37,8 @@ const page = useLive(['forms', 'records', 'outbox', 'rows'], async ({ library, r
         forms,
         projects,
         drafts,
-        corrections: sent.filter((r) => r.review === 'has_issues' && r.mayCorrect),
+        corrections: sent.filter((r) => r.review === 'has_issues' && (r.mayCorrect || r.elsewhere)),
+        far,
     };
 });
 
@@ -48,10 +50,16 @@ const shown = computed(() => {
         projects,
     );
 });
-const nameOf = (r: RecordSummary) => {
+const nameOf = (r: Pick<RecordSummary, 'form'>) => {
     const form = page.data?.forms.find((f) => f.id === r.form);
     return form ? formName(form) : '';
 };
+
+/** What is still known here of a record without a copy. */
+function farTitle(r: FarRequest): string {
+    const form = nameOf(r) || t('record');
+    return r.sentAt ? t('record_sent', { form, when: formatDateTime(r.sentAt, 'day') }) : form;
+}
 
 function note(form: FormSummary): string {
     const coming = sync.value ? comingNote(form, sync.value) : '';
@@ -83,7 +91,7 @@ async function look() {
         <Notices />
         <AsyncView v-slot="{ data }" :of="page">
             <div class="a-page">
-                <section v-if="data.corrections.length" class="a-section">
+                <section v-if="data.corrections.length || data.far.length" class="a-section">
                     <h2 class="ui-title-s">{{ t('to_correct') }}</h2>
                     <ul class="ui-list">
                         <ListRow
@@ -94,7 +102,14 @@ async function look() {
                             :title="titleOf(r)"
                             :note="r.note || nameOf(r)"
                         />
+                        <ListRow v-for="r in data.far" :key="r.id" :icon="iconFlag" :title="farTitle(r)">
+                            <template #note>
+                                <span v-if="r.note" class="a-request">{{ r.note }}</span>
+                                <span class="a-request">{{ t('copy_none') }}</span>
+                            </template>
+                        </ListRow>
                     </ul>
+                    <p v-if="data.far.length" class="ui-muted">{{ t('to_correct_far') }}</p>
                 </section>
                 <section v-if="data.drafts.length" class="a-section">
                     <h2 class="ui-title-s">{{ t('go_on') }}</h2>
@@ -120,7 +135,11 @@ async function look() {
                         t('all_drafts', { n: data.drafts.length })
                     }}</Button>
                 </section>
-                <SearchField v-if="data.forms.length > many" v-model="search" :label="t('forms_search')" />
+                <SearchField
+                    v-if="data.forms.length > many || search"
+                    v-model="search"
+                    :label="t('forms_search')"
+                />
                 <section v-for="p in shown" :key="p.id" class="a-section">
                     <h2 class="ui-title-s">{{ p.name || t('forms') }}</h2>
                     <ul class="ui-list">
@@ -161,3 +180,10 @@ async function look() {
         </AsyncView>
     </Screen>
 </template>
+
+<style>
+.a-request {
+    display: block;
+    white-space: pre-line;
+}
+</style>

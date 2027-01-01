@@ -133,6 +133,10 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 				continue
 			}
 			stranger.fails(method, path, body, "sign_in")
+			if method == "GET" {
+				// The website asks like this before it has the browser save a file.
+				stranger.fails("HEAD", path, nil, "sign_in")
+			}
 			if r.access.cap == "" {
 				if !slices.Contains(signedInRoutes, r.pattern) {
 					t.Errorf("%s asks for no capability and is not on the list", r.pattern)

@@ -43,6 +43,7 @@ var unnamed = []string{
 	"POST /api/v1/logout",
 	"POST /api/v1/projects/{project}/uploads", // the same content is the same file
 	"GET /api/v1/lists/{list}/export",         // changes nothing; its example is there for the audit log
+	"GET /api/v1/audit/export",                // the same
 	"POST /api/v1/backups/code",               // makes another one, and the one that nobody saw counts for nothing
 	// Makes another one. Nobody saw the password of the first, so nobody can use it, and the list shows it.
 	"POST /api/v1/projects/{project}/survey-apps",

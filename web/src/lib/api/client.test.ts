@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { afterEach, expect, it, vi } from 'vitest';
-import { ApiError, address, call } from './client';
+import { ApiError, address, call, send } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,6 +34,19 @@ it('turns refusals into errors with a code', async () => {
     const e = await call('GET /api/v1/me', {}).catch((e: unknown) => e);
     expect(e).toBeInstanceOf(ApiError);
     expect(e).toMatchObject({ status: 422, code: 'invalid', fields: { name: 'name_invalid' } });
+});
+
+it('knows the code of a refusal without a body, as HEAD gets it', async () => {
+    const refused = (headers?: HeadersInit) =>
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(null, { status: 429, ...(headers && { headers }) })),
+        );
+    refused({ 'X-Obhijatra-Problem': 'too_many_exports' });
+    await expect(send('HEAD', '/file')).rejects.toMatchObject({ status: 429, code: 'too_many_exports' });
+    // Something between the browser and the server has answered.
+    refused();
+    await expect(send('HEAD', '/file')).rejects.toMatchObject({ status: 429, code: 'internal' });
 });
 
 it('tells a missing connection from an unreadable answer', async () => {

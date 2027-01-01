@@ -16,16 +16,22 @@ export interface FieldExpectation {
     readonly guidance?: Expected;
     readonly choices?: readonly string[];
     readonly choiceLabels?: readonly string[];
+    /** The choices come by chance: in an order that this case has not seen yet, or in that of the last look. */
+    readonly mixed?: 'anew' | 'as before';
     /** Those of the choices that are no longer in the list. */
     readonly gone?: readonly string[];
     readonly problem?: 'required' | 'constraint' | null;
     readonly message?: Expected;
     readonly shown?: boolean;
     readonly image?: string | null;
+    readonly bigImage?: string | null;
+    readonly audio?: string | null;
+    readonly video?: string | null;
     readonly entries?: number;
 }
 
 export interface Step {
+    readonly now?: string;
     readonly set?: Readonly<Record<string, string | null>>;
     readonly refuse?: Readonly<Record<string, string>>;
     readonly file?: Readonly<Record<string, string | null>>;

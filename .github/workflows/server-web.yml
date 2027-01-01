@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 name: Server and website
 
-# Builds and tests the Go server (on SQLite and PostgreSQL, partly on Windows too) and the website it carries.
+# Builds and tests the Go server (on SQLite and PostgreSQL, partly on Windows and ARM too) and the website it carries.
 # The website with its form converter, and the server program with both inside, are built once; every test in a
 # browser uses that build. The tests run in Chromium, Firefox and WebKit, the browser engine of Safari.
 # Third-party actions are pinned by full commit ID; Go and Node.js are checked by SHA-256; the browsers are the ones
@@ -124,6 +124,9 @@ jobs:
       - name: 1,000 people answer within two seconds in a live session
         working-directory: server
         run: go test -timeout 10m -run '^TestAThousandPeopleAnswerAtOnce$' -v ./cmd/obhijatra
+      - name: The server needs as little memory as the guides say
+        working-directory: server
+        run: go test -timeout 10m -run '^TestTheServerFitsASmallComputer$' -v ./internal/measure
 
   windows:
     name: Files, keys and SQLite on Windows
@@ -140,6 +143,22 @@ jobs:
           # checksum database (sum.golang.org).
           GOTOOLCHAIN: go${{ env.GO_VERSION }}
         run: go test -timeout 15m ./internal/backup ./internal/blob ./internal/crypto ./internal/disk ./internal/install ./internal/logfile ./internal/office ./internal/running ./internal/service ./internal/settings ./internal/site ./internal/store
+
+  arm:
+    # A Raspberry Pi has such a processor.
+    name: Files, keys, SQLite and the program on ARM
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests of the packages that depend on the computer, on SQLite
+        working-directory: server
+        env:
+          # As on Windows above: the runner's own Go fetches exactly this version and checks it.
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: go test -short -timeout 15m ./internal/backup ./internal/crypto ./internal/install ./internal/store ./cmd/obhijatra
 
   build:
     name: Converter, website and server program
@@ -385,7 +404,7 @@ jobs:
     # One result for all of them, for a rule on GitHub to ask for: the name must not change. The job has to run also
     # when others fail or are cancelled, because a job that is left out counts as passed.
     name: "Server and website: everything passed"
-    needs: [server, large, windows, build, install, web, converter, browser]
+    needs: [server, large, windows, arm, build, install, web, converter, browser]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -395,4 +414,4 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          test "$RESULTS" = "success success success success success success success success"
+          test "$RESULTS" = "success success success success success success success success success"

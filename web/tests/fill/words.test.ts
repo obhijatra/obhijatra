@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Appearance } from '@/engine/types';
 import { dateInWords } from '@/fill/calendars';
-import { withFault } from '@/fill/context';
+import { beforeFault } from '@/fill/context';
 import { workedOut } from '@/fill/tree';
 import { t } from '@/fill/wording';
 import { switchLocale } from '@/lib/i18n/locale';
@@ -46,7 +46,7 @@ describe('dates', () => {
 });
 
 it('puts a problem behind its question with one mark between them', () => {
-    expect(withFault('House number', 'Answer this.')).toBe('House number: Answer this.');
-    expect(withFault('What colour is it?', 'Answer this.')).toBe('What colour is it? Answer this.');
-    expect(withFault('নাম লিখুন।', 'উত্তর দিন।')).toBe('নাম লিখুন। উত্তর দিন।');
+    expect(beforeFault('House number')).toBe('House number:');
+    for (const question of ['What colour is it?', 'নাম লিখুন।', 'ما اسمك؟', 'نام لکھیں۔'])
+        expect(beforeFault(question)).toBe(question);
 });

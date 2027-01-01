@@ -25,9 +25,10 @@ internal class RecordReader(
      * What the record does not have stays as the form has it: the form may be newer than the record. What the form does
      * not have is left out. Entries are as many as the record has.
      */
-    fun read(record: Element) = fill(instance.root, record)
+    fun read(record: Element) = fill(instance.root, record, instance.root)
 
-    private fun fill(node: TreeElement, from: Element) {
+    /** [inForm] is what the form itself has in this place, also within one of the entries that it has there. */
+    private fun fill(node: TreeElement, from: Element, inForm: TreeElement?) {
         for (i in 0 until node.attributeCount) {
             val name = node.getAttributeName(i)
             if (node === instance.root && name in OF_THE_FORM) continue
@@ -47,13 +48,14 @@ internal class RecordReader(
             val elements = given[name].orEmpty()
             val template: TreeElement? = node.getChild(name, TreeReference.INDEX_TEMPLATE)
             if (template != null) {
-                setEntries(node, template, elements)
+                setEntries(node, template, elements, inForm)
                 setAside(node, template, apart.flatMap { it.elementsNamed(name) }, after = elements.size)
             } else {
                 val own: TreeElement = checkNotNull(node.getChild(name, 0))
                 if (elements.isNotEmpty()) {
-                    fill(own, elements[0])
+                    fill(own, elements[0], inForm?.getChild(name, 0))
                 } else if (!own.isLeaf) {
+                    inForm?.getChild(name, 0)?.takeIf { it !== own }?.let { copyInto(own, it) }
                     lacking.add(own)
                 }
             }
@@ -64,7 +66,13 @@ internal class RecordReader(
     private fun valueOf(from: Element, name: String): String? =
         (0 until from.attributeCount).firstOrNull { from.getAttributeName(it) == name }?.let(from::getAttributeValue)
 
-    private fun setEntries(parent: TreeElement, template: TreeElement, elements: List<Element>) {
+    /** An entry is made from the first one; what the form has in the second is something else. */
+    private fun copyInto(group: TreeElement, inForm: TreeElement) {
+        for (child in Entries.childrenOf(group)) group.removeChild(child)
+        for (child in Entries.childrenOf(inForm.deepCopy(true))) group.addChild(child)
+    }
+
+    private fun setEntries(parent: TreeElement, template: TreeElement, elements: List<Element>, inForm: TreeElement?) {
         entries += elements.size
         // A draft was in this phone's memory already. It can have a few more, with those that are set aside.
         if (aside == null && entries > Entries.MOST_IN_ALL) {
@@ -75,11 +83,12 @@ internal class RecordReader(
                 mapOf("field" to field, "most" to Entries.MOST_IN_ALL.toString())
             )
         }
+        val own = List(elements.size) { inForm?.getChild(template.name, it) }
         parent.removeChildren(template.name)
         elements.forEachIndexed { i, element ->
             val entry = Entries.copyOf(template, i)
             parent.addChild(entry)
-            fill(entry, element)
+            fill(entry, element, own[i])
         }
     }
 
@@ -87,7 +96,7 @@ internal class RecordReader(
         val entries = elements.mapIndexed { i, element ->
             val entry = Entries.copyOf(template, after + i)
             entry.setParent(parent)
-            fill(entry, element)
+            fill(entry, element, null)
             entry
         }
         aside?.put(parent, template.name, entries)

@@ -231,6 +231,38 @@ func TestALongAnswerStopsWithTheRight(t *testing.T) {
 	})
 }
 
+// Whoever has enough exports on their way is told so, also by HEAD: the website asks with it before the browser
+// fetches the file, and shows what the answer names.
+func TestOneExportTooManyIsNamed(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	w := newRecords(t, s, c)
+	const size = 64 << 20 // more than the way to this test can hold
+	sha, _, err := s.Blobs.Put(t.Context(), io.LimitReader(zeros{}, size), size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.send(w.karim, "film", `{"photo":"film.mp4"}`, data.File{Name: "film.mp4", Type: "video/mp4", Size: size, SHA: sha})
+	b := w.as("Mina Roy", "data-manager", w.project)
+	ask := func() string {
+		var out ExportOut
+		b.ok("POST", w.of("/exports"), ExportIn{Format: "media"}, &out)
+		return w.of("/exports/" + out.ID)
+	}
+	for range exportsAtOncePerson {
+		res, err := b.c.Get(b.base + ask()) //nolint:noctx // a test
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		if _, err := io.CopyN(io.Discard, res.Body, 1000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, method := range []string{"HEAD", "GET"} {
+		b.fails(method, ask(), nil, "too_many_exports")
+	}
+}
+
 type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }

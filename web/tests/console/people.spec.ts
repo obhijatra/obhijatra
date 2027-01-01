@@ -243,6 +243,13 @@ test('An account is changed and switched off, and its browser is signed out', as
     await his.reload();
     await expect(h1(his, 'Sign in')).toBeVisible();
 
+    // What he did stays in the audit log under his name.
+    const log = await open(owner, '/audit');
+    await log.getByRole('combobox', { name: 'Who' }).fill('rafiq');
+    await log.getByRole('option', { name: /Rafiqul Islam/ }).click();
+    const password = log.getByRole('row').filter({ hasText: 'Chose a password with a link' });
+    await expect(password.getByRole('cell', { name: 'Rafiqul Islam' })).toHaveCount(2); // who, and about whom
+
     const saved = await owner.call('GET /api/v1/people/{person}', { path: { person: rafiq.me.id } });
     expect(saved).toMatchObject({ status: 'disabled', properties: { district: 'bogura' } });
     await page.getByRole('button', { name: 'Switch on', exact: true }).click();

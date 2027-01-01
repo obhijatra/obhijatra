@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
-<!-- Written by hand: full paths within a repeat, also as text, and a day that the form puts in with jr:preload. -->
+<!-- Written by hand: full paths within a repeat, also as text and with the axes written out, a day that the form
+     puts in with jr:preload, and a record's ID that the form works out. -->
 <h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
   <h:head>
     <h:title>Plots of land</h:title>
@@ -15,12 +16,15 @@
             <region/>
             <district/>
             <called/>
+            <long_way/>
           </plot>
           <plot>
             <region/>
             <district/>
             <called/>
+            <long_way/>
           </plot>
+          <in_north/>
           <meta>
             <instanceID/>
           </meta>
@@ -40,7 +44,9 @@
       <bind nodeset="/data/plot/region" type="string"/>
       <bind nodeset="/data/plot/district" type="string"/>
       <bind nodeset="/data/plot/called" type="string" calculate="jr:choice-name(/data/plot/district, '/data/plot/district')"/>
-      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+      <bind nodeset="/data/plot/long_way" type="string" calculate="concat(parent::node()/child::region, ' ', /child::data/child::plot/child::district, ' ', self::node()/../called)"/>
+      <bind nodeset="/data/in_north" type="string" calculate="count(/child::data/child::plot[child::region = 'north'])"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" calculate="concat('uuid:', uuid())"/>
     </model>
   </h:head>
   <h:body>

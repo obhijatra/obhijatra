@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { type IDBPTransaction, deleteDB, unwrap } from 'idb';
+import { type IDBPTransaction, deleteDB, openDB, unwrap } from 'idb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiteItem } from '@/device/sync/messages';
 import { AutoLock } from '@/device/vault/autolock';
 import { Database } from '@/device/vault/database';
-import { type RegistrySchema, openRegistry } from '@/device/vault/schema';
+import { type RegistrySchema, openRegistry, vaultName } from '@/device/vault/schema';
 import { keepStorage, storageState } from '@/device/vault/storage';
 import { Vault } from '@/device/vault/vault';
 import { aForm, addForm, goodPin, newDraft, newStore, placesFrom } from './shared/place';
@@ -405,6 +405,53 @@ describe('the layout of the store', () => {
             cause: { message: 'a fault in a migration' },
         });
         expect(await first.read(['extra'], (tx) => tx.objectStore('extra').get('a'))).toBe('old');
+    });
+
+    it('of a store from before copies left a note gets a place for the notes', async () => {
+        const { openIn, world, vault, person } = await newWorld();
+        await addForm(vault);
+        const id = await newDraft(vault);
+        await vault.close();
+        // The same store as the first version made it: without "past".
+        const name = vaultName(person);
+        const db = await openDB(name);
+        const stores = await Promise.all(
+            [...db.objectStoreNames]
+                .filter((store) => store !== 'past')
+                .map(async (store) => {
+                    const from = db.transaction(store).store;
+                    const indexes = [...from.indexNames].map((index) => from.index(index));
+                    const looks = indexes.map((i) => [i.name, i.keyPath, i.unique, i.multiEntry] as const);
+                    const { keyPath } = from;
+                    return {
+                        store,
+                        keyPath,
+                        looks,
+                        keys: await from.getAllKeys(),
+                        rows: await from.getAll(),
+                    };
+                }),
+        );
+        db.close();
+        await deleteDB(name);
+        const before = await openDB(name, 1, {
+            upgrade(old) {
+                for (const { store, keyPath, looks, keys, rows } of stores) {
+                    const to = old.createObjectStore(store, { keyPath });
+                    for (const [index, path, unique, multiEntry] of looks)
+                        to.createIndex(index, path, { unique, multiEntry });
+                    rows.forEach((row, i) => void to.put(row, keyPath === null ? keys[i] : undefined));
+                }
+            },
+        });
+        before.close();
+
+        const tab = world.tab();
+        const after = await tab.do(() => openIn(tab));
+        await tab.do(async () => {
+            expect(await after.records.list('draft')).toMatchObject([{ id, title: 'Rahima' }]);
+            expect(await after.records.farRequests()).toEqual([]);
+        });
     });
 
     it('may be deleted while another tab has it open', async () => {

@@ -14,6 +14,7 @@
   "wiped": "The office had your drafts and records from before deleted from this device, so they cannot be brought here any more. Ask your supervisor whether something has to be filled in again.",
   "wiped_still_sent": "The office had your drafts from before deleted from this device. Finished records that were still waiting are sent by themselves, so do not fill them in again.",
   "open_elsewhere": "This record is open in another tab or window. Close it there first.",
+  "copies_in_use": "A form of what you want to delete is open in another tab or window. Close the form there, then try again.",
   "no_connection": "The server cannot be reached now. Nothing is lost: records are sent as soon as there is a connection.",
   "server_error": "The server had a problem. The app tries again by itself.",
   "busy": "The server is busy. The app tries again by itself in a while.",

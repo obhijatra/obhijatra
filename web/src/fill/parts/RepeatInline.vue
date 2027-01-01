@@ -35,8 +35,9 @@ async function remove(entry: RepeatInstance) {
         <component
             :is="`h${level}`"
             :id="`${elementOf(repeat)}-label`"
-            class="ui-title-s"
+            class="ui-title-s fill-title"
             v-bind="fill.speech.value"
+            :dir="fill.dirOf(repeat)"
         >
             <FormText :text="repeat.label?.plain ? repeat.label : entryName(repeat)" />
         </component>

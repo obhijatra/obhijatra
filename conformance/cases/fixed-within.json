@@ -1,0 +1,213 @@
+{
+  "form": "fixed-within.xml",
+  "cases": [
+    {
+      "name": "entries within entries that the form fixes are there with what the form has in each",
+      "steps": [
+        {
+          "set": {
+            "/data/consent": "yes"
+          }
+        },
+        {
+          "expect": {
+            "/data/harbour/boat[1]/oar": {
+              "entries": 1
+            },
+            "/data/harbour/boat[2]/oar": {
+              "entries": 2
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/harbour/boat[2]/oar[2]/wood": "teak"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/harbour/boat[1]/name": "Dinghy",
+            "/data/harbour/boat[1]/oar[1]/side": "left",
+            "/data/harbour/boat[2]/name": "Barge",
+            "/data/harbour/boat[2]/oar[1]/side": "front",
+            "/data/harbour/boat[2]/oar[2]/side": "back",
+            "/data/harbour/boat[2]/oar[2]/wood": "teak"
+          }
+        }
+      ]
+    },
+    {
+      "name": "also when a correction makes their group apply",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"fixed-within\"><consent>no</consent><visit>11111111-1111-4111-8111-111111111111</visit><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "set": {
+            "/data/consent": "yes"
+          }
+        },
+        {
+          "expect": {
+            "/data/harbour/boat[1]/oar": {
+              "entries": 1
+            },
+            "/data/harbour/boat[2]/oar": {
+              "entries": 2
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/harbour/boat[2]/oar[2]/wood": "teak"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/harbour/boat[1]/name": "Dinghy",
+            "/data/harbour/boat[1]/oar[1]/side": "left",
+            "/data/harbour/boat[2]/name": "Barge",
+            "/data/harbour/boat[2]/oar[1]/side": "front",
+            "/data/harbour/boat[2]/oar[2]/side": "back",
+            "/data/harbour/boat[2]/oar[2]/wood": "teak"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a correction, and the correction of that one, have IDs of their own, also when the form takes the ID from a field that stays as it was",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"fixed-within\"><consent>no</consent><visit>11111111-1111-4111-8111-111111111111</visit><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/consent": {
+              "value": "no"
+            }
+          }
+        },
+        {
+          "reopen": true
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/visit": "11111111-1111-4111-8111-111111111111",
+            "/data/meta/deprecatedID": "uuid:11111111-1111-4111-8111-111111111111",
+            "/data/meta/instanceID": {
+              "matches": "uuid:(?!1111).{36}"
+            }
+          }
+        },
+        {
+          "edit": true
+        },
+        {
+          "reopen": true
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/visit": "11111111-1111-4111-8111-111111111111",
+            "/data/meta/deprecatedID": {
+              "matches": "uuid:(?!1111).{36}"
+            },
+            "/data/meta/instanceID": {
+              "matches": "uuid:(?!1111).{36}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a group that applies after all has what the form has in that entry, and not in the first one",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"fixed-within\"><consent>yes</consent><harbour><boat><name>Dinghy</name><sailing>no</sailing><oar><side>left</side><wood/></oar></boat><boat><name>Barge</name><sailing>no</sailing><oar><side>front</side><wood/></oar></boat></harbour><visit>11111111-1111-4111-8111-111111111111</visit><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "set": {
+            "/data/harbour/boat[1]/sailing": "yes",
+            "/data/harbour/boat[2]/sailing": "yes"
+          }
+        },
+        {
+          "expect": {
+            "/data/harbour/boat[1]/rig/rope": {
+              "entries": 2
+            },
+            "/data/harbour/boat[2]/rig/rope": {
+              "entries": 1
+            }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/harbour/boat[1]/rig/sail[1]/colour": "red",
+            "/data/harbour/boat[1]/rig/sail[2]/colour": "white",
+            "/data/harbour/boat[2]/rig/sail[1]/colour": "brown",
+            "/data/harbour/boat[2]/rig/sail[2]/colour": "black",
+            "/data/harbour/boat[1]/rig/note": "main and jib",
+            "/data/harbour/boat[2]/rig/note": "gaff"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an ID that follows an answer is new in a correction, also when the answer is changed and put back",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"fixed-within\"><consent>yes</consent><harbour><boat><name>Dinghy</name><sailing>no</sailing><oar><side>left</side><wood/></oar></boat><boat><name>Barge</name><sailing>no</sailing><oar><side>front</side><wood/></oar></boat></harbour><visit>11111111-1111-4111-8111-111111111111</visit><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "set": {
+            "/data/consent": "no"
+          }
+        },
+        {
+          "set": {
+            "/data/consent": "yes"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/instanceID": {
+              "matches": "uuid:(?!1111).{36}"
+            },
+            "/data/meta/deprecatedID": "uuid:11111111-1111-4111-8111-111111111111"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a new record has the ID that the form works out",
+      "steps": [
+        {
+          "set": {
+            "/data/consent": "no"
+          }
+        },
+        {
+          "reopen": true
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/instanceID": {
+              "matches": "uuid:.{36}-no"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

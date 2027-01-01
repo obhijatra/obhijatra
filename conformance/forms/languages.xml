@@ -30,6 +30,10 @@
           </text>
           <text id="/data/milk:label">
             <value>Do they give milk?</value>
+            <value form="image">jr://images/milk.png</value>
+            <value form="big-image">jr://images/milk-large-en.png</value>
+            <value form="audio">jr://audio/milk-en.mp3</value>
+            <value form="video">jr://video/milk-en.mp4</value>
           </text>
           <text id="/data/thanks:label">
             <value>Thank you for <output value=" /data/goats "/> goats.</value>
@@ -58,6 +62,10 @@
           </text>
           <text id="/data/milk:label">
             <value>দুধ দেয়?</value>
+            <value form="image">jr://images/milk.png</value>
+            <value form="big-image">jr://images/milk-large-bn.png</value>
+            <value form="audio">jr://audio/milk-bn.mp3</value>
+            <value form="video">jr://video/milk-bn.mp4</value>
           </text>
           <text id="/data/thanks:label">
             <value><output value=" /data/goats "/>টি ছাগলের জন্য ধন্যবাদ।</value>

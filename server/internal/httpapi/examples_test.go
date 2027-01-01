@@ -158,6 +158,7 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	settings := Settings{Settings: s.Settings()}
 	settings.Name = "Ghost Trust"
 	add("PUT /api/v1/settings", example{path: "/api/v1/settings", in: settings})
+	add("GET /api/v1/audit/export", example{path: "/api/v1/audit/export"}) // is noted before it is sent
 	add("POST /api/v1/projects/{project}/messages", example{path: p + "/messages", in: MessageNew{To: "everyone", Body: "Come at ten."}})
 	note := store.Message{ID: id.New(), Project: w.project, Audience: "everyone", Body: "Old news", CreatedBy: me.ID, CreatedAt: 1}
 	w.tx(func(t *store.Tx) error { return t.CreateMessage(note, nil) })

@@ -51,6 +51,31 @@ test.describe('places', () => {
         await expect(page.getByText('This location is not exact enough')).toBeVisible();
     });
 
+    test('the form itself says how exact is enough, and how exact is too poor', async ({ browser }) => {
+        const page = await open(
+            browser,
+            { form: 'golden/geo_types' },
+            { phone: true, more: { geolocation: { ...HERE, accuracy: 60 } } },
+        );
+        const well = () => valueOf(page, 'well');
+        const poor = page.getByText('This location is not exact enough');
+        await show(page, 'well');
+        await press(page, 'Use my location');
+        await expect(page.getByText('It is recorded by itself at 10 m or better.')).toBeVisible();
+        await press(page, 'Use this now');
+        expect(await well()).toMatchObject({ acc: 60 });
+        await expect(poor).toBeVisible();
+        await page.context().setGeolocation({ ...HERE, accuracy: 40 });
+        await press(page, 'Record the location again');
+        await press(page, 'Use this now');
+        expect(await well()).toMatchObject({ acc: 40 });
+        await expect(poor).toHaveCount(0);
+        await press(page, 'Record the location again');
+        await page.context().setGeolocation({ ...HERE, accuracy: 8 });
+        await expect(status(page)).toHaveCount(0);
+        expect(await well()).toMatchObject({ acc: 8 });
+    });
+
     test('is typed where the browser may not tell, in either digits', async ({ browser }) => {
         const page = await open(browser, everything, { language: 'en', more: { permissions: [] } });
         await show(page, 'house_place');

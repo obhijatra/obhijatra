@@ -61,6 +61,10 @@ internal class FormParts(document: Document) {
 
     fun has(path: String): Boolean = path in leaves || path in groups
 
+    /** The field that an action of the form fills in; it can name a rule about the field instead. */
+    fun targetOf(action: Element): String? =
+        refOf(action) ?: action.setting("bind")?.let { id -> binds.values.find { it.setting("id") == id }?.ref }
+
     /** The controls, groups and repeats, in the order of the file. */
     fun inBody(vararg names: String): List<Element> = body.everythingInside().filter { it.name in names }
 

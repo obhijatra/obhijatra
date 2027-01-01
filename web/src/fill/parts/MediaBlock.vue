@@ -79,7 +79,7 @@ onMounted(() => watch([sound, film], play, { flush: 'post' }));
             :src="film"
             :aria-label="t('film_of_question')"
         />
-        <p v-if="failed" class="ui-field-note">{{ t('media_missing') }}</p>
+        <p v-if="failed" class="ui-field-note" dir="auto">{{ t('media_missing') }}</p>
     </div>
 </template>
 

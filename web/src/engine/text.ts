@@ -198,16 +198,18 @@ export function fileName(address: string): string {
     }
 }
 
-export function mediaOf(range: AnyRange | null | undefined, bigImages: ReadonlyMap<string, string>): Media {
+/** What `joinBigImages` in prepare.ts put between a picture and its larger one. */
+const LARGER = /(?:%20)*#(?:%20)*(?=jr:\/\/)/;
+
+export function mediaOf(range: AnyRange | null | undefined): Media {
     const image = range?.imageSource?.href;
     const audio = range?.audioSource?.href;
     const video = range?.videoSource?.href;
     if (!image && !audio && !video) return NO_MEDIA;
-    const name = image ? fileName(image) : null;
-    const big = name === null ? undefined : bigImages.get(name);
+    const [small, large] = image?.split(LARGER) ?? [];
     return {
-        image: name,
-        bigImage: big ?? null,
+        image: small ? fileName(small) : null,
+        bigImage: large ? fileName(large) : null,
         audio: audio ? fileName(audio) : null,
         video: video ? fileName(video) : null,
     };

@@ -84,6 +84,26 @@ describe('the same person, with a device that the server still knows', () => {
         ]);
     });
 
+    it('still knows which records it has sent, and when, also those whose copy was deleted', async () => {
+        const f = await Field.ready();
+        const r = await f.record();
+        await f.sync();
+        const { sentAt } = await summary(f, r.id);
+        await f.do(() => f.vault.records.forget([r.id]));
+        const old = f.person;
+        f.world.now += day;
+        await f.join(accountOf(f));
+        await bringOver(f, old);
+        await f.sync();
+        f.server.review(r.instance, 'has_issues', { may_edit: true });
+        await f.sync();
+        expect(await f.do(() => f.vault.records.farRequests())).toMatchObject([{ sentAt }]);
+        // Nothing of the earlier store is asked for again once the server has lost the record.
+        f.server.delete('submission', f.server.itemOf(r.instance));
+        await f.sync();
+        expect(await f.do(() => f.vault.db.read(['past'], (tx) => tx.objectStore('past').count()))).toBe(0);
+    });
+
     it('deletes a store whose PIN is lost once nothing is left to send', async () => {
         const f = await Field.ready();
         const [device] = f.server.devices.values();

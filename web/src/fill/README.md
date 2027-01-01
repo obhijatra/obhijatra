@@ -30,6 +30,7 @@ import { OpenForm } from '@/fill';
 | `onSave(draft)`      | Awaited. Called shortly after each answer, when the page goes out of sight, and before leaving. The menu says "saved" only once it has succeeded; when it rejects, the person is told and the form stays open. Without it nothing is kept, and leaving asks first |
 | `onFinalise(record)` | Awaited. The form ends only when it has succeeded, so it is the place to seal and store, or to send. Until then the form takes no more answers. Rejecting with an `AbortError` goes back to the form without a message                                            |
 | `onDiscard()`        | Deletes the draft. Without it the form cannot be discarded                                                                                                                                                                                                        |
+| `onRevert()`         | Makes the draft what it was when it was opened. Give it only for one that was there before; the menu then offers to undo the changes                                                                                                                              |
 | `@leave`             | The person is done here, finalised or not. Everything has been saved                                                                                                                                                                                              |
 | `purpose`            | `collect` (the default), `public` (people answering for themselves: progress, "Send"), `preview` (nothing is kept) or `office` (correcting a record that has arrived)                                                                                             |
 | `note`               | Whose record it is, under the title                                                                                                                                                                                                                               |
@@ -59,7 +60,9 @@ A rule of the form that cannot be worked out holds nobody up: the end of the for
 - `pictures/` turns, shrinks and cleans photos in a worker: a photo loses its place, its time and the name of the phone unless the question has the word `keep-location` in its appearance.
 - The camera, the reader of codes, maps, drawing and the less common controls are fetched when a form first needs them. `fetchParts()` fetches them ahead, for a page that must go on working when the connection breaks.
 
-Two appearance words are ours: `bangla` for a date in the Bangla calendar, and `keep-location` for a photo that keeps its place.
+Four appearance words are ours: `bangla` for a date in the Bangla calendar, `keep-location` for a photo that keeps its place, and beside `numbers` the words `numbers-phone` and `numbers-decimal` for the keys that a phone shows.
+
+A form in Arabic, Urdu or another script from right to left turns the whole page round, also where its name does not say the language: then the first words tell (`language.ts`). Our own words keep their direction (`parts/turned.css`). A box that holds words of the form and ours together gets `:dir="fill.dir"`, and around one question or title `fill.dirOf(node)`, which follows its own first letter where the form names no language: "auto" passes over the words of the form, which name their own direction.
 
 ## Where the browser differs from the Android app
 

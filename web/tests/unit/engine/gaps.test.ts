@@ -101,6 +101,25 @@ describe('forms that are refused', () => {
         expect(await refusal(calculation("format-date(today(), '%Y %b')"))).toBeNull();
     });
 
+    it.each([
+        'count(//name)',
+        '/data/descendant::name',
+        'ancestor::data/name',
+        'parent::data/name',
+        "concat(/data/name/text(), '')",
+        'count(/data/@*)',
+        "count(/data[.//name = 'x'])",
+        'count(/data/*)',
+        "count(current()/../*[. != ''])",
+    ])('the way through the form in %s', async (expression) => {
+        expect(await refusal(calculation(expression))).toBe('form_expression');
+    });
+
+    it('but not the ways that JavaRosa knows', async () => {
+        const ways = ['/child::data/child::name', 'parent::node()/name', '/data/attribute::id'];
+        for (const way of ways) expect(await refusal(calculation(way))).toBeNull();
+    });
+
     it('several sets of columns in one search()', async () => {
         const item = (v: string) => `<item><label>${v}</label><value>${v}</value></item>`;
         const xform = (items: string) =>

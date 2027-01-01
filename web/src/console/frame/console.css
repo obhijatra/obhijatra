@@ -104,8 +104,9 @@
     max-inline-size: 36rem;
 }
 
-/* What is being made cannot be changed any more; its page opens in a moment. */
-form[inert] > :not(.c-form-actions) {
+/* What is being made cannot be changed any more; its page opens in a moment. A browser that does not know
+   `inert` yet (Firefox before 112) is given the word "false" by Vue instead of no attribute. */
+form[inert]:not([inert='false']) > :not(.c-form-actions) {
     opacity: 0.6;
 }
 

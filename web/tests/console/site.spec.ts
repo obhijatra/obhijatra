@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { expect, OWNER, Someone, test } from './site';
+import { readFileSync } from 'node:fs';
+import { expect, OWNER, signInAgain, signOutEverywhere, Someone, test } from './site';
 
 // The settings of the whole site and the audit log.
 
@@ -76,7 +77,25 @@ test('The audit log is narrowed down, read and checked', async ({ open, owner })
     await expect(dialog).not.toContainText('expires_at');
     await dialog.getByRole('button', { name: 'Close' }).last().click();
 
+    // The file holds what the filters show and nothing else, and the log says that somebody took it.
+    const saving = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const download = await saving;
+    expect(download.suggestedFilename()).toBe('audit-log.csv');
+    await expect(page.getByText('Your browser saves the entries found.')).toBeVisible();
+    const lines = readFileSync(await download.path(), 'utf8')
+        .trimEnd()
+        .split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('entry,time,actor_kind,actor_id,actor_name,action');
+    expect(lines[1]).toContain(`,${OWNER.name},role.given,account,`);
+    expect(lines[1]).toContain(',Sumi Roy,');
+    await page.getByLabel('What', { exact: true }).selectOption({ label: 'Exported the audit log' });
+    await expect(rows.filter({ hasText: 'Exported the audit log' })).toContainText(OWNER.name);
+
     // The address keeps the filter, so it can be sent to somebody.
+    await page.getByLabel('What', { exact: true }).selectOption({ label: 'Gave a role' });
+    await expect(entry).toContainText('Sumi Roy');
     await page.reload();
     await expect(entry).toContainText('Sumi Roy');
     await page.getByLabel('What', { exact: true }).selectOption({ label: 'Deleted a form' });
@@ -86,6 +105,30 @@ test('The audit log is narrowed down, read and checked', async ({ open, owner })
     await expect(
         page.getByText(/The log is complete and unchanged\. \d+ entries were checked\./),
     ).toBeVisible();
+});
+
+test('What keeps somebody from exporting the audit log is said, and who signs in again gets the file', async ({
+    open,
+    owner,
+}) => {
+    const roles = [{ role: 'auditor', rows: { kind: 'all' as const } }];
+    const auditor = await owner.colleague({ name: 'Asha Sen', roles });
+    const page = await open(auditor, '/audit');
+    const button = page.getByRole('button', { name: 'Export', exact: true });
+    await signOutEverywhere(auditor);
+    await button.click();
+    const saving = page.waitForEvent('download');
+    await signInAgain(page);
+    const lines = readFileSync(await (await saving).path(), 'utf8').split('\n');
+    expect(lines[1]).toContain(',Asha Sen,audit.exported,');
+    await expect(page.getByText('Your browser saves the whole log.')).toBeVisible();
+
+    // The role is taken away while the page is open.
+    const path = { person: auditor.me.id };
+    const [role] = (await owner.call('GET /api/v1/people/{person}', { path })).roles;
+    await owner.call('DELETE /api/v1/people/{person}/roles/{grant}', { path: { ...path, grant: role!.id } });
+    await button.click();
+    await expect(page.getByText('Your role does not allow this.')).toBeVisible();
 });
 
 test('A long audit log continues where the page ends', async ({ open, owner }) => {

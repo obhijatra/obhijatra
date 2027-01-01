@@ -3,16 +3,17 @@
 
 import type { AnyNode, FormLanguage, RootNode } from '@getodk/xforms-engine';
 import { computed, markRaw } from 'vue';
+import { randomId } from '@/lib/uuid';
 import type { Batch } from './batch';
 import {
     draftXml,
     EntryCopies,
     HiddenAnswers,
-    metaIn,
     openingTagOf,
     recordXml,
     valuesIn,
     withDeprecatedId,
+    withOwnId,
     type EntriesAside,
 } from './draft';
 import { FormError } from './errors';
@@ -20,6 +21,8 @@ import { FileStore } from './files';
 import type { LayoutItem } from './layout';
 import {
     buildNodes,
+    copyEntries,
+    copyFields,
     isAttribute,
     isLeaf,
     isLeftOut,
@@ -36,6 +39,7 @@ import type { Offers } from './offers';
 import type { PreparedForm } from './prepare';
 import { Screens } from './screens';
 import { TriggerRunner, type TriggerHost } from './triggers';
+import { metaIn } from './xml';
 import type {
     AnyFormNode,
     CalculationError,
@@ -96,7 +100,6 @@ export class Session implements FormSession, NodeHost, TriggerHost {
     readonly mode: SessionMode;
     readonly nodes: readonly FormNode[];
     readonly files: FileStore;
-    readonly bigImages: ReadonlyMap<string, string>;
 
     private readonly root: RootNode;
     private readonly screens: Screens;
@@ -106,8 +109,9 @@ export class Session implements FormSession, NodeHost, TriggerHost {
     readonly hidden = new HiddenAnswers();
     private readonly entries: EntryCopies;
     private readonly triggers: TriggerRunner;
-    /** The record that this one takes the place of, when the engine does not know it. */
+    /** The record that this one takes the place of. The engine does not always know it. */
     private readonly replaced: string | null;
+    private readonly spareId = `uuid:${randomId()}`;
     private doubtful: Question | null = null;
     private closed = false;
     private readonly allProblems = computed(() => this.screens.problemsOf(this.screens.questions.value));
@@ -116,12 +120,11 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         const { form, root, offers, options } = parts;
         this.mode = options.mode;
         this.root = root;
-        this.bigImages = form.bigImages;
         this.now = options.now ?? Date.now;
         this.files = new FileStore((options.draft ?? options.record)?.files ?? [], this.now);
         this.openingTag = openingTagOf(root);
         this.counted = countedItems(form.layout);
-        this.replaced = this.metaValue('deprecatedID') ? null : replacedBy(options);
+        this.replaced = replacedBy(options);
         const language = options.language ?? options.draft?.language;
         if (language !== undefined) this.useLanguage(language);
         this.nodes = buildNodes(this, form.layout, null, new Scope(root, null));
@@ -155,19 +158,24 @@ export class Session implements FormSession, NodeHost, TriggerHost {
     private addLeftOut(nodes: readonly FormNode[], isWithin: boolean): void {
         for (const node of nodes) {
             if (node.kind === 'group') {
-                this.addLeftOut(node.children, isWithin || isLeftOut((node as GroupBlock).engineNode));
+                const { engineNode } = node as GroupBlock;
+                const isNew = !isWithin && engineNode !== null && isLeftOut(engineNode);
+                if (isNew) copyFields(engineNode, this.writeForm);
+                this.addLeftOut(node.children, isWithin || isNew);
             }
             if (node.kind !== 'repeat') continue;
             for (const entry of node.instances) this.addLeftOut(entry.children, false);
             const { countNode, engineRepeat } = node as RepeatNode;
             if (!isWithin || countNode) continue;
-            engineRepeat.addInstances(-1, 1);
+            copyEntries(engineRepeat, this.writeForm);
             const entries = engineRepeat.currentState.children;
             // As in JavaRosa its questions have no first answers. Without an ID the row that it makes would be lost.
             this.triggers.begin(entries, ['entry'], isAttribute);
             for (const entry of entries) this.hidden.keepFirst(entry);
         }
     }
+
+    private readonly writeForm = (field: AnyNode, value: string): void => this.hidden.write(field, value);
 
     private beginEntries(entries: readonly AnyNode[]): void {
         this.atOnce(() => entries.forEach((entry) => this.hidden.keepPreloads(entry)));
@@ -397,7 +405,11 @@ export class Session implements FormSession, NodeHost, TriggerHost {
     }
 
     private complete(xml: string): string {
-        return this.replaced === null ? xml : withDeprecatedId(xml, this.replaced);
+        const whole = this.replaced === null ? xml : withDeprecatedId(xml, this.replaced);
+        // A form that makes the ID from an answer can leave it empty, and the server takes no record without one.
+        return this.canWrite && this.metaValue('instanceID') === null
+            ? withOwnId(whole, this.spareId)
+            : whole;
     }
 
     async finalise(): Promise<FinaliseResult> {
@@ -413,7 +425,7 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         const { found, missing } = this.filesIn(false);
         const record = {
             xml: this.complete(recordXml(this.root)),
-            instanceId: this.metaValue('instanceID') ?? '',
+            instanceId: this.metaValue('instanceID') ?? (this.canWrite ? this.spareId : ''),
             instanceName: this.metaValue('instanceName'),
             files: found,
             missingFiles: missing,
@@ -441,8 +453,9 @@ export class Session implements FormSession, NodeHost, TriggerHost {
         for (const node of leavesOf(this.root)) {
             const { localName } = (node.definition as unknown as { qualifiedName: { localName: string } })
                 .qualifiedName;
+            if (localName !== name) continue;
             const isMeta = /\/(?:\w+:)?meta\/[^/]+$/.test(node.definition.nodeset);
-            if (isMeta && localName === name) return node.currentState.instanceValue || null;
+            if (isMeta) return node.currentState.instanceValue.trim() || null;
         }
         return null;
     }

@@ -103,6 +103,12 @@ for (const old of await device.earlier(me)) {
 
 **Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`. Both are asked before each piece, so a file also stops in the middle when the network or the rule changes.
 
+**News.** They are fetched when the app is opened, unlocked or shown again, on another network, along with what is sent, and by themselves every hour for as long as the app stays open. `vault.setNewsEvery(ms)` changes the hour for one person; more often than every five minutes the server is not asked. A browser does nothing while the app is closed.
+
+**Copies of sent records** go when the form says so, or with `records.forget(ids)`. A record goes with all its corrections, or not at all: `RecordSummary.group` is the same for them, and `mayForget` says whether they can go, which is when the server has each of them and nothing is to be corrected. So the older copy stays while its correction is a draft or waits to be sent; it is what is left if the person gives the correction up. Nothing else that is finished can be deleted by hand. `forget` throws `copies_in_use` if it had to leave some because a form of theirs is open in some tab.
+
+**What is left of a deleted copy** is a note without answers (`past` in `vault/schema.ts`): that this device has sent it, and when. By these notes `corrected` and `elsewhere` tell a correction that was made here from one that came from another device, and what somebody may do does not depend on the copies that are left. The office can ask for a correction of a record that has no copy here: `records.farRequests()` names these, with the office's note, the form and the day. They cannot be corrected here, because the server hands out no answers, so the page says whom to tell.
+
 **Records that nobody here can read.** Finished records from a store that was wiped, or whose PIN is lost, are in `SyncState.progress` and in `unsent`, but not in `records.list()`. Show how many there are, not what is in them.
 
 **Orders from the office** need no screen of their own. After a lock the store is closed (`locked`). After a wipe `Person.leftover` is true and the name is gone; the store disappears once it has handed in its finished records.

@@ -221,6 +221,8 @@ export interface MetaRows {
     rules: Rules;
     /** The person's own wish that large files wait for Wi-Fi. What the administrator asks for stands above it. */
     wifiOnly: boolean;
+    /** How often the person wants the app to look for news by itself, in milliseconds. */
+    newsEvery: number;
     wipe: WipeState;
 }
 
@@ -325,6 +327,15 @@ export interface RecordRow {
     box: Bytes;
 }
 
+/**
+ * A record that this device has sent and whose copy was deleted here. What is left of it says that it was
+ * this device, and when: a page would otherwise have to guess.
+ */
+export type PastRow = Pick<
+    RecordRow,
+    'instance' | 'group' | 'item' | 'finalAt' | 'sentAt' | 'status' | 'receivedIn'
+>;
+
 export interface BodyRow {
     id: string;
     box: Bytes;
@@ -405,6 +416,7 @@ export interface VaultSchema extends DBSchema {
     chunks: { key: [string, number]; value: Bytes };
     records: { key: string; value: RecordRow; indexes: { state: RecordState; version: string } };
     bodies: { key: string; value: BodyRow };
+    past: { key: string; value: PastRow };
     outbox: { key: string; value: PackageRow; indexes: { record: string } };
     /**
      * Packages of end-to-end encrypted records that the server has. Sealed again they would be other
@@ -426,6 +438,7 @@ export type VaultStore =
     | 'chunks'
     | 'records'
     | 'bodies'
+    | 'past'
     | 'outbox'
     | 'kept'
     | 'sealed';
@@ -451,6 +464,7 @@ const vaultMigrations: Migration<VaultSchema>[] = [
         db.createObjectStore('kept', { keyPath: 'id' }).createIndex('record', 'record');
         db.createObjectStore('sealed');
     },
+    (db) => void db.createObjectStore('past', { keyPath: 'instance' }),
 ];
 
 export const vaultPrefix = 'obhijatra-vault-';

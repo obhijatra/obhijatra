@@ -60,6 +60,12 @@ export function firstChild(parent: Element, name: string): Element | null {
     return childElements(parent, name)[0] ?? null;
 }
 
+/** What a record says about itself, whatever prefix its `meta` has. */
+export function metaIn(xml: string, name: 'instanceID' | 'deprecatedID' | 'instanceName'): string | null {
+    const meta = firstChild(parseXml(xml, { malformed: 'record_not_xml' }).documentElement, 'meta');
+    return (meta && firstChild(meta, name)?.textContent?.trim()) || null;
+}
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 // XML 1.0 has no way to write these, so a record holding one could never be read again.
 // oxlint-disable-next-line no-control-regex

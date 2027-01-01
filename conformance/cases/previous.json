@@ -1,0 +1,67 @@
+{
+  "form": "previous.xml",
+  "cases": [
+    {
+      "name": "an entry begins with the answer of the one before it, which can be changed",
+      "steps": [
+        { "expect": { "/data/house[1]/road": { "value": null } } },
+        { "set": { "/data/house[1]/road": "Mill Road" } },
+        { "add": "/data/house", "expect": { "/data/house[2]/road": { "value": "Mill Road" } } },
+        { "set": { "/data/house[2]/road": "River Road" } },
+        {
+          "add": "/data/house",
+          "expect": {
+            "/data/house[3]/road": { "value": "River Road" },
+            "/data/house[1]/road": { "value": "Mill Road" }
+          }
+        },
+        { "set": { "/data/house[1]/road": "Hill Road" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/house[1]/road": "Hill Road",
+            "/data/house[2]/road": "River Road",
+            "/data/house[3]/road": "River Road"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a calculation follows the entry before it, whichever that is",
+      "steps": [
+        { "set": { "/data/house[1]/owner": "Asha" } },
+        { "add": "/data/house" },
+        { "add": "/data/house" },
+        { "set": { "/data/house[2]/owner": "Bimal", "/data/house[3]/owner": "Chitra" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/house[1]/next_to": "",
+            "/data/house[2]/next_to": "Asha",
+            "/data/house[3]/next_to": "Bimal"
+          }
+        },
+        { "set": { "/data/house[1]/owner": "Anu" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/house[1]/next_to": "",
+            "/data/house[2]/next_to": "Anu",
+            "/data/house[3]/next_to": "Bimal"
+          }
+        },
+        { "remove": "/data/house[2]" },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/house[1]/next_to": "",
+            "/data/house[2]/owner": "Chitra",
+            "/data/house[2]/next_to": "Anu"
+          }
+        },
+        { "remove": "/data/house[1]" },
+        { "finalise": "ok", "record": { "/data/house[1]/owner": "Chitra", "/data/house[1]/next_to": "" } }
+      ]
+    }
+  ]
+}

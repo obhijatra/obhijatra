@@ -64,6 +64,7 @@ test('The form is found among the files that go with it', async () => {
     const a = await sortFiles([file('boat.png'), file('visit.xlsx'), file('villages.csv'), list]);
     expect(a.form).toMatchObject({ kind: 'workbook' });
     expect(names(a.others)).toEqual(['boat.png', 'villages.csv', 'districts.xml']);
+    expect((await sortFiles([file('Visit.XLSM')])).form).toMatchObject({ kind: 'workbook' });
 
     const b = await sortFiles([file('boat.png'), xform, list]);
     expect(b.form).toMatchObject({ kind: 'xform', file: xform });

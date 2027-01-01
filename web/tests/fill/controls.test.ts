@@ -18,7 +18,12 @@ afterEach(() => page?.done());
 
 /** Shows the control of a question without an answer, and gives the notes under its field. */
 function notesOf(control: Component, type: string, appearance: string): (string | null)[] {
-    const fill = { unread: new Map(), cleared: ref(null), beforeLeaving: () => () => {} };
+    const fill = {
+        speech: ref({ lang: undefined, dir: 'auto' }),
+        unread: new Map(),
+        cleared: ref(null),
+        beforeLeaving: () => () => {},
+    };
     const question = {
         id: '/data/q',
         type,

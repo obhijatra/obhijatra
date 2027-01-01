@@ -324,6 +324,65 @@ func TestPullChanges(t *testing.T) {
 	})
 }
 
+// The rows of a list come once, however many forms use it, and afterwards only those that have changed.
+func TestListOfSeveralForms(t *testing.T) {
+	each(t, func(t *testing.T, w *world) {
+		list := w.addList(w.project, "villages", 300)
+		w.useList(w.form, w.version, w.project, list)
+		second, version := w.addForm(w.project, "second")
+		w.useList(second, version, w.project, list)
+		c := w.device(w.person.ID)
+		var o osptest.Copy
+		came := func(kind string) (n int) {
+			t.Helper()
+			for more := true; more; {
+				p, err := c.Pull(ctx, o.Cursor, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, i := range p.Items {
+					if i.Kind == kind {
+						n++
+					}
+				}
+				if err := o.Apply(p); err != nil {
+					t.Fatal(err)
+				}
+				more = p.More
+			}
+			return n
+		}
+		if n := came("entity"); n != 300 {
+			t.Fatalf("%d rows came for two forms", n)
+		}
+		has(t, &o, "form", w.form, second)
+
+		third, version := w.addForm(w.project, "third")
+		w.useList(third, version, w.project, list)
+		if n := came("entity"); n != 0 {
+			t.Fatalf("%d rows came again with another form", n)
+		}
+		has(t, &o, "form", w.form, second, third)
+
+		row := strings.TrimPrefix(first(&o, "entity/"), "entity/")
+		w.exec(`UPDATE entities SET label = 'New name' WHERE id = ?`, row)
+		w.changed("entity", row, w.project, "")
+		if n := came("entity"); n != 1 || !strings.Contains(string(o.Objects["entity/"+row]), "New name") {
+			t.Fatalf("%d rows came after one was changed: %s", n, o.Objects["entity/"+row])
+		}
+
+		// The list stays as long as one form needs it.
+		w.exec(`UPDATE forms SET status = 'closed' WHERE id <> ?`, third)
+		w.changed("form", w.form, w.project, "")
+		w.changed("form", second, w.project, "")
+		if n := came("list"); n != 0 {
+			t.Fatal("the list went with a form")
+		}
+		has(t, &o, "form", third)
+		has(t, &o, "list", list)
+	})
+}
+
 func first(o *osptest.Copy, prefix string) string {
 	for k := range o.Objects {
 		if strings.HasPrefix(k, prefix) {

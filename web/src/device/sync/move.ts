@@ -36,6 +36,8 @@ const below = 1e9;
  */
 export async function moveContents(from: Vault, to: Vault, o: MoveOptions): Promise<void> {
     await moveChanges(from, to, o);
+    const receivedIn = await nextPull(to);
+    await to.records.takePast(from.records, { receivedIn, ...(o.restored && { item: '' }) });
     const rows = await from.db.read(['records'], (tx) => tx.objectStore('records').getAll());
     // Those that are sent once more go in the order in which they were made: a correction after its record.
     const ids = rows.sort((a, b) => a.finalAt - b.finalAt).map((r) => r.id);

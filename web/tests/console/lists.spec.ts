@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
-import { Village } from './collector';
+import type { Locator, Page } from '@playwright/test';
+import { Collector, Village } from './collector';
 import { expect, test } from './site';
 
 // The shared lists of a project.
@@ -116,6 +116,9 @@ test('A list from a CSV file: a look before the import, an export, and the file 
     expect(file.suggestedFilename()).toMatch(/tube_wells.*\.csv$/);
     const exported = await readFile(await file.path(), 'utf8');
     expect(exported).toContain('Mosque well');
+    expect(exported.split('\n')[0]).toMatch(
+        /__version,.*__created_at,__created_by,__created_by_name,__updated_at/,
+    );
     await page.getByRole('link', { name: 'Import', exact: true }).click();
     await page
         .locator('input[type=file]')
@@ -363,6 +366,72 @@ const tabBack = async (page: Page) => {
     await page.getByRole('link', { name: 'Households' }).first().click();
     await tab(page, 'To decide').click();
 };
+
+test('A list can wait with a new household until somebody has approved the record', async ({
+    open,
+    owner,
+}) => {
+    const village = await Village.found(owner, 'Approved households');
+    const rina = await village.collector('Rina Das');
+    const list = `/projects/${village.project}/lists/${village.list}`;
+    const page = await open(owner, `${list}/rules`);
+    await page.getByRole('radio', { name: 'Add them when somebody has approved the record' }).check();
+    await page.getByRole('button', { name: 'Save the rules' }).click();
+    await said(page, 'The rules are saved');
+    await rina.registers('Rahima Khatun', { head: 'Rahima Khatun', village: 'Uttar Char' });
+    await rina.sync();
+
+    await page.goto(list);
+    await expect(page.getByText('This list is empty')).toBeVisible();
+    await tab(page, /To decide/).click();
+    const waits = page.getByRole('article', { name: 'Rahima Khatun' });
+    await expect(waits).toContainText('It is added by itself when the record is approved.');
+    await waits.getByRole('link', { name: 'Open the record' }).click();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await said(page, 'The record is approved');
+
+    await page.goto(list);
+    await expect(tab(page, /To decide/)).not.toContainText('1');
+    await expect(row(page, 'Rahima Khatun')).toContainText('Uttar Char');
+    await page.getByRole('link', { name: 'Rahima Khatun' }).click();
+    await page.getByRole('link', { name: 'Open the record' }).click();
+    await expect(page.getByRole('region', { name: 'Review' })).toContainText('Approved');
+    await rina.sync();
+    expect(await rina.households()).toEqual(['Rahima Khatun']);
+});
+
+test('Each phone gets the rows of its area once the list says so', async ({ open, owner }) => {
+    const village = await Village.found(owner, 'Two areas');
+    await village.household('Rahima Khatun', { village: 'Uttar Char' });
+    await village.household('Abdul Karim', { village: 'Dakshin Para' });
+    const comes = async (name: string, area: string) => {
+        const roles = [{ role: 'collector', rows: { kind: 'all' as const } }];
+        const { id } = await owner.person({ name, roles, properties: { area } }, village.project);
+        return Collector.join(village, id, name);
+    };
+    const rina = await comes('Rina Das', 'Uttar Char');
+    const kamal = await comes('Kamal Uddin', 'Dakshin Para');
+    expect(await rina.households()).toEqual(['Abdul Karim', 'Rahima Khatun']);
+
+    const page = await open(owner, `/projects/${village.project}/lists/${village.list}/rules`);
+    await page.getByRole('radio', { name: 'Each person gets the rows of their area' }).check();
+    const [column, detail] = ['Column of the list', 'Detail of the person'].map((name) =>
+        page.getByLabel(name, { exact: true }),
+    ) as [Locator, Locator];
+    await column.selectOption('village');
+    await detail.fill('area');
+    await page.getByRole('button', { name: 'Save the rules' }).click();
+    await said(page, 'The rules are saved');
+    await page.reload();
+    await expect(column).toHaveValue('village');
+    await expect(detail).toHaveValue('area');
+
+    await village.household('Farida Yasmin', { village: 'Uttar Char' });
+    await rina.sync();
+    await kamal.sync();
+    expect(await rina.households()).toEqual(['Farida Yasmin', 'Rahima Khatun']);
+    expect(await kamal.households()).toEqual(['Abdul Karim']);
+});
 
 test('Rules, columns and the forms of a list', async ({ open, owner }) => {
     const village = await Village.found(owner, 'Rules of a list');

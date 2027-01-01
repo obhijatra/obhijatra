@@ -15,6 +15,7 @@
           <p/>
           <q/>
           <s/>
+          <l/>
           <row jr:template="">
             <n/>
             <w/>
@@ -59,7 +60,10 @@
           <f_later/>
           <f_today/>
           <f_clock/>
+          <f_now/>
           <f_distance/>
+          <f_line/>
+          <f_edge/>
           <f_area/>
           <f_inside/>
           <f_sum/>
@@ -73,6 +77,11 @@
           <f_check/>
           <f_weighted/>
           <f_bool/>
+          <f_said/>
+          <f_boolean/>
+          <f_some/>
+          <f_open/>
+          <f_heavy/>
           <f_not/>
           <f_number/>
           <f_empty/>
@@ -105,6 +114,7 @@
       <bind nodeset="/data/p" type="geopoint"/>
       <bind nodeset="/data/q" type="geopoint"/>
       <bind nodeset="/data/s" type="geoshape"/>
+      <bind nodeset="/data/l" type="geotrace"/>
       <bind nodeset="/data/row/n" type="int"/>
       <bind nodeset="/data/row/w" type="string"/>
       <bind nodeset="/data/f_plus" type="string" calculate=" /data/a  +  /data/b "/>
@@ -143,7 +153,10 @@
       <bind nodeset="/data/f_later" type="string" calculate="format-date(date(decimal-date-time( /data/d ) + 30), '%Y-%m-%d')"/>
       <bind nodeset="/data/f_today" type="string" calculate="today()"/>
       <bind nodeset="/data/f_clock" type="string" calculate="format-date-time(now(), '%Y-%n-%d %H:%M:%S')"/>
+      <bind nodeset="/data/f_now" type="string" calculate="now()"/>
       <bind nodeset="/data/f_distance" type="string" calculate="round(distance( /data/p ,  /data/q ), 0)"/>
+      <bind nodeset="/data/f_line" type="string" calculate="round(distance( /data/l ), 0)"/>
+      <bind nodeset="/data/f_edge" type="string" calculate="round(distance( /data/s ), 0)"/>
       <bind nodeset="/data/f_area" type="string" calculate="round(area( /data/s ), 0)"/>
       <bind nodeset="/data/f_inside" type="string" calculate="geofence( /data/p ,  /data/s )"/>
       <bind nodeset="/data/f_sum" type="string" calculate="sum( /data/row/n )"/>
@@ -157,6 +170,11 @@
       <bind nodeset="/data/f_check" type="string" calculate="checklist(1, 2, true(), true(), false())"/>
       <bind nodeset="/data/f_weighted" type="string" calculate="weighted-checklist(5, 9, true(), 5, true(), 2, false(), 9)"/>
       <bind nodeset="/data/f_bool" type="string" calculate="boolean-from-string('1')"/>
+      <bind nodeset="/data/f_said" type="string" calculate="boolean-from-string( /data/t )"/>
+      <bind nodeset="/data/f_boolean" type="string" calculate="boolean( /data/t )"/>
+      <bind nodeset="/data/f_some" type="string" calculate="checklist(1, 2, selected( /data/m , 'rice'), selected( /data/m , 'jute'), selected( /data/m , 'lentil'))"/>
+      <bind nodeset="/data/f_open" type="string" calculate="checklist(2, -1, selected( /data/m , 'rice'), selected( /data/m , 'jute'), selected( /data/m , 'lentil'))"/>
+      <bind nodeset="/data/f_heavy" type="string" calculate="weighted-checklist(5, 9, selected( /data/m , 'rice'), 5, selected( /data/m , 'jute'), 4, selected( /data/m , 'lentil'), 3)"/>
       <bind nodeset="/data/f_not" type="string" calculate="not( /data/a  = 7)"/>
       <bind nodeset="/data/f_number" type="string" calculate="number('12.50')"/>
       <bind nodeset="/data/f_empty" type="string" calculate="string-length( /data/t ) = 0"/>
@@ -191,6 +209,9 @@
     </input>
     <input ref="/data/s">
       <label>A field</label>
+    </input>
+    <input ref="/data/l">
+      <label>A way</label>
     </input>
     <group ref="/data/row">
       <label>Row</label>

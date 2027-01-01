@@ -141,6 +141,10 @@ func (b *browser) do(method, path string, in any) (int, []byte) {
 	if err != nil {
 		b.t.Fatal(err)
 	}
+	if method == http.MethodHead && res.StatusCode >= 400 {
+		// Without a body, this is all that a page learns.
+		out, _ = json.Marshal(Problem{Status: res.StatusCode, Code: res.Header.Get("X-Obhijatra-Problem")})
+	}
 	return res.StatusCode, out
 }
 

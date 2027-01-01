@@ -8,9 +8,9 @@ import Button from '@/ui/Button.vue';
 // The drawn dot of a radio button.
 import '@/ui/RadioGroup.vue';
 import '@/ui/styles/choice.css';
+import ChoiceMedia from '../parts/ChoiceMedia.vue';
 import { FormText } from '../parts/FormText';
 import FormImage from '../parts/FormImage.vue';
-import PlayButton from '../parts/PlayButton.vue';
 import { t } from '../wording';
 
 // Choices as rows, columns or boxes. Only the first of a long list are drawn, more as one scrolls.
@@ -113,12 +113,7 @@ function pressed() {
                     <span v-if="c.gone" class="ui-caption ui-muted fill-gone">{{ t('choice_gone') }}</span>
                 </span>
             </label>
-            <PlayButton
-                v-if="c.media.audio"
-                class="fill-choice-play"
-                :name="c.media.audio"
-                :label="c.label.plain || c.value"
-            />
+            <ChoiceMedia :choice="c" />
         </div>
         <div v-if="shown.length < choices.length" ref="more" class="fill-choices-more">
             <Button kind="text" @click="showMore">{{ common('show_more') }}</Button>
@@ -154,14 +149,21 @@ function pressed() {
 .fill-choice {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--kds-space-8);
     min-inline-size: 0;
 }
 
+/* Where it would leave too little room for the words, what can be heard and seen goes below them. */
 .fill-choice > .ui-check-label {
-    flex: 1;
+    flex: 1 1 12rem;
     min-inline-size: 0;
+}
+
+/* Packed tightly, each choice is as wide as its words and its buttons together. */
+.fill-choices-pack .fill-choice > .ui-check-label {
+    flex-basis: min-content;
 }
 
 .fill-choice .ui-check-text {
@@ -176,7 +178,7 @@ function pressed() {
 }
 
 .fill-choices-columns .fill-choice > .ui-check-label {
-    block-size: 100%;
+    align-self: stretch;
 }
 
 .fill-choices-boxes .ui-check-label > :is(.ui-check-box, .ui-radio-dot) {
@@ -236,6 +238,12 @@ function pressed() {
 
 .fill-choices-likert .ui-check-input:checked ~ .ui-check-text {
     font-weight: var(--kds-weight-strong);
+}
+
+/* Below words that stand in the middle, the buttons do so too. */
+:is(.fill-choices-boxes, .fill-choices-likert) .fill-choice-media {
+    justify-content: center;
+    margin-inline: auto;
 }
 
 /* Seen only by who comes here with the Tab key. */

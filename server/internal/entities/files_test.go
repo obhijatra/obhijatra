@@ -420,8 +420,8 @@ func TestExportAndImportAgain(t *testing.T) {
 		p.must(p.DeleteRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, p.add("Gone", nil, "").ID, ""))
 
 		file := p.export(p.manager, "csv", Query{})
-		if !strings.HasPrefix(file, "\uFEFF__id,label,village,phone,size,__version,__owner,__owner_name,__created_at,__updated_at\n"+
-			row.ID+",'=1+1,\"Char, \"\"north\"\"\nside\",+880 17,-5,1,"+kamal.Account+",'=Kamal,2026-12-26T06:00:00Z,2026-12-26T06:00:00Z\n") ||
+		if !strings.HasPrefix(file, "\uFEFF__id,label,village,phone,size,__version,__owner,__owner_name,__created_at,__created_by,__created_by_name,__updated_at\n"+
+			row.ID+",'=1+1,\"Char, \"\"north\"\"\nside\",+880 17,-5,1,"+kamal.Account+",'=Kamal,2026-12-26T06:00:00Z,"+p.manager.Account+",Mita Roy,2026-12-26T06:00:00Z\n") ||
 			!strings.Contains(file, ",রিনা,'@x,''=y,\"'plain;''=x\n'\"\"@z\n-5\",1,,,") || strings.Contains(file, "Gone") {
 			t.Error(file)
 		}

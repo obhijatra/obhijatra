@@ -16,14 +16,14 @@ private fun form(name: String): String =
 /** What a form showed of a row: its __version, __trunkVersion and __branchId. */
 internal data class ShownRow(val base: String = "1", val trunk: String = "1", val branch: String = "x")
 
-/** A record of the form for new trees, as the form engine writes it. */
+/** A record of the form for new trees, as the form engine writes it, but without its ID, which each test gives. */
 internal fun newTree(row: String, name: String, height: String, create: String = "1") =
     """<data xmlns:orx="http://openrosa.org/xforms" id="entity-new" version="1"><name>$name</name>""" +
         """<height>$height</height><keep>yes</keep><meta><entity dataset="trees" create="$create" id="$row">""" +
-        "<label>$name $height m</label></entity><instanceID>uuid:1</instanceID></meta></data>"
+        "<label>$name $height m</label></entity></meta></data>"
 
 /** A record of the form that measures a tree again. */
 internal fun visit(row: String, height: String, shown: ShownRow = ShownRow()) =
     """<data id="entity-change" version="1"><tree>$row</tree><height>$height</height><meta>""" +
         """<entity dataset="trees" update="1" baseVersion="${shown.base}" trunkVersion="${shown.trunk}" """ +
-        """branchId="${shown.branch}" id="$row"/><instanceID>uuid:1</instanceID></meta></data>"""
+        """branchId="${shown.branch}" id="$row"/></meta></data>"""

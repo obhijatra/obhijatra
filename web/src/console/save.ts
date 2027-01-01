@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { send } from '@/lib/api/client';
+import { errorText } from '@/lib/i18n';
+import { showSnack } from '@/ui/snackbar';
+import { isPlainClick } from '@/ui/use/link';
 
 function follow(href: string, name: string): void {
     const link = document.createElement('a');
@@ -12,8 +15,22 @@ function follow(href: string, name: string): void {
     link.remove();
 }
 
-/** Has the browser save a file from the server, under the name that the server gives it. */
-export const saveFrom = (url: string): void => follow(url, '');
+/**
+ * Has the browser save a file from the server, under the name that the server gives it. It asks first whether
+ * there is one for this person, so that what stands in the way is said by the page, and not by the browser or
+ * in a file. Throws an ApiError, like every request.
+ */
+export async function saveFrom(url: string): Promise<void> {
+    await send('HEAD', url);
+    follow(url, '');
+}
+
+/** For a click on a link to such a file. What stands in the way is said at the edge of the page. */
+export function saveLinked(e: MouseEvent): void {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    saveFrom((e.currentTarget as HTMLAnchorElement).href).catch((x) => showSnack(errorText(x)));
+}
 
 /** The name in a Content-Disposition: filename*=utf-8''%E0%A6%97.csv, filename="Two words.csv" or filename=list.csv */
 export function nameIn(header: string): string {

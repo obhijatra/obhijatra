@@ -1,0 +1,112 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: entries that the form fixes, with entries of their own in them, and a record that takes its
+     ID from another field. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>Two boats</h:title>
+    <model>
+      <instance>
+        <data id="fixed-within">
+          <consent/>
+          <harbour>
+            <boat>
+              <name>Dinghy</name>
+              <sailing/>
+              <rig>
+                <note>main and jib</note>
+                <rope><length/></rope>
+                <rope><length/></rope>
+                <sail><colour>red</colour><patches/></sail>
+                <sail><colour>white</colour><patches/></sail>
+              </rig>
+              <oar>
+                <side>left</side>
+                <wood/>
+              </oar>
+            </boat>
+            <boat>
+              <name>Barge</name>
+              <sailing/>
+              <rig>
+                <note>gaff</note>
+                <rope><length/></rope>
+                <sail><colour>brown</colour><patches/></sail>
+                <sail><colour>black</colour><patches/></sail>
+              </rig>
+              <oar>
+                <side>front</side>
+                <wood/>
+              </oar>
+              <oar>
+                <side>back</side>
+                <wood/>
+              </oar>
+            </boat>
+          </harbour>
+          <visit/>
+          <meta>
+            <instanceID/>
+            <deprecatedID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/consent" type="string"/>
+      <bind nodeset="/data/harbour" relevant="/data/consent = 'yes'"/>
+      <bind nodeset="/data/harbour/boat/name" type="string"/>
+      <bind nodeset="/data/harbour/boat/sailing" type="string"/>
+      <bind nodeset="/data/harbour/boat/rig" relevant="../sailing = 'yes'"/>
+      <bind nodeset="/data/harbour/boat/rig/note" type="string"/>
+      <bind nodeset="/data/harbour/boat/rig/rope/length" type="int"/>
+      <bind nodeset="/data/harbour/boat/rig/sail/colour" type="string"/>
+      <bind nodeset="/data/harbour/boat/rig/sail/patches" type="int"/>
+      <bind nodeset="/data/harbour/boat/oar/side" type="string"/>
+      <bind nodeset="/data/harbour/boat/oar/wood" type="string"/>
+      <bind nodeset="/data/visit" type="string" calculate="uuid()"/>
+      <bind nodeset="/data/meta/deprecatedID" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" calculate="concat('uuid:', /data/visit, if(/data/consent = 'no', '-no', ''))"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May we look at the boats?</label>
+      <item><label>Yes</label><value>yes</value></item>
+      <item><label>No</label><value>no</value></item>
+    </select1>
+    <group ref="/data/harbour">
+      <label>Harbour</label>
+      <group ref="/data/harbour/boat">
+        <label><output value="/data/harbour/boat/name"/></label>
+        <repeat nodeset="/data/harbour/boat" jr:noAddRemove="true()">
+          <select1 ref="/data/harbour/boat/sailing">
+            <label>Does it sail?</label>
+            <item><label>Yes</label><value>yes</value></item>
+            <item><label>No</label><value>no</value></item>
+          </select1>
+          <group ref="/data/harbour/boat/rig">
+            <input ref="/data/harbour/boat/rig/note"><label>Kind of rig</label></input>
+            <group ref="/data/harbour/boat/rig/rope">
+              <label>Rope</label>
+              <repeat nodeset="/data/harbour/boat/rig/rope">
+                <input ref="/data/harbour/boat/rig/rope/length"><label>How long is the rope?</label></input>
+              </repeat>
+            </group>
+            <group ref="/data/harbour/boat/rig/sail">
+              <label><output value="/data/harbour/boat/rig/sail/colour"/></label>
+              <repeat nodeset="/data/harbour/boat/rig/sail" jr:noAddRemove="true()">
+                <input ref="/data/harbour/boat/rig/sail/patches"><label>How many patches does the sail have?</label></input>
+              </repeat>
+            </group>
+          </group>
+          <group ref="/data/harbour/boat/oar">
+            <label><output value="/data/harbour/boat/oar/side"/></label>
+            <repeat nodeset="/data/harbour/boat/oar">
+              <input ref="/data/harbour/boat/oar/wood"><label>Which wood is the oar made of?</label></input>
+            </repeat>
+          </group>
+        </repeat>
+      </group>
+    </group>
+  </h:body>
+</h:html>

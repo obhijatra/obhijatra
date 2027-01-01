@@ -15,19 +15,20 @@ const escaped = (s: string) =>
 
 type Rows = readonly (readonly string[])[];
 
-/** An Excel workbook with these sheets. */
-export function excel(sheets: Record<string, Rows>): Buffer {
+/** An Excel workbook with these sheets, and a part for macros if it is to have any. */
+export function excel(sheets: Record<string, Rows>, hasMacros = false): Buffer {
     const names = Object.keys(sheets);
     const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const links = 'http://schemas.openxmlformats.org/package/2006/relationships';
     const types = 'http://schemas.openxmlformats.org/package/2006/content-types';
     const kind = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+    const book = hasMacros ? 'application/vnd.ms-excel.sheet.macroEnabled' : `${kind}.sheet`;
     const cell = (text: string) => `<c t="inlineStr"><is><t>${escaped(text)}</t></is></c>`;
     const files: Record<string, string> = {
         '[Content_Types].xml':
             `<Types xmlns="${types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-            `<Override PartName="/xl/workbook.xml" ContentType="${kind}.sheet.main+xml"/>` +
+            `<Override PartName="/xl/workbook.xml" ContentType="${book}.main+xml"/>` +
             names
                 .map((_, i) => `<Override PartName="/xl/s${i}.xml" ContentType="${kind}.worksheet+xml"/>`)
                 .join('') +
@@ -44,6 +45,7 @@ export function excel(sheets: Record<string, Rows>): Buffer {
                 .join('') +
             '</Relationships>',
     };
+    if (hasMacros) files['xl/vbaProject.bin'] = 'made up';
     names.forEach((n, i) => {
         const rows = sheets[n]!.map((row) => `<row>${row.map(cell).join('')}</row>`).join('');
         files[`xl/s${i}.xml`] = `<worksheet xmlns="${main}"><sheetData>${rows}</sheetData></worksheet>`;
@@ -82,7 +84,7 @@ export const file = (name: string, content: Buffer | string, mimeType = 'applica
     buffer: Buffer.from(content),
 });
 export const workbook = (sheets: Record<string, Rows>, name = 'tube-wells.xlsx') =>
-    file(name, excel(sheets), EXCEL);
+    file(name, excel(sheets, name.endsWith('.xlsm')), EXCEL);
 export const csv = (name: string, rows: Rows) =>
     file(
         name,

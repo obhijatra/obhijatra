@@ -11,6 +11,7 @@ import {
     test as plainTest,
 } from '@playwright/test';
 import type { GeoPoint } from '../../src/engine/types';
+import { FILM_BYTES } from './page/film';
 import type { Asked } from './page/main';
 import type { Task } from './page/plan';
 
@@ -22,6 +23,8 @@ export interface Look {
     readonly scheme?: 'light' | 'dark' | 'light-hc' | 'dark-hc';
     readonly language?: 'en' | 'bn';
     readonly text?: number;
+    /** When the form is opened, in place of NOW. */
+    readonly now?: number;
     readonly more?: BrowserContextOptions;
 }
 
@@ -56,7 +59,7 @@ export async function open(browser: Browser, asked: Asked, look: Look = {}): Pro
 
 /** Goes to the test page, for forms that do not open or not yet. */
 export async function visit(browser: Browser, asked: Asked, look: Look = {}): Promise<Page> {
-    const { phone = false, scheme = 'light', language = 'en', text = 100, more = {} } = look;
+    const { phone = false, scheme = 'light', language = 'en', text = 100, now = NOW, more = {} } = look;
     const chromium = browser.browserType().name() === 'chromium';
     const context = await browser.newContext({
         viewport: look.size ?? (phone ? PHONE : { width: 1280, height: 800 }),
@@ -91,7 +94,7 @@ export async function visit(browser: Browser, asked: Asked, look: Look = {}): Pr
     }
     const page = await context.newPage();
     // Always the same day. The clock runs, because Vue tells old presses from new ones by it.
-    await page.clock.install({ time: NOW });
+    await page.clock.install({ time: now });
     page.on('pageerror', (e) => HARMLESS.test(e.message) || expect(e.message, 'an error').toBe(''));
     page.on('console', (m) => {
         if (!['error', 'warning'].includes(m.type()) || HARMLESS.test(m.text())) return;
@@ -103,7 +106,7 @@ export async function visit(browser: Browser, asked: Asked, look: Look = {}): Pr
         const own = hostname === 'localhost' || ['blob:', 'data:'].includes(protocol);
         expect(own ? '' : r.url(), 'asked of another server').toBe('');
     });
-    await page.goto(`#${encodeURIComponent(JSON.stringify({ now: NOW, ...asked }))}`);
+    await page.goto(`#${encodeURIComponent(JSON.stringify({ now, ...asked }))}`);
     return page;
 }
 
@@ -134,11 +137,7 @@ export const valueOf = (page: Page, field: string): Promise<unknown> =>
 const BANGLA = '০১২৩৪৫৬৭৮৯';
 export const bangla = (text: string) => text.replace(/\d/g, (d) => BANGLA[Number(d)]!);
 
-/** Two green pictures, made with FFmpeg. WebKit on Linux hangs when it is given a film that is none. */
-const FILM = Buffer.from(
-    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggG17AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEB5AAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBGJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAAAAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjQwMDAwMDAwMAAfQ7Z1z+eBAKOzgQAAgHACAJ0BKiAAGAAARwiFhYiFhIgCAgJ08sZh/gAA/vsZyjCaSdH/zsH/3o/9Meogo5WBAMgAsQEAARAQABgAGFgv9AAIcAAcU7trkbuPs4EAt4r3gQHxggFh8IED',
-    'base64',
-);
+const FILM = Buffer.from(FILM_BYTES, 'base64');
 
 /** A person who fills in forms with one kind of hand, writing digits of one language. */
 export class Person {

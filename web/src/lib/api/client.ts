@@ -69,7 +69,8 @@ export async function problem(res: Response): Promise<ApiError> {
         const p = (await res.json()) as { code?: string; fields?: Record<string, string>; detail?: string };
         return new ApiError(res.status, p.code ?? 'internal', p.fields, p.detail);
     } catch {
-        return new ApiError(res.status, 'internal');
+        // The answer to HEAD has no body, so the server repeats the code outside of it.
+        return new ApiError(res.status, res.headers.get('X-Obhijatra-Problem') ?? 'internal');
     }
 }
 

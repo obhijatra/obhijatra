@@ -21,6 +21,10 @@ internal class RecordStart(
     /** What was taken out of the draft that this record goes on from. */
     val aside = EntriesAside()
 
+    /** Of a correction. The form neither works it out nor writes it: see [GuardedRule] and [RecordChanges.carryOut]. */
+    var correctionId: String? = null
+        private set
+
     /** The ID of the finished record that this one takes the place of. */
     var replaced: String? = null
         private set
@@ -36,6 +40,8 @@ internal class RecordStart(
     }
 
     private fun startNew() {
+        // One that stands in the form would be that of every record.
+        metaNode("instanceID")?.setAnswer(null)
         for (preload in form.preloads) {
             for (node in nodesOf(preload)) {
                 textFor(preload).takeIf(String::isNotEmpty)?.let { put(node, it, preload.ref) }
@@ -57,6 +63,11 @@ internal class RecordStart(
         val lacking = if (options.mode == SessionMode.EDIT && options.draft == null) reader.lacking else emptyList()
         lacking.forEach(::takeCountedOut)
         choices.narrowed.putAll(aside.narrowed)
+        val old = RecordReader.meta(record, if (options.draft != null) "deprecatedID" else "instanceID")
+        if (options.mode != SessionMode.VIEW && (options.draft == null || old != null)) {
+            val own = if (options.draft != null) RecordReader.meta(record, "instanceID") else null
+            correctionId = own?.takeIf { it != old } ?: newId()
+        }
         form.watch.keeping = Keeping.CHANCE
         try {
             choices.arriving(listOf(model.root), model::workOutAll)
@@ -65,8 +76,7 @@ internal class RecordStart(
         }
         if (options.mode == SessionMode.VIEW) return
         giveIds(lacking)
-        val old = RecordReader.meta(record, if (options.draft != null) "deprecatedID" else "instanceID")
-        if (options.draft == null) setMeta("instanceID", newId())
+        correctionId?.let { setMeta("instanceID", it) }
         // Hardly any form has a field for it; the record gets one when it is written.
         if (old != null && metaNode("deprecatedID") != null) setMeta("deprecatedID", old) else replaced = old
     }
@@ -128,6 +138,8 @@ internal class RecordStart(
             if (preload.source != "timestamp" || preload.setting != "end") continue
             for (node in nodesOf(preload)) changes.write(node, Values.moment(options.now()))
         }
+        // A form that makes it from an answer can leave it empty, and the server takes no record without one.
+        if (instanceId() == null) setMeta("instanceID", newId())
     }
 
     private fun nodesOf(preload: Preload): List<TreeElement> = model.nodesAt(Places.refOf(preload.ref))
@@ -156,7 +168,7 @@ internal class RecordStart(
 
     fun instanceId(): String? = meta("instanceID")
 
-    fun meta(name: String): String? = metaNode(name)?.let(Values::written)?.ifEmpty { null }
+    fun meta(name: String): String? = metaNode(name)?.let(Values::written)?.ifBlank { null }
 
     private fun metaNode(name: String): TreeElement? = model.root.getChild("meta", 0)?.getChild(name, 0)
 

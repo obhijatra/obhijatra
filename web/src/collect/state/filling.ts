@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { DeviceError, type RecordSummary, type SyncEngine, isCode } from '@/device';
+import { type Answers, DeviceError, type RecordSummary, type SyncEngine, isCode } from '@/device';
 import type { Draft, Finished, FormSession, SessionOptions } from '@/engine/types';
+import { metaIn } from '@/engine/xml';
 import type { FormSource, OpenedForm } from '@/fill';
 import { formatDateTime } from '@/lib/i18n/format';
 import { t } from '../words';
-import { filesOf, firstAnswer, inMyLanguage, languageOf, metaOf, sourceOf, storeFiles } from './answers';
+import { filesOf, firstAnswer, inMyLanguage, languageOf, namedIn, sourceOf, storeFiles } from './answers';
 import { formName } from './forms';
 
 // One record on its way from the first answer to the outbox, whatever happens to the tab meanwhile.
@@ -34,6 +35,8 @@ interface Plan {
     sealed: boolean;
     /** The office wants that people send the records of this form themselves. */
     byHand: boolean;
+    /** A draft as it was when it was opened here, with the IDs of its files. */
+    before?: Answers & { files: string[] };
 }
 
 const lastOf = (form: string) => `last|${form}`;
@@ -47,6 +50,11 @@ export class Filling {
     private begun = false;
     private session: FormSession | null = null;
     private changed = false;
+    /**
+     * Files that the draft had when it was opened and that the answers which are stored name no more. They stay
+     * for revert() until the draft is closed.
+     */
+    private spare: string[] = [];
     /** The language in which this form opens next time, as far as this tab has stored it. */
     private language: string | undefined;
 
@@ -148,6 +156,7 @@ export class Filling {
                 title,
                 sealed,
                 byHand,
+                before: { xml, title, place, files: namedIn(xml, files) },
             };
         }
 
@@ -188,7 +197,7 @@ export class Filling {
         const title = this.title(xml);
         const place: Where = { at, language };
         if (!plan.record) {
-            const instance = metaOf(xml, 'instanceID');
+            const instance = metaIn(xml, 'instanceID') ?? '';
             const { form, version, corrects } = plan;
             // Another tab must not open it before this one knows that it is there.
             if (!this.begun) this.held.push(await records.hold(this.newDraft));
@@ -205,11 +214,17 @@ export class Filling {
             });
         }
         const gone = await storeFiles(this.engine.vault, plan.record, files);
-        await records.save(plan.record, { xml, title, place }, gone);
+        const isSpare = (file: string) => plan.before?.files.includes(file) === true;
+        const atOnce = gone.filter((file) => !isSpare(file));
+        // What is wanted again must not go if the draft is closed while this is stored.
+        this.spare = this.spare.filter((file) => gone.includes(file));
+        await records.save(plan.record, { xml, title, place }, atOnce);
+        // Only now: without this save the stored answers still name them.
+        this.spare = gone.filter(isSpare);
     }
 
     private title(xml: string): string {
-        const name = metaOf(xml, 'instanceName') || (this.session ? firstAnswer(this.session) : '');
+        const name = metaIn(xml, 'instanceName') || (this.session ? firstAnswer(this.session) : '');
         return name || t('untitled', { when: formatDateTime(Date.now(), 'day') });
     }
 
@@ -237,8 +252,21 @@ export class Filling {
         this.letGo();
     }
 
+    /** Makes the draft what it was when it was opened. */
+    async revert(): Promise<void> {
+        const { record, before } = this.plan;
+        if (!before) return;
+        const { records, files } = this.engine.vault;
+        const gone = (await files.list(record)).map((f) => f.id).filter((id) => !before.files.includes(id));
+        await records.save(record, before, gone);
+        this.spare = [];
+        this.letGo();
+    }
+
     /** Lets another tab open the draft, and the store forget a version that nobody needs any more. */
     letGo(): void {
+        // If this does not get through, the next save of the draft does it.
+        void this.engine.vault.files.remove(this.spare.splice(0)).catch(() => {});
         for (const letGo of this.held.splice(0)) letGo();
     }
 }

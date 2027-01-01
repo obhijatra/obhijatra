@@ -6,6 +6,7 @@ import {
     canGiveNumber,
     canSayYesOrNo,
     FROM_QUESTION,
+    keepingDraws,
     RuleWriter,
     unknownFunctions,
     wrongPattern,
@@ -16,12 +17,18 @@ import {
 import { ITEXT_ID, takeItems, takeQuery, takeSearch, type MixedList } from './itemsets';
 import { localType, readLayout, type Binds, type LayoutItem } from './layout';
 import { parseAppearance } from './appearance';
-import { fileName } from './text';
 import { HOLDS_NUMBER } from './reading';
 import { takeTriggers, type Triggers } from './triggers';
 import type { AuditSettings, FormDefinition, Language } from './types';
 import { childElements, firstChild, JAVAROSA, ODK, OPENROSA, parseXml, serialiseXml, XFORMS } from './xml';
-import { parseExpression, resolvePath, type Expression } from './xpath';
+import {
+    parseExpression,
+    resolvePath,
+    takesOtherWays,
+    withShortSteps,
+    writeExpression,
+    type Expression,
+} from './xpath';
 
 /**
  * Before the browser engine sees a form, what it cannot do but can be said in another way is rewritten here, and
@@ -41,13 +48,13 @@ export interface PreparedForm {
     readonly encryptionKey: string | null;
     readonly usesLocation: boolean;
     readonly usesLastSaved: boolean;
-    /** The large picture that belongs to a picture, by the small one's name. */
-    readonly bigImages: ReadonlyMap<string, string>;
     /** Lists the engine asks for that are not files as they stand, by the name it asks for. */
     readonly mixedLists: ReadonlyMap<string, MixedList>;
     readonly triggers: Triggers;
     /** IDs of texts for choices that show an answer from the entry in which the question stands. */
     readonly ownTexts: ReadonlySet<string>;
+    /** Whether the form itself says what the ID of a record is. */
+    readonly givesId: boolean;
 }
 
 interface Parts {
@@ -99,18 +106,19 @@ function takeStyle(body: Element): PreparedForm['style'] {
     return { pages: words.includes('pages'), grid: words.some((w) => w.startsWith('theme-grid')) };
 }
 
-/** `big-image` would otherwise be read out as part of the label. */
-function takeBigImages(model: Element): Map<string, string> {
-    const big = new Map<string, string>();
-    for (const value of Array.from(model.getElementsByTagNameNS(XFORMS, 'value'))) {
-        if (value.getAttribute('form') !== 'big-image') continue;
-        const siblings = value.parentElement ? childElements(value.parentElement, 'value') : [];
-        const small = siblings.find((v) => v.getAttribute('form') === 'image')?.textContent?.trim();
-        const large = value.textContent?.trim();
-        if (small && large) big.set(fileName(small), fileName(large));
-        value.remove();
+/**
+ * The engine does not know `big-image` and would read it out as part of the label. So the larger picture travels
+ * behind the address of the small one, where `mediaOf` finds it: each text and each language has its own.
+ */
+function joinBigImages(model: Element): void {
+    for (const large of Array.from(model.getElementsByTagNameNS(XFORMS, 'value'))) {
+        if (large.getAttribute('form') !== 'big-image') continue;
+        const small = childElements(large.parentElement!, 'value').find(
+            (v) => v.getAttribute('form') === 'image',
+        );
+        small?.append('#', ...Array.from(large.childNodes));
+        large.remove();
     }
-    return big;
 }
 
 function takeEncryptionKey(model: Element): string | null {
@@ -364,25 +372,75 @@ function factsOf({ body, root, binds }: Parts, version: string): FormFacts {
     return { fields, version, repeats: new Set(repeats.map((r) => r.getAttribute('nodeset')?.trim() ?? '')) };
 }
 
+/** Writes the steps of a path in the short way, so that the rest need not know the long one. */
+function shorten({ attribute }: Rule): void {
+    const expression = parsed(attribute.value);
+    if (!expression) return;
+    const short = withShortSteps(expression);
+    // The engine here could follow it, but the form would not open on Android.
+    if (takesOtherWays(short)) throw new FormError('form_expression', { expression: attribute.value.trim() });
+    attribute.value = writeExpression(short);
+}
+
 function rewriteRules(parts: Parts, version: string): void {
+    const rules = rulesOf(parts);
+    rules.forEach(shorten);
     const facts = factsOf(parts, version);
     const missing = new Set<string>();
     for (const [ref, bind] of parts.binds) {
         const { content = 'text' } = facts.fields.get(ref) ?? {};
         if (content !== 'text') bind.setAttribute(HOLDS_NUMBER, '');
     }
-    for (const { attribute, ref, purpose } of rulesOf(parts)) {
+    for (const { attribute, ref, purpose } of rules) {
         if (!parsed(attribute.value)) continue;
         const writer = new RuleWriter(facts, ref);
         const written = writer.rewrite(attribute.value, purpose);
         for (const name of unknownFunctions(written)) missing.add(name);
         const wrong = wrongPattern(written);
         if (wrong) throw new FormError('form_pattern', { field: field(ref), ...wrong });
-        attribute.value = purpose === 'names' ? writer.fromQuestion(written) : written;
+        if (purpose === 'names') attribute.value = writer.fromQuestion(written);
+        else attribute.value = attribute.name === 'calculate' ? keepingDraws(written) : written;
     }
     if (missing.size > 0) {
         throw new FormError('form_function_missing', { functions: Array.from(missing).sort().join(', ') });
     }
+}
+
+/** Where a record has its ID, and the rule about it, which is made where the form has none. */
+function recordIdOf({ doc, model, root, binds }: Parts): { ref: string; bind: Element } | null {
+    for (const [ref, bind] of binds) {
+        if (/^\/[^/]+\/(?:[^/:]+:)?meta\/(?:[^/:]+:)?instanceID$/.test(ref)) return { ref, bind };
+    }
+    const meta = firstChild(root, 'meta');
+    const id = meta && firstChild(meta, 'instanceID');
+    if (!id) return null;
+    const ref = `/${root.nodeName}/${meta.nodeName}/${id.nodeName}`;
+    const bind = doc.createElementNS(XFORMS, 'bind');
+    bind.setAttribute('nodeset', ref);
+    bind.setAttribute('type', 'string');
+    model.append(bind);
+    binds.set(ref, bind);
+    return { ref, bind };
+}
+
+/**
+ * Most forms leave the ID of a record to the app. Tells whether this one gives it itself, by a calculation or an
+ * action: for a correction that is taken out, because it can take the ID from a field that stays as it was. An action
+ * may never come to its turn, so there is always an ID before it.
+ */
+function giveId(parts: Parts, purpose: 'fill' | 'correct' | 'view'): boolean {
+    const id = recordIdOf(parts);
+    if (!id || purpose === 'view') return false;
+    const actions = Array.from(parts.doc.getElementsByTagNameNS(XFORMS, 'setvalue')).filter(
+        (action) => targetOf(action, parts.binds) === id.ref,
+    );
+    const isOwn = id.bind.hasAttribute('calculate') || actions.length > 0;
+    if (purpose === 'correct') {
+        for (const action of actions) action.remove();
+        id.bind.removeAttribute('calculate');
+    }
+    if (!id.bind.hasAttribute('calculate')) id.bind.setAttributeNS(JAVAROSA, 'jr:preload', 'uid');
+    return isOwn;
 }
 
 function ownTexts(doc: Document): Set<string> {
@@ -411,7 +469,7 @@ function freeze({ doc, binds }: Parts): void {
     }
 }
 
-export function prepare(xform: string, purpose: 'fill' | 'view'): PreparedForm {
+export function prepare(xform: string, purpose: 'fill' | 'correct' | 'view'): PreparedForm {
     const parts = partsOf(parseXml(xform));
     const { doc, model, body, root, binds } = parts;
     const version = root.getAttribute('version') ?? root.getAttributeNS(OPENROSA, 'version') ?? '';
@@ -422,10 +480,11 @@ export function prepare(xform: string, purpose: 'fill' | 'view'): PreparedForm {
     rewriteRules(parts, version);
     // After the rules, whose meaning depends on what is calculated.
     if (purpose === 'view') freeze(parts);
+    const givesId = giveId(parts, purpose);
     const triggers = takeTriggers(doc, (action) => targetOf(action, binds));
     const layout = readLayout(body, model, binds, takeCounts(parts));
     const style = takeStyle(body);
-    const bigImages = takeBigImages(model);
+    joinBigImages(model);
     const encryptionKey = takeEncryptionKey(model);
     return {
         xml: serialiseXml(doc),
@@ -444,9 +503,9 @@ export function prepare(xform: string, purpose: 'fill' | 'view'): PreparedForm {
         usesLastSaved: childElements(model, 'instance').some((i) =>
             i.getAttribute('src')?.trim().startsWith('jr://instance/last-saved'),
         ),
-        bigImages,
         mixedLists,
         triggers,
         ownTexts: ownTexts(doc),
+        givesId,
     };
 }

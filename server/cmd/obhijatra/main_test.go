@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -198,6 +199,102 @@ func TestResetLinkMakesNoServer(t *testing.T) {
 	_, err = command(t.Context(), dir, "reset-link", "rina@example.org")
 	if err == nil || !strings.Contains(err.Error(), "nobody has the address rina@example.org in "+data) {
 		t.Errorf("an address nobody has: %v", err)
+	}
+}
+
+func TestAddPerson(t *testing.T) {
+	quiet(t)
+	dir := t.TempDir()
+	add := func(args ...string) (string, error) { return command(t.Context(), dir, "add-person", args...) }
+	refused := func(why string, args ...string) {
+		t.Helper()
+		if out, err := add(args...); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%v: %s %v, not %q", args, out, err, why)
+		}
+	}
+	karim := []string{"-url", "https://survey.example.org", "-name", "Karim  Ali", "-role", "administrator", "Karim@Example.org"}
+	refused("no Obhijatra data", karim...)
+	s := open(t, dir)
+	defer s.Close()
+	// The first owner names the organisation too, so that stays with the website.
+	refused("not set up yet", karim...)
+	testkit.Person(t, s, "Rina Das", authz.RoleOwner, "")
+	refused("usage", "karim@example.org")
+	refused("usage", "-role", "owner")
+	refused("the roles are: owner, administrator, people-manager, auditor, project-creator", "-name", "Karim Ali", "-role", "collector", "karim@example.org")
+	refused("not an e-mail address", "-name", "Karim Ali", "-role", "owner", "karim")
+	refused("give their name too", "-role", "owner", "karim@example.org")
+
+	p := people.Service{Site: s}
+	none := func(*store.Tx, store.Account) error { return nil }
+	enter := func(password string) {
+		t.Helper()
+		if err := p.Login(t.Context(), "karim@example.org", password, "", people.Origin{}, none); err != nil {
+			t.Errorf("with %q: %v", password, err)
+		}
+	}
+	follow := func(out, password string) {
+		t.Helper()
+		_, rest, _ := strings.Cut(out, "https://survey.example.org/welcome#")
+		token, _, _ := strings.Cut(rest, "\n")
+		if err := p.Accept(t.Context(), token, password, people.Origin{}, none); err != nil {
+			t.Fatal(out, err)
+		}
+		enter(password)
+	}
+	holds := func(want ...string) {
+		t.Helper()
+		var got []string
+		err := s.DB.Read(t.Context(), func(tx *store.Tx) error {
+			a, err := tx.AccountByEmail("karim@example.org")
+			if err != nil {
+				return err
+			}
+			if a.Name != "Karim Ali" {
+				t.Errorf("name %q", a.Name)
+			}
+			gs, err := tx.Grants(a.ID, time.Now().UnixMilli())
+			for _, g := range gs {
+				if g.Project != "" || g.Rows != authz.AllRows || g.ExpiresAt != 0 {
+					t.Errorf("%+v", g)
+				}
+				got = append(got, g.Role)
+			}
+			return err
+		})
+		if slices.Sort(got); err != nil || !slices.Equal(got, want) {
+			t.Errorf("roles %v, want %v; %v", got, want, err)
+		}
+	}
+
+	out, err := add(karim...)
+	if err != nil || !strings.Contains(out, "Karim Ali has the role administrator") {
+		t.Fatal(out, err)
+	}
+	holds("administrator")
+	follow(out, "seven brown jackfruits")
+	refused("has this role already", karim...)
+
+	// Somebody who is there becomes an owner. What they have stays until they want something else.
+	out, err = add("-url", "https://survey.example.org", "-role", "owner", "karim@example.org")
+	if err != nil || !strings.Contains(out, "goes on working") {
+		t.Fatal(out, err)
+	}
+	holds("administrator", "owner")
+	enter("seven brown jackfruits")
+	follow(out, "eight green coconuts")
+
+	var did []string
+	err = s.DB.Read(t.Context(), func(tx *store.Tx) error {
+		return tx.Rows(`SELECT action FROM audit_log WHERE actor_kind = 'system' AND object_id = (SELECT id FROM accounts WHERE email = 'karim@example.org') ORDER BY seq`, nil, func(scan func(...any) error) error {
+			var action string
+			err := scan(&action)
+			did = append(did, action)
+			return err
+		})
+	})
+	if want := []string{"account.created", "role.given", "account.invite_link", "role.given", "account.reset_link"}; err != nil || !slices.Equal(did, want) {
+		t.Errorf("audit log: %v %v", did, err)
 	}
 }
 

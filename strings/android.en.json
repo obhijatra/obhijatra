@@ -64,6 +64,7 @@
   "device_storage_unavailable": "The app cannot save anything on this device now. Restart the device, then open the app again. If that does not help, tell your supervisor.",
   "device_app_too_old": "What is stored on this device was saved by a newer version of the app. Install the newest version again.",
   "device_open_elsewhere": "This record is open already. Close it there first.",
+  "device_copies_in_use": "A form of what you want to delete is open. Close it first, then try again.",
   "device_update_needed": "Your organisation asks for a newer version of the app. Install it, then go on. What you began can still be finished and sent.",
   "device_unexpected": "Something went wrong in the app. Close it and open it again; what was saved is still there.",
   "collect_update_needed_text": "Install the new version of the app. Until then you cannot begin new records. What you have begun can still be finished and sent.",

@@ -24,6 +24,7 @@ export default defineArea({
         order: 20,
         routes: [
             { path: '', component: () => import('./FormsPage.vue') },
+            { path: 'record/:record', meta: { needs: READ }, component: () => import('./ToRecord.vue') },
             {
                 path: ':form',
                 meta: { whole: true },

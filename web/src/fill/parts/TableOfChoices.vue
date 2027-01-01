@@ -38,6 +38,7 @@ const fits = computed(() => {
     const column = Math.max(COLUMN, word * 0.8125 + 4);
     return width.value * (1 - QUESTIONS) >= choices.value.length * column;
 });
+const dir = computed(() => (first.value ? fill.dirOf(first.value) : fill.dir));
 const headId = computed(() => (first.value ? elementOf(first.value) : ''));
 
 const isChosen = (row: Question, value: string) =>
@@ -55,13 +56,18 @@ function choose(row: Question, value: string, e: Event) {
 <template>
     <div ref="box" class="fill-table-box">
         <template v-if="!fits">
-            <p v-if="head?.label?.plain" class="fill-label" v-bind="fill.speech.value">
+            <p
+                v-if="head?.label?.plain"
+                class="fill-label fill-title"
+                v-bind="fill.speech.value"
+                :dir="fill.dirOf(head)"
+            >
                 <FormText :text="head.label" />
             </p>
             <QuestionBox v-for="row in rows" :key="row.id" :node="row" />
         </template>
         <table v-else class="fill-table">
-            <thead v-bind="fill.speech.value">
+            <thead v-bind="fill.speech.value" :dir="dir">
                 <tr>
                     <th scope="col"><FormText :text="head?.label" /></th>
                     <th v-for="c in choices" :id="`${headId}-${c.value}`" :key="c.value" scope="col">
@@ -82,7 +88,7 @@ function choose(row: Question, value: string, e: Event) {
                     :class="{ 'ui-field-wrong': fill.faultOf(row) }"
                     @focusin="fill.current.value = row"
                 >
-                    <th scope="row" v-bind="fill.speech.value">
+                    <th scope="row" :dir="fill.dirOf(row)">
                         <span :id="`${elementOf(row)}-label`"><FormText :text="row.label" /></span>
                         {{ ' '
                         }}<span v-if="row.required" class="fill-required">{{ common('required') }}</span>

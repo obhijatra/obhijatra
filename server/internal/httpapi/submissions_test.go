@@ -386,6 +386,42 @@ func TestRecordReviewOverHTTP(t *testing.T) {
 	})
 }
 
+// Whoever was switched off can do nothing any more, but what they did stays theirs.
+func TestNamesStayWhenPeopleAreSwitchedOff(t *testing.T) {
+	eachRecords(t, func(w *records) {
+		mina := w.as("Mina Roy", "data-manager", w.project)
+		mina.ok("POST", recordAt(w.a, "/review"), RecordReviewIn{Revision: 1, State: "has_issues", Note: "Age?"}, nil)
+		owner := w.as("Selina Parvin", authz.RoleOwner, "")
+		var people []Person
+		owner.ok("GET", "/api/v1/people", nil, &people)
+		for _, p := range people {
+			if p.Name == "Mina Roy" || p.Name == "Karim Ali" {
+				owner.ok("PUT", "/api/v1/people/"+p.ID, PersonIn{Name: p.Name, Email: p.Email, Status: "disabled"}, nil)
+			}
+		}
+		mina.fails("GET", recordAt(w.a, ""), nil, "sign_in")
+
+		var d RecordDetail
+		owner.ok("GET", recordAt(w.a, ""), nil, &d)
+		said := []string{"sent by " + d.Record.Collector, "answers of " + d.Revisions[0].Name}
+		for _, e := range d.Events {
+			said = append(said, e.Kind+" "+e.Name)
+		}
+		same(w.t, "the record", said, []string{"sent by Karim Ali", "answers of Karim Ali", "reviewed Mina Roy", "received Karim Ali"})
+		var table RecordPage
+		owner.ok("POST", w.of("/submissions/query"), RecordQueryIn{}, &table)
+		if i := slices.IndexFunc(table.Rows, func(r RecordOut) bool { return r.ID == w.a }); i < 0 || table.Rows[i].Collector != "Karim Ali" {
+			w.t.Errorf("the table does not name Karim: %+v", table.Rows)
+		}
+		if e := owner.logged("submission.reviewed"); e.ActorName != "Mina Roy" {
+			w.t.Errorf("the audit log names %q as the one who reviewed the record", e.ActorName)
+		}
+		if e := owner.logged("account.updated"); e.ActorName != "Selina Parvin" || e.ObjectName == "" {
+			w.t.Errorf("the audit log does not say who switched off whom: %+v", e)
+		}
+	})
+}
+
 func TestRecordFiles(t *testing.T) {
 	eachRecords(t, func(w *records) {
 		b := w.as("Mina Roy", "data-manager", w.project)

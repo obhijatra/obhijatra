@@ -82,14 +82,25 @@ internal class FormReader(xform: Document, private val files: ListFiles) {
         for (bind in form.binds.values) if (bind.type !in TYPES) bind.type = "string"
     }
 
-    private fun contents(): Map<String, Content> = form.leaves.associateWith { ref ->
-        val bind = form.bindOf(ref)
-        val calculation = bind.setting("calculate")?.let(XPath::readOrNull)
-        when {
-            calculation != null -> if (RuleWriter.isYesOrNo(calculation)) Content.YES_OR_NO else Content.CALCULATED
-            bind.type == "int" || bind.type == "decimal" -> Content.NUMBER
-            else -> Content.TEXT
+    /** What is calculated can come from another field that is calculated. */
+    private fun contents(): Map<String, Content> {
+        val known = HashMap<String, Content>()
+
+        fun contentAt(ref: String): Content = known[ref] ?: run {
+            // For calculations that go round in a circle.
+            known[ref] = Content.TEXT
+            val bind = form.binds[ref]
+            val isTyped = bind?.type == "int" || bind?.type == "decimal"
+            val calculation = bind?.setting("calculate")?.let(XPath::readOrNull)
+            val isNumber = { field: String -> contentAt(field).let { it == Content.NUMBER || it == Content.COUNTED } }
+            when {
+                calculation == null -> if (isTyped) Content.NUMBER else Content.TEXT
+                RuleWriter.isYesOrNo(calculation) -> Content.YES_OR_NO
+                isTyped || RuleWriter.canGiveNumber(calculation, ref, isNumber) -> Content.COUNTED
+                else -> Content.CALCULATED
+            }.also { known[ref] = it }
         }
+        return form.leaves.associateWith(::contentAt)
     }
 
     private fun rulesOf(bind: Bind, rules: RuleReader): List<BoundRule> = KINDS.mapNotNull { (name, kind) ->

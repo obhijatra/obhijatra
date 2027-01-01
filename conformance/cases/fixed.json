@@ -1,0 +1,76 @@
+{
+  "form": "fixed.xml",
+  "cases": [
+    {
+      "name": "Next goes on after the last of the entries that the form fixes, without asking for another",
+      "steps": [
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/home/room": { "entries": 3 },
+            "/data/home/room[2]": { "label": "Bedroom" },
+            "/data/home/yard/tree": { "entries": 2 }
+          },
+          "pages": [
+            "/data/consent",
+            "/data/home/room",
+            "/data/home/room[1]/length",
+            "/data/home/room[2]/length",
+            "/data/home/room[3]/length",
+            "/data/home/yard",
+            "/data/remark"
+          ]
+        },
+        { "set": { "/data/home/room[1]/length": "4", "/data/home/room[3]/length": "2" } },
+        { "go": "/data/home/room[3]/length" },
+        { "next": "moved", "page": "/data/home/yard" },
+        { "next": "moved", "page": "/data/remark" },
+        { "reopen": true },
+        { "expect": { "/data/home/room": { "entries": 3 }, "/data/home/yard/tree": { "entries": 2 } } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/home/room[1]/name": "Kitchen",
+            "/data/home/room[1]/length": "4",
+            "/data/home/room[2]/name": "Bedroom",
+            "/data/home/room[2]/length": "",
+            "/data/home/room[3]/name": "Store",
+            "/data/home/room[3]/length": "2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the same entries are there when a correction makes their group apply",
+      "steps": [
+        { "set": { "/data/consent": "no" } },
+        { "finalise": "ok", "record": { "/data/home": null } },
+        { "edit": true },
+        { "set": { "/data/consent": "yes" } },
+        {
+          "expect": {
+            "/data/home/room": { "entries": 3 },
+            "/data/home/room[3]": { "label": "Store" },
+            "/data/home/yard/tree": { "entries": 2 }
+          }
+        },
+        { "set": { "/data/home/room[3]/length": "2", "/data/home/yard/tree[2]/kind": "Mango" } },
+        { "go": "/data/home/room[3]/length" },
+        { "next": "moved", "page": "/data/home/yard" },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/home/room[1]/name": "Kitchen",
+            "/data/home/room[1]/length": "",
+            "/data/home/room[2]/name": "Bedroom",
+            "/data/home/room[2]/length": "",
+            "/data/home/room[3]/name": "Store",
+            "/data/home/room[3]/length": "2",
+            "/data/home/yard/tree[1]/kind": "",
+            "/data/home/yard/tree[2]/kind": "Mango"
+          }
+        }
+      ]
+    }
+  ]
+}

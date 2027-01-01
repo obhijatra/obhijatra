@@ -344,6 +344,28 @@ h6,
     }
 }
 
+/* What stands in the HTML of a page until its script is there: nothing, unless that takes long. The attribute
+   comes from theme/boot.js, because WebKit can hold an animation until it has painted, and there is nothing to
+   paint. The animation is for a line on which even that small file did not arrive, and for a browser that cannot
+   run it. */
+.ui-late {
+    display: grid;
+    gap: var(--kds-space-8);
+    padding: 30vh var(--kds-space-page) 0;
+    text-align: center;
+    animation: ui-late 5s step-end;
+}
+
+:root[data-late] .ui-late {
+    animation: none;
+}
+
+@keyframes ui-late {
+    from {
+        visibility: hidden;
+    }
+}
+
 /* What was wrong, or how far something is, under a control or a progress bar. */
 .ui-field-error {
     display: flex;

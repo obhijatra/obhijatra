@@ -97,6 +97,7 @@ One word for one thing, spelt one way, on the website, in the collection app and
 | key of encryption; key for a program        | চাবি                      | কী                               |
 | webhook                                     | ওয়েবহুক                    | ওয়েব হুক                          |
 | reject a record; cancel, clear              | প্রত্যাখ্যান করুন; বাতিল      | বাতিল for both                   |
+| undo changes; bring back what was deleted   | আগের মতো করুন; ফিরিয়ে আনুন  | বাতিল করুন (that is cancel)       |
 | still, not yet                              | এখনো                      | এখনও                             |
 | old, above                                  | পুরোনো, ওপরে               | পুরনো, উপরে                       |
 

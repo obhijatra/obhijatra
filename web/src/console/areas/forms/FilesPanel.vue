@@ -93,6 +93,15 @@ async function useList(name: string, id: string) {
     await put(merged(now(), [{ name, list: id }]));
 }
 
+async function download(name: string) {
+    failure.value = null;
+    try {
+        await saveFrom(partOf(props.form, props.draft.draft.version.id, 'files', name));
+    } catch (e) {
+        failure.value = e;
+    }
+}
+
 const isTable = (name: string) => /\.csv$/i.test(name);
 const items = (x: Place): MenuItem[] => [
     // A missing file has a button of its own, unless a list is proposed there.
@@ -111,7 +120,7 @@ function act(x: Place, id: string) {
     if (id === 'choose') choose(x.name);
     else if (id === 'list') askList(x);
     else if (id === 'remove') void drop(x.name);
-    else if (id === 'download') saveFrom(partOf(props.form, props.draft.draft.version.id, 'files', x.name));
+    else if (id === 'download') void download(x.name);
 }
 const note = (x: Place) =>
     x.state === 'list'

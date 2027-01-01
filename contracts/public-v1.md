@@ -3,7 +3,7 @@
 
 # Forms by link, version 1
 
-A form can be filled in by people who have no account: they open a link or scan a QR code. This page fixes what the server, the page in the browser and any other program that opens such a link exchange. [Decision 0016](../docs/decisions/0016-forms-by-link.md) says why it works this way.
+A form can be filled in by people who have no account: they open a link or scan a QR code. This page fixes what the server, the page in the browser and any other program that opens such a link exchange. [Decision 0019](../docs/decisions/0019-forms-by-link.md) says why it works this way.
 
 Whoever answers uses `/public/v1`. The office makes and looks after links over `/api/v1`; those types are the ones of the Go code. JSON in requests is read strictly: an unknown field is an error. In answers a receiver ignores fields it does not know. Times are milliseconds since 1970 by the server's clock, 0 for none. Errors are problem documents (RFC 9457) with a `code`; section 7 lists them.
 

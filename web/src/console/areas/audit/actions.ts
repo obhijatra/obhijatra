@@ -124,6 +124,7 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
     ],
     ['site', ['setup', 'settings', 'signing_key', 'updated', 'restored']],
     ['backup', ['asked', 'made', 'downloaded', 'removed', 'settings', 'code', 'locked']],
+    ['audit', ['exported']],
 ];
 
 type Key = Parameters<typeof p>[0];

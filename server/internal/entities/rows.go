@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
@@ -390,7 +391,7 @@ const maxWords = 8
 
 func (q Query) check(l store.List) (store.EntityQuery, error) {
 	out := store.EntityQuery{Values: map[string]string{}, Owner: q.Owner, Conflict: q.Conflict, Deleted: q.Deleted, Newest: q.Newest, Limit: q.Limit}
-	if len(q.Text) > 200 || !isText(q.Text) {
+	if utf8.RuneCountInString(q.Text) > 200 || !isText(q.Text) {
 		return out, Refused{"q", "text_invalid"}
 	}
 	out.Words = strings.Fields(store.Fold(q.Text))

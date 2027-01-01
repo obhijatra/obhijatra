@@ -156,7 +156,7 @@ func List(t *store.Tx, q Query) ([]Entry, map[string]string, error) {
 		var e Entry
 		err := scan(&e.Seq, &e.At, &e.ActorKind, &e.ActorID, &e.Action, &e.ObjectKind, &e.ObjectID, &e.Project, &e.Details, &e.IP, &e.Hash)
 		out = append(out, e)
-		ids[e.ActorID], ids[e.ObjectID] = true, true
+		ids[e.ActorID], ids[e.ObjectID], ids[e.Project] = true, true, true
 		return err
 	})
 	if err != nil {
