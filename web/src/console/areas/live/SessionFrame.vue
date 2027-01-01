@@ -45,6 +45,8 @@ const follower = new Follower(ask);
 follower.start();
 onBeforeUnmount(() => follower.stop());
 const { room, refused } = follower;
+/** Shows at once what was changed here, also where a network holds the stream back. */
+const refresh = () => void follower.look().catch(() => {});
 const missing = computed(() => refused.value?.code === 'not_found');
 const at = (...parts: string[]) => inProject('live', id, ...parts);
 const may = can('live.lead') && project.status !== 'archived';
@@ -62,7 +64,7 @@ async function run(work: () => Promise<unknown>): Promise<boolean> {
         trouble.value = errorText(e);
         return false;
     } finally {
-        follower.nudge();
+        refresh();
     }
 }
 /** Choices from a list. With the arrow keys one goes through several, and only the last one is meant. */
@@ -97,7 +99,7 @@ provide<SessionContext>(
         settle: useSettle(),
         act,
         run,
-        look: () => follower.nudge(),
+        look: refresh,
         list: (poll: string) => (query: string, signal: AbortSignal) =>
             ask(`interactions/${poll}/items?${query}`, signal),
         at,
@@ -188,7 +190,7 @@ async function end() {
                 body: wholeMove({ do: 'end' }),
                 attempt: new Attempt(),
             });
-            follower.nudge();
+            refresh();
         },
     });
 }

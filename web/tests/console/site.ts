@@ -246,7 +246,10 @@ const expected = new RegExp(
  */
 export class Line {
     private readonly ends = new Set<Socket>();
+    /** The ends at the server, and where their answers go. */
+    private readonly answers = new Map<Socket, Socket>();
     private isCut = false;
+    private isMute = false;
 
     private constructor(
         private readonly line: TcpServer,
@@ -279,7 +282,17 @@ export class Line {
             end.on('close', () => this.ends.delete(end) && other.destroy());
         }
         if (this.isCut) return void near.destroy();
-        near.pipe(far).pipe(near);
+        near.pipe(far);
+        this.answers.set(far, near);
+        far.on('close', () => this.answers.delete(far));
+        if (this.isMute) far.resume();
+        else far.pipe(near);
+    }
+
+    /** From now on no answer arrives, while the server still hears everything: so a weak network fades. */
+    mute(): void {
+        this.isMute = true;
+        for (const [far, near] of this.answers) far.unpipe(near).resume();
     }
 
     cut(): void {
@@ -288,7 +301,9 @@ export class Line {
     }
 
     mend(): void {
-        this.isCut = false;
+        // A connection from which something is missing is of no use any more.
+        if (this.isMute) for (const end of this.ends) end.destroy();
+        this.isCut = this.isMute = false;
     }
 
     close(): void {
@@ -341,8 +356,10 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     if (kind === 'firefox') await context.addInitScript(errorsInWords);
     if (kind !== 'chromium') openPatiently(context);
     const page = await context.newPage();
-    const cutOff = kind === 'firefox' ? cutOffIn(page) : () => false;
-    page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
+    const cutOff = cutOffIn(page, kind, new URL(site.url).host);
+    page.on('pageerror', (e) => {
+        if (!cutOff(e.message)) expect(e.message, 'an error on the page').toBe('');
+    });
     page.on('console', (m) => {
         if (m.type() !== 'error' && m.type() !== 'warning') return;
         if (!expected.test(m.text()) && !isHint(m.text()) && !cutOff(m.text()))
@@ -351,21 +368,28 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     return page;
 }
 
-/** What a page says of one of its files that did not arrive. */
-const CUT_OFF = /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /;
-
 /**
- * When a test opens another address while a page still fetches one of its files, Firefox cuts that off, and the
- * page reports it in the moment before it is gone. That is harmless, but only while the test goes elsewhere. The
- * same words about a file of the new page pass as well until it has loaded; the other two browsers report those.
+ * When a test opens another address while a page still fetches something, the browser cuts that off. Firefox lets the
+ * page report one of its files in the moment before it is gone, WebKit reports any request, such as the stream of a
+ * live session, as an error of the page. That is harmless, but only while the test goes elsewhere. The same words
+ * about something of the new page pass as well until it has loaded; the other browsers report those. WebKit says the
+ * same of a request to another website that is not allowed, so there only the server's own address passes.
  */
-function cutOffIn(page: Page): (text: string) => boolean {
+function cutOffIn(page: Page, kind: string, host: string): (text: string) => boolean {
+    const words = {
+        firefox: (t: string) =>
+            /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /.test(
+                t,
+            ),
+        webkit: (t: string) => t.startsWith(`/${host}/`) && t.endsWith(' due to access control checks.'),
+    }[kind];
+    if (!words) return () => false;
     let leaving = false;
     const { goto, reload } = page;
     const over = () => void (leaving = false);
     page.goto = (...a) => ((leaving = true), goto.apply(page, a).finally(over));
     page.reload = (...a) => ((leaving = true), reload.apply(page, a).finally(over));
-    return (text) => leaving && CUT_OFF.test(text);
+    return (text) => leaving && words(text);
 }
 
 /** Of an error that a page writes in the console of Firefox, Playwright tells only "Error". This gives its text. */
