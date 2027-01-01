@@ -187,6 +187,18 @@ abstract class UncheckedQuestionCases {
         }
     }
 
+    /** Nobody who shows the certificate of another server would be believed afterwards, whatever he says here. */
+    @Test
+    fun asksNobodyWhoseCertificateIsForAnotherName() {
+        val elsewhere = MadeUpOffice(hosts = listOf("elsewhere.lan", "127.0.0.1"))
+        val server = OfficeServer(elsewhere.chain, answer = answering("anything")).also { open += it }
+        assertThrows(IOException::class.java) { ask(server) }
+        assertEquals(emptyList<Any>(), server.heard)
+        // Its address is one that the certificate names.
+        val byAddress = runBlocking { http.askUnchecked("https://127.0.0.1:${server.port}") }
+        assertEquals("anything", byAddress.decodeToString())
+    }
+
     /** Whatever stands behind the name of the server in the address: there is only this one question. */
     @Test
     fun asksForNothingElse() {

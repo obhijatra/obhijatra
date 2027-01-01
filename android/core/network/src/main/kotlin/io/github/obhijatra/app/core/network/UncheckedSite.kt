@@ -6,7 +6,6 @@ import io.github.obhijatra.app.sync.device.phone.isInsideOffice
 import java.io.IOException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +41,9 @@ private const val MOST_MS = 20_000L
  *   elsewhere would show no certificate any more, so nothing would be checked;
  * - it follows nobody, repeats nothing, unpacks nothing, reads 64 KiB at most and ends after 20 seconds.
  *
+ * Of the certificate only the name is checked, as always: a server whose own does not fit the address would be refused
+ * in the next step, whatever it says here.
+ *
  * What the other side learns: that somebody at this address of the network asks for a description.
  */
 internal class UncheckedSite(private val dns: Dns, private val mostMs: Long = MOST_MS) {
@@ -73,22 +75,18 @@ internal class UncheckedSite(private val dns: Dns, private val mostMs: Long = MO
         return body.readByteArray()
     }
 
-    private fun clientForOneQuestion(): OkHttpClient {
-        val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(Anybody), null) }
-        return OkHttpClient.Builder()
-            .sslSocketFactory(LimitedTls(tls.socketFactory, MOST_IN_ALL), Anybody)
-            .hostnameVerifier { _, _ -> true }
-            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
-            .dns(dns)
-            .protocols(listOf(Protocol.HTTP_1_1))
-            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
-            .retryOnConnectionFailure(false)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .callTimeout(mostMs, TimeUnit.MILLISECONDS)
-            .addNetworkInterceptor(OnlyADescription)
-            .build()
-    }
+    private fun clientForOneQuestion(): OkHttpClient = OkHttpClient.Builder()
+        .sslSocketFactory(LimitedTls(newTls(Anybody), MOST_IN_ALL), Anybody)
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+        .dns(dns)
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .callTimeout(mostMs, TimeUnit.MILLISECONDS)
+        .addNetworkInterceptor(OnlyADescription)
+        .build()
 
     /** Ends everything but a plain answer before OkHttp itself could follow it or ask a second time. */
     private object OnlyADescription : Interceptor {

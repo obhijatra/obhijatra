@@ -5,7 +5,6 @@ package io.github.obhijatra.app.core.network
 import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import io.github.obhijatra.app.sync.device.phone.isInsideOffice
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -37,9 +36,9 @@ internal class Clients(private val networkId: () -> String, private val first: (
         val here = networkId()
         if (here != network) leaveNetwork()
         network = here
-        val everywhere = general ?: first().withOwnPool().build().also { general = it }
+        val everywhere = general ?: first().newBuilder().withOwnPool().build().also { general = it }
         if (!address.isHttps || !isInsideOffice(address.host)) return everywhere
-        return offices[office] ?: everywhere.forOffice(office).also {
+        return offices[office] ?: everywhere.believing(office).withOwnPool().build().also {
             offices[office] = it
             if (offices.size > KEPT_OFFICES) offices.remove(offices.keys.first())?.connectionPool?.evictAll()
         }
@@ -49,15 +48,9 @@ internal class Clients(private val networkId: () -> String, private val first: (
     private fun leaveNetwork() {
         (offices.values + listOfNotNull(general)).forEach { it.connectionPool.evictAll() }
         offices.clear()
-        general = general?.withOwnPool()?.build()
+        general = general?.newBuilder()?.withOwnPool()?.build()
     }
 
-    private fun OkHttpClient.withOwnPool() =
-        newBuilder().connectionPool(ConnectionPool(KEPT_CONNECTIONS, KEEP_SECONDS, TimeUnit.SECONDS))
-
-    private fun OkHttpClient.forOffice(office: OfficeAuthorities): OkHttpClient {
-        val trust = OfficeTrust(checkNotNull(x509TrustManager), SiteAuthorities(office.certificates))
-        val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
-        return withOwnPool().sslSocketFactory(tls.socketFactory, trust).build()
-    }
+    private fun OkHttpClient.Builder.withOwnPool() =
+        connectionPool(ConnectionPool(KEPT_CONNECTIONS, KEEP_SECONDS, TimeUnit.SECONDS))
 }

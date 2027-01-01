@@ -2,13 +2,30 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.core.network
 
+import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import java.net.Socket
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Date
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
+import okhttp3.OkHttpClient
+
+/**
+ * TLS that believes whom [trust] believes. Each time it is a new one, which has no sessions yet: one that goes on shows
+ * no certificate any more, so nobody would be asked whether to believe it.
+ */
+internal fun newTls(trust: X509TrustManager): SSLSocketFactory =
+    SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory
+
+/** A client like this one that also believes the authorities of the site of this [office]. */
+internal fun OkHttpClient.believing(office: OfficeAuthorities): OkHttpClient.Builder {
+    val trust = OfficeTrust(checkNotNull(x509TrustManager), SiteAuthorities(office.certificates))
+    return newBuilder().sslSocketFactory(newTls(trust), trust)
+}
 
 /** Nobody vouches for a certificate: neither the system nor the site. Its dates are not the reason. */
 internal class UnknownAuthorityException(cause: CertificateException) : CertificateException("Unknown authority", cause)

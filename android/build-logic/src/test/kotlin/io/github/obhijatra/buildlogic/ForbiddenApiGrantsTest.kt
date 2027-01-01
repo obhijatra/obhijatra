@@ -109,6 +109,6 @@ class ForbiddenApiGrantsTest {
         assertEquals(emptyList<String>(), problems)
         // The app speaks to a server through one module and no other.
         val http = grants.filter { it.api.startsWith("okhttp3") || "Socket" in it.api || "URL" in it.api }
-        assertEquals(setOf("android/core/network"), http.map { it.where }.toSet())
+        assertEquals(setOf("android/core/network"), http.map { it.where.substringBefore("/src/") }.toSet())
     }
 }
