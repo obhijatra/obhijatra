@@ -1,10 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, useId, useTemplateRef } from 'vue';
+import { computed, ref, useId, useTemplateRef } from 'vue';
 import type { Choice } from '@/engine/types';
 import { common } from '@/lib/i18n/common';
 import { formatList } from '@/lib/i18n/format';
+import { lazily } from '@/lib/lazily';
 import BottomSheet from '@/ui/BottomSheet.vue';
 import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
@@ -19,8 +20,8 @@ import { t } from '../wording';
 import ChoiceRows from './ChoiceRows.vue';
 import type { ControlProps } from './control';
 
-const ImageMap = defineAsyncComponent(() => import('./ImageMap.vue'));
-const ChoiceMap = defineAsyncComponent(() => import('./ChoiceMap.vue'));
+const ImageMap = lazily(() => import('./ImageMap.vue'));
+const ChoiceMap = lazily(() => import('./ChoiceMap.vue'));
 
 const props = defineProps<ControlProps<'select_one' | 'select_multiple'>>();
 const fill = useFill();

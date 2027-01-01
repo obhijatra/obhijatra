@@ -4,7 +4,7 @@
 import { ref } from 'vue';
 import { call } from '@/lib/api/client';
 import type { Settings } from '@/lib/api/types.gen';
-import { type Locale, LOCALES } from '@/lib/i18n';
+import { common, type Locale, LOCALES } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Checkbox from '@/ui/Checkbox.vue';
@@ -22,6 +22,8 @@ import PageSection from '../../parts/PageSection.vue';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { person, refresh } from '../../session';
 import { t } from '../../words';
+import { nameChoices } from '../live/settings';
+import { h } from '../live/words';
 import { NAMES } from '../people/draft';
 import { p } from '../people/words';
 
@@ -48,6 +50,8 @@ const whole = useWhole<Shown, Settings>({
         { label: p('offline'), of: (x) => days(x.policy.max_offline_days) },
         { label: p('media'), of: (x) => p(`media_${x.policy.media_network as 'any' | 'wifi'}`) },
         { label: p('min_app'), of: (x) => x.policy.min_app },
+        { label: p('live_names'), of: (x) => h(`names_${x.live_names as 'off'}`) },
+        { label: p('live_names_fixed'), of: (x) => common(x.live_names_fixed ? 'yes' : 'no') },
     ],
     values: ({ revision: _, ...shown }) => shown,
     read: () => draft.value!,
@@ -69,6 +73,7 @@ const form = useSubmit(
         'policy.lock_after_s',
         'policy.max_offline_days',
         'policy.media_network',
+        'live_names',
     ],
     async () => {
         settings.set(await whole.save());
@@ -196,6 +201,16 @@ const site = person().site;
                     :label="p('min_app')"
                     :hint="p('min_app_hint')"
                 />
+            </PageSection>
+            <PageSection :heading="p('live_names')" :text="p('live_names_text')">
+                <RadioGroup
+                    v-model="draft.live_names"
+                    hide-label
+                    :label="p('live_names')"
+                    :options="nameChoices()"
+                    :error="form.errors['live_names']"
+                />
+                <Checkbox v-model="draft.live_names_fixed" :label="p('live_names_fixed')" />
             </PageSection>
             <PageSection :heading="p('server')" :text="p('server_text')">
                 <div class="ui-stack-s">

@@ -19,6 +19,7 @@ import {
     iconCloudOff,
     iconFullscreen,
     iconFullscreenExit,
+    iconImage,
     iconLock,
     iconPlayArrow,
     iconQrCode2,
@@ -30,10 +31,12 @@ import type { Scheme } from '@/ui/theme/theme';
 import { useClock } from '@/polls/clock';
 import {
     focusOf,
+    largeOrNot,
     lockOrUnlock,
     type Move,
     onward,
     phaseOf,
+    pictureOf,
     showOrHide,
     toBeside,
     wholeMove,
@@ -98,6 +101,7 @@ const page = () => {
               phaseOf(p),
               p.step?.n,
               p.step?.part,
+              p.step?.large,
               p.step?.item?.id,
               p.results,
               p.totals?.few,
@@ -181,6 +185,7 @@ const KEYS: Record<string, () => void> = {
     l: () => void lead(lockOrUnlock),
     r: () => void lead(showOrHide),
     j: () => void lead(toJoin),
+    p: () => void lead(largeOrNot),
 };
 const OWN_KEYS: Record<string, () => void> = {
     f: fill,
@@ -248,6 +253,7 @@ onMounted(() => {
                         :now="time"
                         :least="room.session.min_shown"
                         :over="over"
+                        :writing="room.counts?.writing?.[poll.id]"
                     />
                     <div v-else class="s-lobby">
                         <h1 class="s-title" dir="auto">{{ room.session.name }}</h1>
@@ -281,6 +287,12 @@ onMounted(() => {
                 />
                 <IconButton :icon="iconLock" :label="w('screen_lock')" @click="lead(lockOrUnlock)" />
                 <IconButton :icon="iconBarChart" :label="w('screen_results')" @click="lead(showOrHide)" />
+                <IconButton
+                    v-if="poll && pictureOf(poll)"
+                    :icon="iconImage"
+                    :label="w('screen_picture')"
+                    @click="lead(largeOrNot)"
+                />
                 <IconButton :icon="iconQrCode2" :label="w('screen_join')" @click="lead(toJoin)" />
             </template>
             <IconButton :icon="iconRemove" :label="w('screen_smaller')" @click="larger(-0.1)" />

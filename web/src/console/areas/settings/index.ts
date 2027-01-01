@@ -4,10 +4,16 @@
 import { iconSettings } from '@/ui/icons/icons';
 import { defineArea } from '../../area';
 import { t } from '../../words';
+import { h } from '../live/words';
 import { p } from '../people/words';
 
 export default defineArea({
-    strings: p,
+    // The choice about names in live sessions is given there in the same words.
+    strings: {
+        load: async () => {
+            await Promise.all([p.load(), h.load()]);
+        },
+    },
     routes: [
         {
             path: 'settings',

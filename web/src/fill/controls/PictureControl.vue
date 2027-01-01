@@ -1,9 +1,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { common } from '@/lib/i18n/common';
 import { formatBytes } from '@/lib/i18n/format';
+import { lazily } from '@/lib/lazily';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import { iconDelete, iconDraw, iconImage, iconPhotoCamera, iconStylus } from '@/ui/icons/icons';
@@ -13,8 +14,8 @@ import { type FillKey, t } from '../wording';
 import { useBlobUrl } from './blobUrl';
 import { type ControlProps, groupAttrs } from './control';
 
-const SketchDialog = defineAsyncComponent(() => import('./SketchDialog.vue'));
-const PhotoDialog = defineAsyncComponent(() => import('./PhotoDialog.vue'));
+const SketchDialog = lazily(() => import('./SketchDialog.vue'));
+const PhotoDialog = lazily(() => import('./PhotoDialog.vue'));
 
 // A photo, a photo with marks on it, a drawing or a signature.
 const props = defineProps<ControlProps<'image'>>();

@@ -4,6 +4,7 @@
 import { randomId } from '@/lib/uuid';
 import type { LiveContent, LiveDraft, LiveInteraction, LiveOption, LivePart } from '@/lib/api/types.gen';
 import { toLatinDigits } from '@/lib/i18n/format';
+import { copyOf, PART_KINDS } from '@/polls/room';
 import { letters } from '@/polls/value';
 import { h } from './words';
 
@@ -73,6 +74,38 @@ export const newDraft = (kind: string): LiveDraft => ({
     content: newContent(kind),
 });
 
+/** A poll that can be a question of a survey: nobody has seen it yet, and it has no right answer. */
+export const gatherable = (i: LiveInteraction): boolean =>
+    i.state === 'draft' &&
+    (PART_KINDS as readonly string[]).includes(i.kind) &&
+    !i.content.options?.some((o) => o.correct);
+
+/**
+ * Whether a survey of these polls keeps its results to the hosts at first. Texts in a survey do not wait until a host
+ * has looked at each one, so whoever wanted that, or hid the results, has to show them on purpose.
+ */
+export const keptBack = (polls: readonly LiveInteraction[]): boolean =>
+    polls.some((p) => p.results === 'hidden' || !!p.content.moderated);
+
+/** One survey with several polls as its questions. */
+export function surveyOf(title: string, polls: readonly LiveInteraction[]): LiveDraft {
+    const parts = polls.map(({ kind, title, picture, content }): LivePart => {
+        const { stays: _, picture_first: _first, length, ...rest } = copyOf(content);
+        // Texts in a survey are read by hosts and are no entries that others answer to.
+        const own = kind === 'text' ? {} : rest;
+        return {
+            id: randomId(),
+            kind,
+            title,
+            ...(picture && { picture }),
+            ...(length && { length }),
+            ...own,
+        };
+    });
+    const results = keptBack(polls) ? 'hidden' : 'shown';
+    return { kind: 'survey', title, picture: '', results, content: { parts, intro: '' } };
+}
+
 /** Everything in order is 0 here, so that it stays everything when an option comes or goes. */
 const ranked = <T extends LiveContent>(x: T): T =>
     x.rank && x.rank >= (x.options?.length ?? 0) ? { ...x, rank: 0 } : x;
@@ -94,13 +127,14 @@ export function draftOf(i: LiveInteraction): LiveDraft {
  * it is now, unless it was changed on the page for the wording.
  */
 export function withStepsOf(draft: LiveDraft, before: LiveInteraction, now: LiveInteraction): LiveDraft {
-    const { asking, voting } = now.content;
+    const { asking, voting, sort } = now.content;
     return {
         ...draft,
         results: draft.results === before.results ? now.results : draft.results,
         content: {
             ...draft.content,
             ...(draft.kind === 'questions' && { asking: !!asking, voting: !!voting }),
+            ...(sort && now.state !== 'draft' && { sort }),
         },
     };
 }

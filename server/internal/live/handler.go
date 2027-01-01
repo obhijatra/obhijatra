@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +115,11 @@ func (s *Service) Handler() http.Handler {
 	open("GET /live/v1/s/{session}/changes", s.inside(s.serveChanges))
 	open("GET /live/v1/s/{session}/items/{interaction}", s.inside(s.serveItems))
 	open("POST /live/v1/s/{session}/events", s.inside(s.serveEvents))
+	open("POST /live/v1/s/{session}/writing", s.inside(s.serveWriting))
+	open("GET /live/v1/s/{session}/results", s.serveResults)
 	open("GET /live/v1/pictures/{picture}", s.servePicture)
+	open("GET /live/v1/check", s.serveCheck)
+	open("GET /live/v1/check/updates", s.serveSigns)
 	open("/live/v1/", func(http.ResponseWriter, *http.Request) error { return store.ErrNotFound })
 	return mux
 }
@@ -382,9 +387,7 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, v visitor) erro
 		defer left()
 		replaced = mine
 	}
-	head := w.Header()
-	head.Set("Content-Type", "text/event-stream; charset=utf-8")
-	head.Set("X-Accel-Buffering", "no") // proxies that collect answers must not collect this one
+	eventStream(w)
 	still := time.NewTicker(s.quiet)
 	defer still.Stop()
 	for {
@@ -458,13 +461,33 @@ func (s *Service) serveEvents(w http.ResponseWriter, r *http.Request, v visitor)
 	if err != nil {
 		return err
 	}
-	v.h.pub.RLock()
+	v.h.pub.Lock()
 	rev := v.h.rev
-	v.h.pub.RUnlock()
+	if slices.ContainsFunc(in.Events, func(e Event) bool { return e.Type == "item" }) {
+		delete(v.h.writing, v.person)
+	}
+	v.h.pub.Unlock()
 	return answer(w, pack(struct {
 		Results []Result `json:"results"`
 		Rev     int64    `json:"rev"`
 	}{results, rev}))
+}
+
+// serveWriting takes notice that a participant is writing an entry. Nothing of it is kept.
+func (s *Service) serveWriting(w http.ResponseWriter, r *http.Request, v visitor) error {
+	if v.to != people {
+		return problem{Status: http.StatusForbidden, Code: "not_allowed"}
+	}
+	var in struct {
+		Interaction string `json:"interaction"`
+	}
+	if err := body(w, r, 1<<10, &in); err != nil {
+		return err
+	}
+	if err := v.h.writes(v.person, in.Interaction); err != nil {
+		return err
+	}
+	return answer(w, nil)
 }
 
 func (s *Service) servePicture(w http.ResponseWriter, r *http.Request) error {

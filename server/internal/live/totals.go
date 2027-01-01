@@ -146,14 +146,11 @@ func count(kind string, c Content, answers []Value, out []string, blocked Blocke
 			}
 		}
 	case Words:
-		entries, taken := make([][]string, len(answers)), map[string]bool{}
+		entries := make([][]string, len(answers))
 		for i, a := range answers {
 			entries[i] = a.Words
 		}
-		for _, k := range out {
-			taken[k] = true
-		}
-		t.Words, t.LeftOut = cloud(entries, taken, blocked)
+		t.Words, t.LeftOut = c.cloud(entries, out, blocked)
 	case Rating:
 		t.Votes = map[string]int64{}
 		for s := 1; s <= c.Steps; s++ {

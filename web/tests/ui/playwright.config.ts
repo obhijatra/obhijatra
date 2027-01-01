@@ -3,6 +3,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { type PlaywrightWorkerOptions, defineConfig } from '@playwright/test';
+import { firefoxUserPrefs } from '../firefox';
 
 type Browser = PlaywrightWorkerOptions['browserName'];
 
@@ -19,7 +20,10 @@ export default defineConfig({
     workers: 2,
     timeout: 30_000,
     forbidOnly: !!process.env.CI,
-    projects: browsers.map((name) => ({ name, use: { browserName: name } })),
+    projects: browsers.map((name) => ({
+        name,
+        use: { browserName: name, launchOptions: { firefoxUserPrefs } },
+    })),
     use: { baseURL: `http://localhost:${PORT}/gallery/`, locale: 'en-GB', timezoneId: 'Asia/Dhaka' },
     webServer: {
         command: `npx vite --port ${PORT} --strictPort`,

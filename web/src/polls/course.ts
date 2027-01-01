@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import type { LiveControl, LiveInteraction } from '@/lib/api/types.gen';
+import type { LiveControl, LiveInteraction, LivePart } from '@/lib/api/types.gen';
 import type { Phase, Room } from './room';
 
 // The course of a session: what comes next when a host goes on, on the page or with the space bar.
@@ -13,6 +13,21 @@ export interface QuizStep {
 }
 
 export const phaseOf = (i: LiveInteraction): Phase => (i.step?.phase as Phase | undefined) ?? 'wait';
+
+/** The question of a quiz that is on, or the one of a survey that the screen shows. */
+export function partOn(i: LiveInteraction): LivePart | undefined {
+    const parts = i.content.parts ?? [];
+    if (i.kind !== 'quiz') return parts.find((p) => p.id === i.step?.part);
+    if (!['ask', 'stop', 'answer'].includes(phaseOf(i))) return undefined;
+    // Hosts have all questions, others only the one that is on.
+    return parts[Math.min(i.step?.n ?? 1, parts.length) - 1];
+}
+
+/** The picture on the screen. */
+export function pictureOf(i: LiveInteraction): string | undefined {
+    const part = partOn(i);
+    return part ? part.picture : i.picture;
+}
 
 /** The first question of a quiz that was not asked yet, or 0. */
 export function nextQuestion(i: LiveInteraction): number {
@@ -56,6 +71,7 @@ export type Move = Pick<LiveControl, 'do'> & Partial<LiveControl>;
 export const wholeMove = (m: Move): LiveControl => ({
     interaction: '',
     part: '',
+    to: '',
     n: 0,
     alone: false,
     text: '',
@@ -74,9 +90,13 @@ export const goTo = (i: LiveInteraction): Move =>
         ? { do: 'start', interaction: i.id, alone: true }
         : { do: 'focus', interaction: i.id };
 
-/** The next step of the quiz on the screen, or else the next poll. */
+const isLarge = (i: LiveInteraction) => !!i.step?.large && !!pictureOf(i);
+
+/** What follows the picture on the screen, the next step of the quiz there, or else the next poll. */
 export function onward(room: Now): Move | null {
     const at = focusOf(room);
+    if (at && isLarge(at) && (at.state === 'live' || at.state === 'locked'))
+        return { do: 'reduce', interaction: at.id };
     const step = at?.kind === 'quiz' && at.state === 'live' ? nextStep(at) : null;
     if (step) return { ...step, interaction: at!.id };
     const next = beside(room.interactions, at?.id ?? '', 1);
@@ -93,6 +113,12 @@ export function lockOrUnlock(room: Now): Move | null {
     const at = focusOf(room);
     if (!at || (at.state === 'locked' && at.step?.revealed)) return null;
     return { do: at.state === 'live' ? 'lock' : 'unlock', interaction: at.id };
+}
+
+/** The picture alone, or beside the rest. */
+export function largeOrNot(room: Now): Move | null {
+    const at = focusOf(room);
+    return at && pictureOf(at) ? { do: isLarge(at) ? 'reduce' : 'enlarge', interaction: at.id } : null;
 }
 
 export function showOrHide(room: Now): Move | null {

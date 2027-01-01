@@ -1,8 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue';
+import { computed } from 'vue';
 import type { AnyFormNode } from '@/engine/types';
+import { lazily } from '@/lib/lazily';
 import { useFill } from '../context';
 import { blocksOf, elementOf } from '../tree';
 import { FormText } from './FormText';
@@ -12,7 +13,7 @@ import TableOfChoices from './TableOfChoices.vue';
 
 defineOptions({ name: 'NodeList' });
 
-const RepeatInline = defineAsyncComponent(() => import('./RepeatInline.vue'));
+const RepeatInline = lazily(() => import('./RepeatInline.vue'));
 
 // Questions that share a screen, with the groups and entries among them.
 const props = defineProps<{ nodes: readonly AnyFormNode[]; level?: number | undefined }>();

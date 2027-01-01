@@ -484,12 +484,14 @@ func putRight(ctx context.Context, out io.Writer, c site.Config) error {
 Done:
 - Each phone and browser this server knows (%d) fetches everything again when it is next in contact, and sends again the records it still has.
 - Everyone has to sign in again. Links and device codes that were not used yet do not work any more.
+- Links with which others read results of live sessions have ended. Hosts can make new ones.
 
 For you to do on the website, because the backup knows nothing of what happened after it was made:
 1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
 2. Devices: disconnect again every device that was disconnected since then.
 3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
 4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
+5. Live sessions: end again every session that ended since then. Otherwise people can go on answering in it until its planned end, and if it has none, its names and answers are never deleted. What hosts did since then is undone too: put aside or delete texts, delete names and sessions, and set passcodes again.
 `, c.Where(), done.Devices)
 	if done.OnOldKey > 0 {
 		text += fmt.Sprintf(`

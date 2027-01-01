@@ -47,7 +47,8 @@ onBeforeUnmount(() => follower.stop());
 const { room, refused } = follower;
 const missing = computed(() => refused.value?.code === 'not_found');
 const at = (...parts: string[]) => inProject('live', id, ...parts);
-const may = can('live.host') && project.status !== 'archived';
+const may = can('live.lead') && project.status !== 'archived';
+const makes = can('live.host') && project.status !== 'archived';
 
 const doing = ref('');
 /** What did not work, until something works again. */
@@ -65,7 +66,7 @@ async function run(work: () => Promise<unknown>): Promise<boolean> {
     }
 }
 /** Choices from a list. With the arrow keys one goes through several, and only the last one is meant. */
-const CHOICES: readonly Move['do'][] = ['part'];
+const CHOICES: readonly Move['do'][] = ['part', 'sort'];
 let chosen: { move: Move; done: (worked: boolean) => void } | undefined;
 async function act(move: Move): Promise<boolean> {
     if (doing.value) {
@@ -90,6 +91,7 @@ provide<SessionContext>(
         room,
         session: computed(() => room.session!),
         may,
+        makes,
         now: follower.now,
         doing,
         settle: useSettle(),
@@ -116,7 +118,7 @@ const tabs = computed(() =>
     [
         { path: '', label: h('polls'), needs: true },
         { path: 'results', label: h('results'), needs: true },
-        { path: 'settings', label: t('project_settings'), needs: may },
+        { path: 'settings', label: t('project_settings'), needs: makes },
     ]
         .filter((p) => p.needs)
         .map(({ path: part, label }) => {
@@ -131,8 +133,12 @@ const allowed = computed(() =>
 const noticing = ref(false);
 const more = computed<MenuItem[]>(() => [
     ...(state.value === 'open' ? [{ id: 'notice', label: h('notice'), icon: iconCampaign }] : []),
-    { id: 'copy', label: h('copy'), icon: iconContentCopy },
-    { id: 'delete', label: h('delete'), icon: iconDelete, danger: true, divider: true },
+    ...(makes
+        ? [
+              { id: 'copy', label: h('copy'), icon: iconContentCopy },
+              { id: 'delete', label: h('delete'), icon: iconDelete, danger: true, divider: true },
+          ]
+        : []),
 ]);
 
 async function choose(what: string) {
@@ -209,7 +215,7 @@ async function end() {
                         @click="act({ do: 'open' })"
                         >{{ h('open_again') }}</Button
                     >
-                    <Menu :items="more" placement="below-end" @choose="choose">
+                    <Menu v-if="more.length" :items="more" placement="below-end" @choose="choose">
                         <template #trigger="{ props: trigger }"
                             ><IconButton v-bind="trigger" :icon="iconMoreVert" :label="h('more')"
                         /></template>

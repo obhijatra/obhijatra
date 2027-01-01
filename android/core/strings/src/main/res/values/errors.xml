@@ -190,6 +190,7 @@
     <string name="errors_live_passcode" formatted="false">A passcode has 6 to 64 characters.</string>
     <string name="errors_live_times" formatted="false">The session would end before it begins. Choose a later end.</string>
     <string name="errors_live_far" formatted="false">This is more than ten years away. Check the year.</string>
+    <string name="errors_live_names_fixed" formatted="false">The settings of this server allow no other choice about names. Load the page again.</string>
     <string name="errors_live_past" formatted="false">This time has passed already. Choose a later one, or leave it empty and end the session yourself.</string>
     <string name="errors_live_link" formatted="false">Enter a complete address that starts with https://.</string>
     <string name="errors_live_blocked" formatted="false">Each blocked word needs at least one letter or digit, and at most 50 characters.</string>
@@ -201,5 +202,6 @@
     <string name="errors_live_questions_once" formatted="false">This session has audience questions already. One session has them once.</string>
     <string name="errors_live_step" formatted="false">This is not possible at this point any more. Look at where the session is now, then try again.</string>
     <string name="errors_live_pictures_full" formatted="false">A session can have at most 500 pictures. Delete polls you no longer need, or start another session.</string>
+    <string name="errors_live_shares_full" formatted="false">A session can have at most 20 links to its results. End one that is not needed any more.</string>
     <string name="errors_live_picture_type" formatted="false">This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file.</string>
 </resources>

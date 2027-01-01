@@ -34,8 +34,10 @@ var (
 	// ErrStep is for a step that is not possible from where a session or an interaction is.
 	ErrStep     = errors.New("live_step")
 	ErrPictures = errors.New("live_pictures_full")
-	ErrPicture  = errors.New("live_picture_type")
-	ErrOneOnly  = errors.New("live_questions_once")
+	// ErrShares says that a session has as many links to its results as it can have.
+	ErrShares  = errors.New("live_shares_full")
+	ErrPicture = errors.New("live_picture_type")
+	ErrOneOnly = errors.New("live_questions_once")
 )
 
 // Settings are what a host chooses for a session.
@@ -62,6 +64,8 @@ const (
 	maxNotice      = 300
 	maxPictures    = 500
 	maxPicture     = 5 << 20
+	// few is how many have to answer without names before anybody sees results, unless a host decides otherwise.
+	few = 5
 )
 
 var goodCode = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{1,30})[a-z0-9]$`)
@@ -73,7 +77,7 @@ func (s *Settings) tidy() error {
 	if s.MinShown == 0 {
 		s.MinShown = 1
 		if s.Names == "off" {
-			s.MinShown = 5
+			s.MinShown = few
 		}
 	}
 	if s.KeepDays == 0 {
@@ -147,6 +151,9 @@ func (s *Service) apply(in Settings, l *store.LiveSession) (err error) {
 		// The days for which answers are kept count from the end: with last year's date they would all be gone.
 		return wrong("closes_at", "live_past")
 	}
+	if all := s.Site.Settings(); all.LiveNamesFixed && in.Names != all.LiveNames && in.Names != l.Names {
+		return wrong("names", "live_names_fixed")
+	}
 	l.Name, l.Place, l.Names, l.MinShown, l.Language, l.Theme, l.OpensAt, l.ClosesAt, l.KeepDays = in.Name, in.Place, in.Names, in.MinShown, in.Language, in.Theme, in.OpensAt, in.ClosesAt, in.KeepDays
 	l.Links, l.Blocked = json.RawMessage(store.JSON(in.Links)), json.RawMessage(store.JSON(in.Blocked))
 	if l.Passcode = nil; in.Passcode != "" {
@@ -179,6 +186,7 @@ func code(t *store.Tx, l *store.LiveSession, want string) error {
 
 // Create makes a session in the project the scope is for.
 func (s *Service) Create(ctx context.Context, may authz.Scope, in Settings, ip string) (l store.LiveSession, err error) {
+	in.Names = or(in.Names, s.Site.Settings().LiveNames)
 	if err := in.tidy(); err != nil {
 		return l, err
 	}
@@ -360,6 +368,11 @@ func (s *Service) Copy(ctx context.Context, may authz.Scope, session, name, ip s
 			return err
 		}
 		in.Name, in.Code, in.OpensAt, in.ClosesAt = or(name, in.Name), "", 0, 0
+		if all := s.Site.Settings(); all.LiveNamesFixed && in.Names != all.LiveNames {
+			if in.Names = all.LiveNames; in.Names == "off" {
+				in.MinShown = max(in.MinShown, few)
+			}
+		}
 		if err := in.tidy(); err != nil {
 			return err
 		}
@@ -513,12 +526,13 @@ func (s *Service) Edit(ctx context.Context, may authz.Scope, session, interactio
 		}
 		if i.State != "draft" {
 			// Hosts change these with a step while the poll runs, not with its wording.
-			d.Results, d.Content.Asking, d.Content.Voting = results(i.Shown), i.content.Asking, i.content.Voting
+			d.Results, d.Content.Asking, d.Content.Voting, d.Content.Sort = results(i.Shown), i.content.Asking, i.content.Voting, i.content.Sort
 		}
 		i.Title, i.Picture, i.Shown, i.content = d.Title, d.Picture, d.Results == "shown", d.Content
 		if _, ok := i.content.part(i.step.Part); !ok {
 			i.step.Part = ""
 		}
+		i.step.Large = i.step.Large && i.pictured()
 		w.again(i.ID)
 		return i.put(w.t)
 	})
@@ -609,6 +623,7 @@ type Control struct {
 	Part        string `json:"part"`
 	N           int    `json:"n"`
 	Alone       bool   `json:"alone"`
+	To          string `json:"to"`
 	Text        string `json:"text"`
 	Minutes     int64  `json:"minutes"`
 }
@@ -715,7 +730,14 @@ func (w *work) control(c Control) error {
 			}
 		}
 	case "show", "hide":
-		i.Shown = c.Do == "show"
+		if i.Shown = c.Do == "show"; i.Shown {
+			i.step.Large = false
+		}
+	case "enlarge", "reduce":
+		if !shown || !i.pictured() {
+			return ErrStep
+		}
+		i.step.Large = c.Do == "enlarge"
 	case "take_questions", "stop_questions", "take_votes", "stop_votes":
 		if i.Kind != Questions {
 			return ErrStep
@@ -726,6 +748,15 @@ func (w *work) control(c Control) error {
 		} else {
 			i.content.Asking = do == "take"
 		}
+	case "sort":
+		if !listed(i.Kind) {
+			return ErrStep
+		}
+		if err := oneOf("to", c.To, sorts...); err != nil {
+			return err
+		}
+		i.content.Sort = c.To
+		w.again(i.ID)
 	case "reveal", "conceal":
 		if i.Kind != Choice || len(i.content.correct()) == 0 || !shown {
 			return ErrStep
@@ -734,6 +765,7 @@ func (w *work) control(c Control) error {
 			i.State, i.StoppedAt = "locked", w.now
 		}
 		if i.step.Revealed {
+			i.step.Large = false
 			// Nobody answers with the solution before their eyes, so what arrives from now on is late.
 			i.StoppedAt = min(i.StoppedAt, w.now-lateGrace-1)
 		}
@@ -753,11 +785,12 @@ func (w *work) control(c Control) error {
 		if _, ok := i.content.part(c.Part); i.Kind != Survey || !ok && c.Part != "" {
 			return wrong("part", "invalid")
 		}
-		i.step.Part = c.Part
+		i.step.Part, i.step.Large = c.Part, false
 	case "ask", "stop", "answer", "board", "final":
 		if err := w.quiz(i, c.Do, c.N); err != nil {
 			return err
 		}
+		i.step.Large = false
 	default:
 		return wrong("do", "choice")
 	}
@@ -821,7 +854,7 @@ func (w *work) close(i *interaction) {
 
 // cut ends a quiz while a question is on: what people have answered counts, and nobody has to show the answer first.
 func (i *interaction) cut(at int64) {
-	i.step.Phase, i.step.EndsAt, i.step.Cut = finished, min(i.step.EndsAt, at), true
+	i.step.Phase, i.step.EndsAt, i.step.Cut, i.step.Large = finished, min(i.step.EndsAt, at), true, false
 }
 
 func (w *work) start(i *interaction, alone bool) error {
@@ -830,7 +863,7 @@ func (w *work) start(i *interaction, alone bool) error {
 	}
 	if alone {
 		for _, other := range w.interactions {
-			if other.ID != i.ID && other.Kind != Questions && (other.State == "live" || other.State == "locked") {
+			if other.ID != i.ID && other.Kind != Questions && !other.content.Stays && (other.State == "live" || other.State == "locked") {
 				w.close(other)
 				if err := other.put(w.t); err != nil {
 					return err
@@ -842,6 +875,7 @@ func (w *work) start(i *interaction, alone bool) error {
 		i.step.Phase = waiting
 	}
 	i.State, i.StoppedAt, i.step.Revealed = "live", 0, false
+	i.step.Large = i.content.PictureFirst && i.pictured()
 	w.session.Focus = i.ID
 	w.again(i.ID)
 	return errors.Join(w.t.PutLiveSession(w.session), i.put(w.t))
@@ -1017,7 +1051,7 @@ func (w *work) item(i *interaction, m store.LiveItem, in ItemsDo) error {
 	}
 	everybody := was || isUp(m)
 	w.then = append(w.then, func() {
-		w.h.touch(i.ID, "", everybody && in.Do != "star" && in.Do != "unstar", true)
+		w.h.touch(i.ID, "", everybody && (in.Do != "star" && in.Do != "unstar" || i.content.Sort == starred), true)
 		if m.Person != "" {
 			w.h.tellSome[m.Person] = true
 		}
@@ -1068,20 +1102,18 @@ func (s *Service) Word(ctx context.Context, may authz.Scope, session, interactio
 		if err != nil {
 			return err
 		}
-		kind := i.Kind
+		kind, c := i.Kind, i.content
 		if part != "" {
 			p, _ := i.content.part(part)
-			kind = p.Kind
+			kind, c = p.Kind, p.Content
 		}
 		k := Key(word)
 		if kind != Words || k == "" || letters(k) > 50 || i.kept != nil {
 			return wrong("word", "invalid")
 		}
-		keys := slices.DeleteFunc(slices.Clone(i.leftOut[part]), func(have string) bool { return have == k })
-		if out {
-			keys = append(keys, k)
-		}
-		if len(keys) > maxBlocked {
+		was := i.leftOut[part]
+		keys := c.takeOut(was, word, out)
+		if len(keys) > maxBlocked && len(keys) > len(was) {
 			return wrong("word", "too_many")
 		}
 		if i.leftOut == nil {

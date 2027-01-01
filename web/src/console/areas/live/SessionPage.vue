@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Attempt } from '@/lib/api/attempt';
 import { call } from '@/lib/api/client';
@@ -28,6 +28,8 @@ import { showSnack } from '@/ui/snackbar';
 import StatusChip from '@/ui/StatusChip.vue';
 import { kindIcon, kindName } from '@/polls/kinds';
 import { w } from '@/polls/words';
+import { gatherable } from './draft';
+import GatherDialog from './GatherDialog.vue';
 import JoinPanel from './JoinPanel.vue';
 import { pollLook, useSession } from './session';
 import { h } from './words';
@@ -36,6 +38,8 @@ import { h } from './words';
 const session = useSession();
 const router = useRouter();
 const polls = computed(() => session.room.interactions);
+const alone = computed(() => polls.value.filter(gatherable));
+const gathering = ref(false);
 /** Polls can be started from the moment the session is open. */
 const running = computed(() => session.may && ['open', 'soon'].includes(session.session.state));
 
@@ -110,9 +114,9 @@ async function start(p: LiveInteraction) {
     <EmptyState
         v-if="!polls.length"
         :heading="h('polls_none')"
-        :text="session.may ? h('polls_none_text') : h('polls_none_read')"
+        :text="session.makes ? h('polls_none_text') : h('polls_none_read')"
     >
-        <template v-if="session.may" #actions>
+        <template v-if="session.makes" #actions>
             <Button kind="filled" :icon="iconAdd" :to="session.at('add')">{{ h('add') }}</Button>
         </template>
     </EmptyState>
@@ -148,7 +152,12 @@ async function start(p: LiveInteraction) {
                         @click="start(p)"
                         >{{ h('start') }}</Button
                     >
-                    <Menu :items="lines(p, i)" placement="below-end" @choose="choose($event, p)">
+                    <Menu
+                        v-if="session.makes"
+                        :items="lines(p, i)"
+                        placement="below-end"
+                        @choose="choose($event, p)"
+                    >
                         <template #trigger="{ props: trigger }"
                             ><IconButton
                                 v-bind="trigger"
@@ -159,9 +168,17 @@ async function start(p: LiveInteraction) {
                 </template>
             </ListRow>
         </ul>
-        <p v-if="session.may" class="c-way-on">
+        <div v-if="session.makes" class="c-way-on ui-cluster">
             <Button :icon="iconAdd" :to="session.at('add')">{{ h('add') }}</Button>
-        </p>
+            <Button
+                v-if="alone.length > 1"
+                kind="text"
+                :icon="kindIcon('survey')"
+                @click="gathering = true"
+                >{{ h('gather') }}</Button
+            >
+        </div>
+        <GatherDialog v-if="session.makes" v-model:open="gathering" :polls="alone" />
     </template>
 </template>
 

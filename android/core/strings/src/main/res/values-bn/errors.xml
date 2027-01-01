@@ -190,6 +190,7 @@
     <string name="errors_live_passcode" formatted="false">পাসকোডে ৬ থেকে ৬৪টি অক্ষর থাকবে।</string>
     <string name="errors_live_times" formatted="false">সেশনটি শুরুর আগেই শেষ হয়ে যাবে। শেষের সময় আরও পরে দিন।</string>
     <string name="errors_live_far" formatted="false">এটি দশ বছরেরও বেশি পরের সময়। সালটি দেখে নিন।</string>
+    <string name="errors_live_names_fixed" formatted="false">এই সার্ভারের সেটিংসে নাম নিয়ে অন্য কিছু বেছে নেওয়া যায় না। পেজটি আবার লোড করুন।</string>
     <string name="errors_live_past" formatted="false">এই সময় পার হয়ে গেছে। পরের একটি সময় দিন, অথবা খালি রেখে সেশনটি নিজে শেষ করুন।</string>
     <string name="errors_live_link" formatted="false">https:// দিয়ে শুরু হওয়া পুরো ঠিকানা লিখুন।</string>
     <string name="errors_live_blocked" formatted="false">প্রতিটি আটকে রাখার শব্দে অন্তত একটি অক্ষর বা অঙ্ক থাকবে, আর সর্বোচ্চ ৫০টি অক্ষর।</string>
@@ -201,5 +202,6 @@
     <string name="errors_live_questions_once" formatted="false">এই সেশনে দর্শকের প্রশ্ন আগেই আছে। একটি সেশনে এটি একবারই থাকে।</string>
     <string name="errors_live_step" formatted="false">এই মুহূর্তে এটি আর করা যায় না। সেশনটি এখন কোথায় আছে দেখে আবার চেষ্টা করুন।</string>
     <string name="errors_live_pictures_full" formatted="false">একটি সেশনে সর্বোচ্চ ৫০০টি ছবি থাকতে পারে। যে পোল আর দরকার নেই তা মুছুন, অথবা আরেকটি সেশন শুরু করুন।</string>
+    <string name="errors_live_shares_full" formatted="false">একটি সেশনের ফলাফলের সর্বোচ্চ ২০টি লিংক থাকতে পারে। যেটি আর দরকার নেই, সেটি বন্ধ করুন।</string>
     <string name="errors_live_picture_type" formatted="false">সার্ভার এ ধরনের ছবি নেয় না। PNG, JPEG, WebP বা GIF ফাইল দিন।</string>
 </resources>

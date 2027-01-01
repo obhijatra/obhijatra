@@ -494,6 +494,194 @@
           }
         ]
       }
+    },
+    {
+      "why": "with similar, small words in front and accents on Latin letters do not matter; an entry of nothing but small words is left out; \"it\" and an emoji are answers; the vowel signs of Bangla always matter",
+      "kind": "words",
+      "content": {
+        "length": 25,
+        "entries": 3,
+        "similar": true
+      },
+      "answers": [
+        {
+          "words": [
+            "The river",
+            "river",
+            "and"
+          ]
+        },
+        {
+          "words": [
+            "River",
+            "Café"
+          ]
+        },
+        {
+          "words": [
+            "to the river",
+            "cafe"
+          ]
+        },
+        {
+          "words": [
+            "কলা",
+            "এবং কলা"
+          ]
+        },
+        {
+          "words": [
+            "কাল",
+            "on time"
+          ]
+        },
+        {
+          "words": [
+            "time",
+            "কলা"
+          ]
+        },
+        {
+          "words": [
+            "IT",
+            "❤"
+          ]
+        },
+        {
+          "words": [
+            "it",
+            "❤️"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 8,
+        "words": [
+          {
+            "text": "River",
+            "n": 3
+          },
+          {
+            "text": "Café",
+            "n": 2
+          },
+          {
+            "text": "IT",
+            "n": 2
+          },
+          {
+            "text": "কলা",
+            "n": 2
+          },
+          {
+            "text": "❤",
+            "n": 2
+          },
+          {
+            "text": "on time",
+            "n": 1
+          },
+          {
+            "text": "time",
+            "n": 1
+          },
+          {
+            "text": "কাল",
+            "n": 1
+          }
+        ],
+        "left_out": [
+          {
+            "text": "and",
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "why": "with similar, an entry with a blocked word joins no other",
+      "kind": "words",
+      "content": {
+        "similar": true
+      },
+      "blocked": [
+        "café"
+      ],
+      "answers": [
+        {
+          "words": [
+            "cafe"
+          ]
+        },
+        {
+          "words": [
+            "Café"
+          ]
+        },
+        {
+          "words": [
+            "the cafe"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 3,
+        "words": [
+          {
+            "text": "cafe",
+            "n": 2
+          }
+        ],
+        "left_out": [
+          {
+            "text": "Café",
+            "n": 1,
+            "blocked": true
+          }
+        ]
+      }
+    },
+    {
+      "why": "a word that hosts have taken out stays out when words are counted as one more broadly",
+      "kind": "words",
+      "content": {
+        "similar": true
+      },
+      "out": [
+        "The river"
+      ],
+      "answers": [
+        {
+          "words": [
+            "river"
+          ]
+        },
+        {
+          "words": [
+            "the river"
+          ]
+        },
+        {
+          "words": [
+            "road"
+          ]
+        }
+      ],
+      "totals": {
+        "people": 3,
+        "words": [
+          {
+            "text": "road",
+            "n": 1
+          }
+        ],
+        "left_out": [
+          {
+            "text": "river",
+            "n": 2
+          }
+        ]
+      }
     }
   ],
   "words": [

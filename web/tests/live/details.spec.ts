@@ -266,7 +266,7 @@ test('moderating many at once: show all, mark, take a name away, delete', async 
 
     await page.getByRole('tab', { name: 'Shown' }).click();
     const bridge = line(page, 'When does the bridge open?');
-    await bridge.getByRole('button', { name: 'Mark for yourself' }).click();
+    await bridge.getByRole('button', { name: 'Mark with a star' }).click();
     await page.getByRole('tab', { name: 'Marked' }).click();
     await expect(bridge).toBeVisible();
     await expect(line(page, 'Where is the shelter?')).toHaveCount(0);
@@ -580,6 +580,7 @@ test('two hosts lead one session, and each sees what the other does', async ({ h
     const hers = await open(nasima, at(e));
     const page = await open(host, at(e, 'polls', one));
     await button(hers, 'Start How was the morning?').click();
+    await expect(hers).toHaveURL(at(e, 'polls', one));
     await expect(page.getByText('Open for answers')).toBeVisible();
     await button(page, 'Stop taking answers').click();
     await expect(hers.getByText('Locked', { exact: true })).toBeVisible();

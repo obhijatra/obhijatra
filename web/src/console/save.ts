@@ -32,6 +32,13 @@ export async function fetchAndSave(url: string): Promise<void> {
     saveAs(await res.blob(), nameIn(res.headers.get('Content-Disposition') ?? ''));
 }
 
+/** A name for a file, without the marks that Windows, Android and others do not allow in one. */
+export const fileName = (name: string, ending: string): string =>
+    `${name
+        .replace(/[\\/:*?"<>|\p{Cc}\s]+/gu, ' ')
+        .trim()
+        .slice(0, 100)}.${ending}`;
+
 /** Has the browser save something that exists only on this page. */
 export function saveAs(content: Blob, name: string): void {
     const url = URL.createObjectURL(content);

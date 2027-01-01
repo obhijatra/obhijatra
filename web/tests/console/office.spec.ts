@@ -188,6 +188,16 @@ test('The host of a live session in an office learns what a phone needs that doe
     expect((await new AxeBuilder({ page: page as never }).analyze()).violations).toEqual([]);
     await page.screenshot({ path: info.outputPath('live-in-an-office.png'), fullPage: true });
 
+    // The sheet for the wall says the same.
+    await how.getByRole('link', { name: 'Invite people' }).click();
+    const sheet = page.getByRole('article', { name: 'Sheet to print' });
+    await expect(sheet).toContainText(`Or open ${office.server.url}/live/ and enter`);
+    await expect(sheet).toContainText(`open ${office.page}/live/ first`);
+    expect((await new AxeBuilder({ page: page as never }).analyze()).violations).toEqual([]);
+    await page.emulateMedia({ media: 'print' });
+    await page.screenshot({ path: info.outputPath('sheet-in-an-office.png'), fullPage: true });
+    await page.emulateMedia({ media: 'screen' });
+
     const { id } = await owner.call('POST /api/v1/live/{session}/screen', { path: { session: event.id } });
     await page.goto(`/live/screen/#${id}`);
     await expect(page.getByText(`or open ${office.server.url}/live and enter`)).toBeVisible();
@@ -199,5 +209,39 @@ test('The host of a live session in an office learns what a phone needs that doe
     await phone.waitForURL(`${office.server.url}/live/**`);
     await expect(phone.getByText('Village health day')).toBeVisible();
     await phone.context().close();
+    await page.context().close();
+});
+
+test('The sheet for the wall stays on one page, whatever has to stand on it', async ({
+    office,
+    browserName,
+}, info) => {
+    test.skip(browserName !== 'chromium', 'only Chromium makes PDF files in tests');
+    await office.server.setUp();
+    const owner = await Someone.enter(office.server, OWNER.email, OWNER.password);
+    const page = await office.device({
+        ignoreHTTPSErrors: true,
+        baseURL: office.server.url,
+        viewport: SIZES.desktop,
+        storageState: await owner.http.storageState(),
+    });
+    const names = {
+        en: 'Training of village health workers and their supervisors in Gaibandha, 2027',
+        bn: 'গাইবান্ধার গ্রামীণ স্বাস্থ্যকর্মী ও তাঁদের তত্ত্বাবধায়কদের দুই দিনের প্রশিক্ষণ',
+    };
+    for (const language of ['en', 'bn'] as const) {
+        const event = await Event.make(owner, {
+            name: names[language],
+            passcode: 'river-boat',
+            names: 'off',
+            opens_at: Date.now() + 86_400_000,
+        });
+        await owner.call('PATCH /api/v1/me', { body: { language } });
+        await page.goto(`/projects/${event.project}/live/${event.id}/invite`);
+        await expect(page.getByRole('article').locator('.h-sheet-small')).toHaveCount(2);
+        await expect(page.getByRole('article').getByRole('img')).toBeVisible();
+        const pdf = await page.pdf({ path: info.outputPath(`sheet-${language}.pdf`), format: 'A4' });
+        expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g), language).toHaveLength(1);
+    }
     await page.context().close();
 });

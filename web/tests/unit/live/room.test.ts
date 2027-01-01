@@ -15,7 +15,7 @@ import { nextStep, onward } from '@/polls/course';
 import { eventsIn, Follower } from '@/polls/follow';
 import { emptyRoom, KINDS, merged, plainCode, shuffled, spacedCode, toType } from '@/polls/room';
 import { resultsInWords } from '@/polls/results/spoken';
-import { isEmpty, problemWith, tidied } from '@/polls/value';
+import { isEmpty, likeAList, problemWith, tidied } from '@/polls/value';
 import { w } from '@/polls/words';
 
 beforeAll(async () => {
@@ -431,4 +431,22 @@ describe('an answer', () => {
         const ranking = asked('ranking', { rank: 2, options });
         expect(tidied(ranking, { order: ['gone', 'b'] })).toEqual({ order: ['b'] });
     });
+});
+
+it('sees when somebody writes a list and not one idea', () => {
+    for (const text of [
+        '- a well\n- a clinic',
+        '১. কুয়া\n২. ক্লিনিক',
+        '1) a well\n\n2) a clinic',
+        'a\nb\nc\nd',
+    ])
+        expect(likeAList(text), text).toBe(true);
+    for (const text of [
+        '',
+        'A second well',
+        'A well.\nThe first one is far away.',
+        '- a well',
+        '3.5 metres\n2 wells',
+    ])
+        expect(likeAList(text), text).toBe(false);
 });

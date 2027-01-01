@@ -26,6 +26,7 @@ A close comparison of the browser app with the form engine of the phone, and of 
 - After a break the app looks at the connection as soon as the wait is over, and it keeps a wait that the server asked for. One press of "Send now" ends the waits once.
 - News from the office and large files take turns, so neither holds up the other for good on a poor line.
 - The app says what is true: whether only large files are left of a record, whether they wait for Wi-Fi, when it tries again, and that a device was cut off by the office. Nothing is green while something needs a person.
+- A part of the app that the browser loses on the way is asked for again; before, its place on the screen stayed empty until the page was loaded anew.
 - When somebody joins again with an earlier store on the phone, the office's last orders for it are heard before its records are brought over, and a record that had arrived does not stand as not sent.
 
 **Forms from a spreadsheet**
@@ -39,6 +40,27 @@ A close comparison of the browser app with the form engine of the phone, and of 
 - When a person has put a calculation right by hand and an entry is added in the middle, the browser keeps what the person wrote and the Android app works it out anew. What is wanted has not been decided.
 - In the choice filter of a list, `count(${person}[…])` counts the people of all households, in both apps, because the converter writes it so. And where the names stand in a group and the filter asks for something outside of this group, the converter takes the answer of the person who is asked and not of the one who is offered. Put what the filter needs into the same group.
 - The new Bangla wording is a draft. Nothing was tried on a real phone.
+
+## 31 December 2026: live sessions, second part
+
+What was still missing around the event: before it, beside the host, and after it.
+
+**Built**
+
+- **Before:** a sheet to print with the QR code, the code and the address, and the QR code as a file for one's own poster. A page that says whether the network of a room is good enough, at `/live/check/`: how long answers take, whether updates come at once, and whether the connection is encrypted. It cannot say how the network does with a full room.
+- **Helpers:** the new role "Live session helper" (`live.lead`) starts polls, looks at texts first and answers questions, but cannot change polls or see the settings.
+- **In between:** polls that stay open while others come and go; several polls made into one survey; the order of ideas and questions on the screen, also only those with a star; how many people are writing at the moment; a hint when a question was asked already; a hint to write one idea at a time; all questions put aside at once; a picture alone on the screen first; nearly equal words of a cloud counted as one.
+- **After:** figures (who joined, who took part, answers, questions, votes); all results on paper or as PDF; a word cloud as a picture; and a link with which others read chosen results without signing in, for 1 to 90 days or until a host ends it. That page has no names, no own words from surveys, and only polls that nobody can answer any more. The figures of all sessions, of one project or of all, are one file.
+- **For the whole organisation:** the settings of the server say whether new sessions ask for names, and whether hosts can choose otherwise.
+
+**How it is checked**
+
+- Server tests on SQLite and PostgreSQL for each of these, and 31 more tests in a real browser. The pictures of all new pages were looked at in English and Bangla, light and dark, on a phone and on a computer, and as PDF.
+
+**Open**
+
+- Not built, on purpose: joining only with an e-mail address or through another service, add-ins for presentation programs, and anything that needs artificial intelligence. Several rooms at once are several sessions.
+- The Bangla wording is a draft.
 
 ## 31 December 2026: a form builder on the screen
 
@@ -169,7 +191,7 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
-- 87 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
+- 88 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
 - `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
 - **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
 

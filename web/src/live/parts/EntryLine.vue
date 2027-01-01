@@ -274,7 +274,15 @@ const react = (r: string) =>
                     ><IconButton v-bind="trigger" :icon="iconMoreVert" :label="w('own_more')"
                 /></template>
             </Menu>
-            <template v-if="votes && item.state !== 'waiting' && item.state !== 'dismissed'">
+            <!-- Where nobody can vote and nobody has, there is nothing to show. -->
+            <template
+                v-if="
+                    votes &&
+                    (votes.open || up > 0 || down > 0) &&
+                    item.state !== 'waiting' &&
+                    item.state !== 'dismissed'
+                "
+            >
                 <button
                     type="button"
                     :class="['p-vote ui-press', { 'p-vote-on': vote > 0 }]"
