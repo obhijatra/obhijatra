@@ -4,6 +4,7 @@
 package openrosa_test
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -260,4 +261,47 @@ func TestTheListIsReadStrictly(t *testing.T) {
 	if !strings.HasPrefix(string(r.body), `<?xml version="1.0" encoding="UTF-8"?><manifest xmlns="http://openrosa.org/xforms/xformsManifest"><mediaFile`) {
 		t.Errorf("%s", r.body)
 	}
+}
+
+// TestAFormMadeForAnotherServer: an app would send records where such a form says, encrypt them with its key, or
+// delete them by itself. So it gets the form without that part, and the list names the text that it gets.
+func TestAFormMadeForAnotherServer(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		_, a := o.connect(o.karim)
+		const own = `<submission action="https://old.example.org/submission" method="form-data-post" base64RsaPublicKey="MIIBIjANBgkq" orx:auto-send="true" orx:auto-delete="true" xmlns:orx="http://openrosa.org/xforms"/>`
+		form := strings.Replace(fmt.Sprintf(plainForm, "moved", "Moved", "1"), "<bind ", own+"<bind ", 1)
+		o.made(o.project, form)
+		for range 2 { // the second time from what the server remembers
+			list := a.formList()
+			i := slices.IndexFunc(list, func(f listed) bool { return f.FormID == "moved" })
+			r := a.do("GET", list[i].DownloadURL, "", nil)
+			if want := strings.Replace(form, own, "", 1); r.status != http.StatusOK || string(r.body) != want || list[i].Hash != "md5:"+md5Of(r.body) {
+				t.Errorf("%d %s\n%s", r.status, list[i].Hash, r.body)
+			}
+		}
+		instance := "uuid:" + id.Random()
+		a.gives(a.submit(`<data id="moved" version="1"><name>Rina</name><meta><instanceID>`+instance+`</instanceID></meta></data>`), http.StatusCreated, "stored")
+	})
+}
+
+// TestAListThatAFormOnlyReads: an app keeps one copy of a shared list for all forms, and renews it only from files
+// that are marked. So the mark must not depend on whether a form also changes rows.
+func TestAListThatAFormOnlyReads(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		_, a := o.connect(o.karim)
+		reads := strings.Replace(fmt.Sprintf(plainForm, "visits", "Visits", "1"), "<bind ", `<instance id="villages" src="jr://file-csv/villages.csv"/><bind `, 1)
+		o.made(o.project, reads, forms.File{Name: "villages.csv", List: o.list.ID})
+		o.setForm(forms.StatusClosed)
+		list := a.formList()
+		if len(list) != 1 || list[0].FormID != "visits" {
+			t.Fatalf("%+v", list)
+		}
+		m := a.manifest(list[0])["villages.csv"]
+		if m.Type != "entityList" || m.Hash != "md5:"+md5Of(a.fetch(m.DownloadURL)) {
+			t.Errorf("%+v", m)
+		}
+		if said := string(a.fetch(m.IntegrityURL + "?id=" + o.village.ID)); !strings.Contains(said, o.village.ID) {
+			t.Error(said)
+		}
+	})
 }

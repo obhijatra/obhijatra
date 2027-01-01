@@ -46,8 +46,8 @@ type Server struct {
 	// nobody is checked for a user name that does not exist, so that it takes as long as one that does.
 	nobody []byte
 	tries  *recent.Map[bucket]
-	known  *recent.Map[int64]
 	sums   *recent.Map[string]
+	texts  *recent.Map[formText]
 
 	// sending limits how many records come in at the same time, in all and for each phone. large limits how
 	// many large ones are held in memory, and work how many are read and stored, or lists written, at once.
@@ -75,7 +75,7 @@ func New(s *site.Site, records data.Service) (*Server, error) {
 	o := &Server{
 		Site: s, Forms: forms.Service{Site: s}, Records: records, Lists: entities.Service{Site: s},
 		mux: http.NewServeMux(), nonces: nonces{s.Keys.MAC("openrosa nonce")}, nobody: nobody,
-		tries: recent.New[bucket](20_000), known: recent.New[int64](20_000), sums: recent.New[string](20_000),
+		tries: recent.New[bucket](20_000), sums: recent.New[string](20_000), texts: recent.New[formText](20_000),
 		sending: newPlaces(sendingInAll, sendingEach), large: newPlaces(largeInAll, 1),
 		work: make(chan struct{}, max(2, runtime.NumCPU())), patience: 20 * time.Second,
 	}

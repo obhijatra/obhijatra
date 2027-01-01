@@ -23,8 +23,9 @@ type Correction struct {
 	Version string
 	// Reason is kept with the revision. It is required.
 	Reason string
-	// Keep names files of the present revision that the record still uses; Files are new ones, whose
-	// content is already in the file store.
+	// Keep names files of the present revision that have to be there. Every one that the corrected answers name is
+	// kept, also one that arrived after the page was opened. Files are new ones, whose content is already in the
+	// file store.
 	Keep  []string
 	Files []File
 }
@@ -156,7 +157,7 @@ func (s Service) correction(t *store.Tx, sub store.SubmissionRow, c Correction) 
 	}
 	files, err := s.correctedFiles(t, sub, c, rec.Files)
 	return Incoming{Form: store.Form{ID: sub.Form, Project: sub.Project}, Version: store.FormVersion{ID: version}, Schema: schema,
-		Instance: rec.Instance, Replaces: rec.Replaces, XML: c.XML, Record: rec, Files: files, Source: "web"}, err
+		Instance: rec.Instance, Replaces: rec.Replaces, XML: c.XML, Record: rec, Files: files, Source: sourceWeb}, err
 }
 
 // correctedFiles collects the files that the corrected record uses.
@@ -172,6 +173,11 @@ func (s Service) correctedFiles(t *store.Tx, sub store.SubmissionRow, c Correcti
 			return nil, ErrFile
 		}
 		files = append(files, File(had[i]))
+	}
+	for _, f := range had {
+		if slices.Contains(used, f.Name) && !slices.ContainsFunc(files, func(x File) bool { return strings.EqualFold(x.Name, f.Name) }) {
+			files = append(files, File(f))
+		}
 	}
 	if err := CheckFiles(files); err != nil {
 		return nil, err

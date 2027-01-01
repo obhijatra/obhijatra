@@ -22,8 +22,6 @@ const (
 	// 24 random letters that way or any other; this keeps the noise down.
 	triesAtOnce   = 30
 	triesPerMilli = 1.0 / 10_000
-	// knownFor is how long the server remembers from which network a phone has signed in; see blocked.
-	knownFor = 24 * time.Hour
 	// usedEvery is how often the server notes at most that a phone was there.
 	usedEvery = time.Minute
 )
@@ -56,10 +54,6 @@ func (s *Server) identify(r *request) error {
 		return s.ask(r, err, false)
 	}
 	now := s.Site.Clock.Ms()
-	pair := c.username + " " + r.network
-	if s.blocked(r.network, pair, now) {
-		return errTries
-	}
 	var app store.SurveyApp
 	var ended error
 	err = s.Site.DB.Read(r.Context(), func(t *store.Tx) (err error) {
@@ -71,12 +65,12 @@ func (s *Server) identify(r *request) error {
 	switch {
 	case err != nil:
 		return err
+	case app.ID == "" && s.tooMany(r.network, now):
+		return errTries
 	case app.ID == "":
-		s.tries.Change(r.network, func(b *bucket) { b.leak(now); b.wrong++ })
 		return s.ask(r, errWrong, false)
 	}
 	// From here on the password was right. So nothing counts as a wrong try, and the answer can say more.
-	s.known.Change(pair, func(at *int64) { *at = now })
 	if ended != nil {
 		if !errors.Is(ended, errEnded) {
 			return ended
@@ -91,16 +85,16 @@ func (s *Server) identify(r *request) error {
 	return nil
 }
 
-// blocked reports whether too many wrong passwords came from a network. Whole districts can share one address of
-// a mobile network. So a phone that has signed in from there within a day goes on, whatever others do.
-func (s *Server) blocked(network, pair string, now int64) bool {
-	full := false
-	s.tries.Change(network, func(b *bucket) { b.leak(now); full = b.wrong >= triesAtOnce })
-	if !full {
-		return false
-	}
-	at := s.known.Get(pair)
-	return at == 0 || now-at > knownFor.Milliseconds()
+// tooMany notes a wrong try, and reports whether too many came from a network. Whole districts can share one address
+// of a mobile network. So whoever has the right password goes on, whatever others do there.
+func (s *Server) tooMany(network string, now int64) (full bool) {
+	s.tries.Change(network, func(b *bucket) {
+		b.leak(now)
+		if full = b.wrong >= triesAtOnce; !full {
+			b.wrong++
+		}
+	})
+	return full
 }
 
 // find returns the access that a claim proves, or one without an ID. A name that does not exist is checked like

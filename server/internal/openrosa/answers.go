@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/obhijatra/obhijatra/server/internal/blob"
+	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/site"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
@@ -48,15 +49,13 @@ var (
 		bn: "জরিপ অ্যাপ যেভাবে রেকর্ড পাঠায়, এটি সেরকম নয়। কিছুই জমা হয়নি।"}
 	errBroken = answer{status: http.StatusBadRequest, en: "The record did not arrive completely. Send it again.",
 		bn: "রেকর্ডটি পুরোপুরি পৌঁছায়নি। আবার পাঠান।"}
-	errStranger = answer{status: http.StatusBadRequest, en: "A file came along that no answer of the record names. Nothing was stored, so that the phone keeps everything.",
-		bn: "এমন একটি ফাইল এসেছে, রেকর্ডের কোনো উত্তরে যার নাম নেই। ফোনে যেন সব থেকে যায়, তাই কিছুই জমা করা হয়নি।"}
+	errWhich = answer{status: http.StatusBadRequest, en: "The name of a file fits two answers of the record. Nothing was stored, so that the phone keeps everything.",
+		bn: "একটি ফাইলের নাম রেকর্ডের দুটি উত্তরের সঙ্গে মেলে। ফোনে যেন সব থেকে যায়, তাই কিছুই জমা করা হয়নি।"}
 
 	errMayNot = answer{status: http.StatusForbidden, en: "You may not send records for this form. Ask the office if you should. Nothing was stored.",
 		bn: "আপনি এই ফর্মের রেকর্ড পাঠাতে পারেন না। পাঠানোর কথা থাকলে অফিসে জানান। কিছুই জমা হয়নি।"}
 	errClosed = answer{status: http.StatusForbidden, en: "This form does not take records any more. Nothing was stored.",
 		bn: "এই ফর্মে আর রেকর্ড নেওয়া হয় না। কিছুই জমা হয়নি।"}
-	errSealed = answer{status: http.StatusForbidden, en: "The answers to this form have to be end-to-end encrypted, and only Obhijatra's own app can do that. Nothing was stored.",
-		bn: "এই ফর্মের উত্তর এন্ড-টু-এন্ড এনক্রিপ্ট করতে হয়, যা শুধু অভিযাত্রার নিজের অ্যাপ পারে। কিছুই জমা হয়নি।"}
 	errNoForm = answer{status: http.StatusNotFound, en: "This project has no form with this form ID and version. Nothing was stored.",
 		bn: "এই প্রকল্পে এই ফর্ম আইডি ও সংস্করণের কোনো ফর্ম নেই। কিছুই জমা হয়নি।"}
 	errOther = answer{status: http.StatusConflict, en: "A record with this ID is here already, with other answers or files, or from somebody else. Nothing was stored.",
@@ -94,6 +93,8 @@ func answerFor(err error) answer {
 		return errBusy
 	case errors.Is(err, blob.ErrTooLarge), errors.As(err, &tooBig):
 		return errTooLarge
+	case errors.Is(err, data.ErrTooMany):
+		return errTooMany
 	case errors.As(err, &refused) && refused.Code == "no_instance_id":
 		return errNoID
 	case errors.Is(err, xform.ErrRecord), errors.Is(err, store.ErrText), errors.Is(err, store.ErrIDLength):

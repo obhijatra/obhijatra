@@ -67,7 +67,7 @@ type upload struct {
 	version string
 	schema  *xform.Schema
 	// files are in the file store already. Until the record arrives they have the names they came with, and after
-	// that those which the record gives them.
+	// that those which the record gives them. One that no answer names keeps its own.
 	files []data.File
 	// fields are the names of the parts that are no files.
 	fields []string
@@ -164,7 +164,7 @@ func (s *Server) read(r *request, u *upload) (free func(), err error) {
 		return free, errNoRecord
 	}
 	// A file without a name of its own would be taken for a field. Nothing that an answer names may get lost.
-	if slices.ContainsFunc(u.fields, func(f string) bool { _, ok := nameIn(u.record, f); return ok }) {
+	if slices.ContainsFunc(u.fields, func(f string) bool { _, n := nameIn(u.record, f); return n == 1 }) {
 		return free, errNoRecord
 	}
 	return free, nil
@@ -220,11 +220,10 @@ func (s *Server) open(r *request, u *upload) error {
 		return err
 	}
 	for i, f := range u.files {
-		name, ok := nameIn(u.record, f.Name)
-		if !ok {
-			return errStranger
+		var n int
+		if u.files[i].Name, n = nameIn(u.record, f.Name); n > 1 {
+			return errWhich
 		}
-		u.files[i].Name = name
 	}
 	return checkFiles(u.files)
 }
@@ -252,10 +251,18 @@ func (s *Server) formOf(t *store.Tx, r *request, form, version string) (p publis
 		return p, err
 	case !active || !may:
 		return p, errMayNot
-	case p.form.Encryption.Mode == forms.ModeE2EE:
-		return p, errSealed
 	}
 	return p, nil
+}
+
+// objection says why a person has to look at a record before it counts, apart from what package data finds. Such an
+// app cannot seal. It no longer gets a form once that is end-to-end encrypted, but records from before may still be
+// on the phone. Here they are as safe as they can be by now: they have crossed the server.
+func objection(f store.Form) string {
+	if f.Encryption.Mode == forms.ModeE2EE {
+		return reasonNotSealed
+	}
+	return ""
 }
 
 // takes reports whether a form still takes this record. A closed one takes only what belongs to a record that is
@@ -293,11 +300,10 @@ func (s *Server) readFile(r *request, u *upload, p *multipart.Part) error {
 	f := data.File{Name: spelling.Kept(p.FileName()), Type: mediaType(p.Header.Get("Content-Type"))}
 	if u.record != nil {
 		// Checked before taking in the content: there may be a lot of it.
-		name, ok := nameIn(u.record, f.Name)
-		if !ok {
-			return errStranger
+		var n int
+		if f.Name, n = nameIn(u.record, f.Name); n > 1 {
+			return errWhich
 		}
-		f.Name = name
 	}
 	if err := checkFiles(append(slices.Clone(u.files), f)); err != nil {
 		return err
@@ -321,20 +327,24 @@ func checkFiles(files []data.File) error {
 	return nil
 }
 
-// nameIn returns the name that a record has for a file. Apps and the systems of phones do not agree on how a
-// letter such as য় is put together, nor whether IMG.JPG is another file than img.jpg. So where no name is exactly
-// the same, one that looks the same will do, if there is only one.
-func nameIn(rec *xform.Record, file string) (name string, ok bool) {
+// nameIn returns the name that a record has for a file, and how many of its names fit. Apps and the systems of
+// phones do not agree on how a letter such as য় is put together, nor whether IMG.JPG is another file than img.jpg.
+// So where no name is exactly the same, one that looks the same will do, if there is only one.
+//
+// An app sends everything that lies with a record, also what was left over when a question went out of use. So a
+// file that no answer names is kept with the record, under the name it came with. Were it refused, the record could
+// never be sent; were it passed over, the app would delete the only copy.
+func nameIn(rec *xform.Record, file string) (name string, fits int) {
 	if slices.Contains(rec.Files, file) {
-		return file, true
+		return file, 1
 	}
-	n := 0
+	name = file
 	for _, f := range rec.Files {
 		if strings.EqualFold(spelling.Kept(f), spelling.Kept(file)) {
-			name, n = f, n+1
+			name, fits = f, fits+1
 		}
 	}
-	return name, n == 1
+	return name, fits
 }
 
 func mediaType(said string) string {
@@ -387,7 +397,7 @@ func (s *Server) keep(r *request, u upload) (a answer, err error) {
 		out, err = s.Records.Receive(t, now.who, data.Incoming{
 			Form: p.form, Version: p.version, Schema: p.schema, Instance: rec.Instance, Replaces: rec.Replaces,
 			XML: u.xml, Record: rec, Files: u.files, Source: "openrosa", Account: app.Account, Device: app.ID,
-			CompletedAt: endOf(p.schema, rec, s.Site.Clock.Ms()),
+			CompletedAt: endOf(p.schema, rec, s.Site.Clock.Ms()), Quarantine: objection(p.form),
 		})
 		return err
 	})
@@ -406,8 +416,12 @@ func (s *Server) keep(r *request, u upload) (a answer, err error) {
 	return saidStored, nil
 }
 
-// reasonOtherContent is what package data says about a record whose ID is here with something else.
-const reasonOtherContent = "hash_conflict"
+const (
+	// reasonOtherContent is what package data says about a record whose ID is here with something else.
+	reasonOtherContent = "hash_conflict"
+	// reasonNotSealed is the same as for a record of our own app (contracts/osp-v1.md, section 5).
+	reasonNotSealed = "not_encrypted"
+)
 
 // endOf returns when a record was finished, as the form itself notes it, or 0. Forms made with a spreadsheet call
 // that question "end"; the app fills it in. A time that cannot be right counts as unknown.

@@ -40,6 +40,7 @@ import KeyPanel from './KeyPanel.vue';
 import RecordFacts from './RecordFacts.vue';
 import RecordHistory from './RecordHistory.vue';
 import RecordReview from './RecordReview.vue';
+import { fileAddress } from './records';
 import { filesOf, firstAnswers, type ShownRecord, shownKey } from './shown';
 import { fileName, recordTitle } from './titles';
 import { d } from './words';
@@ -219,6 +220,14 @@ async function restore() {
             <Banner v-if="r.missing.length" tone="neutral">
                 {{ d('files_wait', { n: r.missing.length }) }}
             </Banner>
+            <Banner v-if="r.extra.length" tone="neutral">
+                {{ d('files_extra', { n: r.extra.length }) }}
+                <ul class="d-extra">
+                    <li v-for="name in r.extra" :key="name">
+                        <a :href="fileAddress(id, name)" :download="name">{{ name }}</a>
+                    </li>
+                </ul>
+            </Banner>
             <KeyPanel v-if="r.record.sealed && !form.readable" />
         </div>
 
@@ -266,6 +275,13 @@ async function restore() {
 
 .d-notices:not(:empty) {
     margin-block-end: var(--kds-space-24);
+}
+
+.d-extra {
+    margin: var(--kds-space-4) 0 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
 }
 
 .d-record {

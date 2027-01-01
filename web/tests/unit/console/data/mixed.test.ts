@@ -66,6 +66,7 @@ beforeEach(async () => {
         flags: [],
         files: [photo],
         missing: [],
+        extra: [],
         revisions: [revision(1, 'uuid:a', 0)],
         events: [],
         same_instance: [],

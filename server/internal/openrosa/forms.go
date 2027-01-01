@@ -4,6 +4,7 @@
 package openrosa
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/md5" //nolint:gosec // the only hash that these apps know; it only tells them what has changed
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,9 +85,11 @@ func (s *Server) formList(r *request) error {
 		Forms   []formItem `xml:"xform"`
 	}{}
 	for _, o := range found {
-		if o.Hash, err = s.md5Of(r, o.sha); err != nil {
+		text, err := s.textOf(r, o.sha)
+		if err != nil {
 			return err
 		}
+		o.Hash = text.sum
 		list.Forms = append(list.Forms, o.formItem)
 	}
 	writeXML(r.w, http.StatusOK, list)
@@ -135,7 +139,77 @@ func (s *Server) form(r *request) error {
 	if err != nil {
 		return err
 	}
-	return s.sendFile(r, p.version.XFormSHA, "form.xml", "text/xml; charset=utf-8")
+	text, err := s.textOf(r, p.version.XFormSHA)
+	if err != nil {
+		return err
+	}
+	f, err := s.Site.Blobs.Open(p.version.XFormSHA)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	about(r, "form.xml", "text/xml; charset=utf-8")
+	r.w.Header().Set("Content-Length", strconv.FormatInt(text.size, 10))
+	// Whoever gets less than was announced knows that it is not the whole form.
+	if err := text.copy(r.w, f); err != nil && r.Context().Err() == nil {
+		s.Site.Log.Error("sending a form to another survey app broke off", "error", err)
+	}
+	return nil
+}
+
+// formText is a form as these apps get it: without the submission element. That would have them send records to the
+// server for which the form was once made, encrypt them with a key that is not here, or delete them by themselves.
+type formText struct {
+	sum  string
+	size int64
+	cuts []xform.Span
+}
+
+func (x formText) copy(to io.Writer, f io.ReadSeeker) error {
+	at := int64(0)
+	for _, cut := range x.cuts {
+		if _, err := io.CopyN(to, f, cut.From-at); err != nil {
+			return err
+		}
+		if _, err := f.Seek(cut.To, io.SeekStart); err != nil {
+			return err
+		}
+		at = cut.To
+	}
+	_, err := io.Copy(to, f)
+	return err
+}
+
+// textOf finds out how these apps get a form. It is kept, like the sums of files.
+func (s *Server) textOf(r *request, sha string) (formText, error) {
+	if known := s.texts.Get(sha); known.sum != "" {
+		return known, nil
+	}
+	leave, err := s.turn(r)
+	if err != nil {
+		return formText{}, err
+	}
+	defer leave()
+	f, err := s.Site.Blobs.Open(sha)
+	if err != nil {
+		return formText{}, err
+	}
+	defer func() { _ = f.Close() }()
+	whole, err := io.ReadAll(whileThere{r.Context(), f})
+	if err != nil {
+		return formText{}, err
+	}
+	x := formText{size: int64(len(whole)), cuts: xform.Submissions(whole)}
+	h := md5.New() //nolint:gosec // as above
+	for _, cut := range x.cuts {
+		x.size -= cut.To - cut.From
+	}
+	if err := x.copy(h, bytes.NewReader(whole)); err != nil {
+		return formText{}, err
+	}
+	x.sum = hashText(h.Sum(nil))
+	s.texts.Change(sha, func(v *formText) { *v = x })
+	return x, nil
 }
 
 type mediaFile struct {
@@ -156,7 +230,6 @@ func (s *Server) manifest(r *request) error {
 	defer leave()
 	var files []store.FormFile
 	var sums map[string]string
-	var changes func(list string) bool
 	err = s.Site.DB.Read(r.Context(), func(t *store.Tx) error {
 		p, err := s.fetchable(t, r)
 		if err != nil {
@@ -177,9 +250,6 @@ func (s *Server) manifest(r *request) error {
 			}
 			sums[name] = hashText(h.Sum(nil))
 		}
-		changes = func(file string) bool {
-			return slices.ContainsFunc(p.schema.Entities, func(e xform.EntityRule) bool { return e.List == lists[file].Name && (e.Create || e.Update) })
-		}
 		return nil
 	})
 	if err != nil {
@@ -192,14 +262,13 @@ func (s *Server) manifest(r *request) error {
 	base := s.address(r) + Path + "/forms/" + r.PathValue("version")
 	for _, f := range files {
 		m := mediaFile{Filename: f.Name, Hash: sums[f.Name], DownloadURL: base + "/files/" + url.PathEscape(f.Name)}
-		switch {
-		case f.List == "":
-			if m.Hash, err = s.md5Of(r, f.SHA); err != nil {
-				return err
-			}
-		case changes(f.Name):
-			// The app then shows rows that it has made itself before they have come back from here.
+		if f.List != "" {
+			// The app then shows rows that it has made itself before they have come back from here. It keeps one copy
+			// of such a list for all forms, and renews it only from entries like this one. So a form that only reads
+			// the list has it as well: it would get the old copy for ever once the last form that changes rows is gone.
 			m.Type, m.IntegrityURL = "entityList", base+"/rows/"+url.PathEscape(f.Name)
+		} else if m.Hash, err = s.md5Of(r, f.SHA); err != nil {
+			return err
 		}
 		out.Files = append(out.Files, m)
 	}
@@ -373,9 +442,13 @@ func (s *Server) sendFile(r *request, sha, name, mediaType string) error {
 
 // send sends a file. It may hold anything, so a browser must not show it as a page of this server.
 func (s *Server) send(r *request, content io.ReadSeeker, name, mediaType string) {
+	about(r, name, mediaType)
+	http.ServeContent(r.w, r.Request, "", time.Time{}, content)
+}
+
+func about(r *request, name, mediaType string) {
 	h := r.w.Header()
 	h.Set("Content-Type", cmp.Or(mediaType, "application/octet-stream"))
 	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	h.Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(r.w, r.Request, "", time.Time{}, content)
 }

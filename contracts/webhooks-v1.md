@@ -10,7 +10,7 @@ A webhook is a message that the server sends to another program when something h
 | `type` | When |
 |---|---|
 | `record.received` | A record has come in and counts. One that is held back is told when a person has accepted it |
-| `record.changed` | Somebody corrected it, or chose between two versions of it |
+| `record.changed` | Somebody corrected it, chose between two versions of it, or files that were missing have arrived |
 | `record.reviewed` | Its review has a new state |
 | `record.deleted`, `record.restored` | It went to the bin, or came back. A record that turns out to be a correction of another one, and becomes part of that one, is deleted too |
 | `test` | Somebody pressed "Send a test" on the website. It has neither `form` nor `record` in its `data`, and is tried once |
@@ -41,7 +41,7 @@ A webhook belongs to a project and is for all of its forms or for one. It choose
 - `answers` are written as [xform-profile.md](xform-profile.md), section 3 says. A webhook can leave them out, or send only chosen questions. They are missing as well for a record in the bin, which has `deleted_at`, and for an end-to-end encrypted one, which has `"sealed": true` instead.
 - `title` is made from answers, so it is there only when a webhook sends all of them.
 - Of a record that is gone for good by the time the message is sent, or whose form was deleted, there are only the two IDs: `"form": { "id": "…" }, "record": { "id": "…" }`.
-- Files are not sent. A program with a key fetches them over the API.
+- Files are not sent. A program with a key fetches them over the API. A record from another survey app can come in several parts: as long as files that its answers name are not here, the record has `files_missing` with their number, and each part that arrives is told as `record.changed`.
 
 ## 3. Is it real?
 

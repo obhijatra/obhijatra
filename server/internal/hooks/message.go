@@ -61,7 +61,9 @@ type recordNow struct {
 	UpdatedAt   int64  `json:"updated_at"`
 	CompletedAt int64  `json:"completed_at"`
 	DeletedAt   int64  `json:"deleted_at,omitempty"`
-	Sealed      bool   `json:"sealed,omitempty"`
+	// FilesMissing is how many files the answers name that have not arrived yet.
+	FilesMissing int64 `json:"files_missing,omitempty"`
+	Sealed       bool  `json:"sealed,omitempty"`
 
 	Answers json.RawMessage `json:"answers,omitempty"`
 }
@@ -100,7 +102,7 @@ func (s *Service) addRecord(t *store.Tx, h store.Hook, m store.HookMessage, out 
 	}
 	out.Form = &formAbout{f.ID, f.XMLFormID, f.Name, v.Version}
 	out.Record.recordNow = &recordNow{Instance: r.CurrentInstance, Rev: r.Rev, Review: r.Review, Source: r.Source, ReceivedAt: r.ReceivedAt, UpdatedAt: r.UpdatedAt,
-		CompletedAt: r.CompletedAt, DeletedAt: r.DeletedAt, Sealed: r.Mode == "e2ee"}
+		CompletedAt: r.CompletedAt, DeletedAt: r.DeletedAt, FilesMissing: r.FilesMissing, Sealed: r.Mode == "e2ee"}
 	set, err := ReadSettings(h)
 	if err != nil || set.Answers == AnswersNone || r.Data == nil || r.DeletedAt != 0 || r.Quarantine != "" {
 		return err

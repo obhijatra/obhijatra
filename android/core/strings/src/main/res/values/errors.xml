@@ -72,7 +72,7 @@
     <string name="errors_encryption_fixed" formatted="false">The way this form is encrypted cannot be changed any more, because records have been collected with it. Make a new form instead.</string>
     <string name="errors_lists_encrypted" formatted="false">This form adds to or changes shared lists, and end-to-end encryption would hide that from the server. Take the lists out of the form, or leave the encryption off.</string>
     <string name="errors_lists_encrypted_earlier" formatted="false">An earlier version of this form adds to or changes shared lists, and phones may still send records made with it. End-to-end encryption would hide those changes from the server. Make a new form for encrypted records.</string>
-    <string name="errors_odk_encryption" formatted="false">This form uses the older ODK encryption. The server cannot read such records; only the holder of the key can.</string>
+    <string name="errors_odk_encryption" formatted="false">This form holds a key for the older ODK encryption. Obhijatra does not use it, so records are not encrypted with it. For end-to-end encryption go to the page of the form, “Encryption”.</string>
     <string name="errors_list_missing" formatted="false">The project has no list with this name yet. Make the list before people fill in the form.</string>
     <string name="errors_files_missing" formatted="false">The form needs files that are not there yet. Add the files named below.</string>
     <string name="errors_file_is_list" formatted="false">The form takes this file from a shared list, so there is nothing to download here. Open the list instead.</string>

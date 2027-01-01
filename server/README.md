@@ -162,9 +162,10 @@ After that, whoever looks after the devices of a project connects a phone for on
 
 The phone then gets the open forms of that project which the person may fill in, with the rows of shared lists that the person gets. It can neither read records nor open the website. End the access when a phone is lost; from that moment it gets nothing more, and a record that is on its way is refused.
 
-- **A form whose records are end-to-end encrypted** is not in the list of these apps, because they could not seal the answers.
-- **Files.** A request should be at most 10 MB, and the apps divide larger records by themselves. One file may be as large as the settings allow. A file that no answer of the record names is refused together with the record, so that the app does not delete it.
-- **Too many wrong passwords** from one network: the server answers `429` for a while. Phones that have signed in from there within a day go on.
+- **A form whose records are end-to-end encrypted** is not in the list of these apps, because they could not seal the answers. What a phone still has from before is taken and put aside until somebody at the office has looked at it.
+- **Files.** A request should be at most 10 MB, and the apps divide larger records by themselves. One file may be as large as the settings allow. These apps also send files that no answer names any more; the page of the record lists them.
+- **A form that was made for another server** can name that server, or hold a key of its own. The apps get it without that part, so their records come here and are readable.
+- **Too many wrong passwords** from one network: the server answers wrong ones with `429` for a while. Phones with the right password go on.
 - **Behind a proxy**, the lines [above](#who-can-connect) are enough. The app sends its password only to the name that it was set up with, so the proxy has to pass on the `Host` that the visitor used. If it does not listen on port 443, name the whole address with `--url`. It must leave `Authorization` and `WWW-Authenticate` as they are, and the address of each request too: the password is proved together with it. A proxy that asks for a password of its own shuts these apps out.
 - **`--insecure-http`:** the password does not cross the network then, because only Digest is offered, but every form and every answer does, for anyone to read and to change.
 

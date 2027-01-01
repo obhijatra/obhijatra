@@ -178,10 +178,16 @@ func (o *office) publish(form string) (v store.FormVersion) {
 // plain adds a form without lists and files to a project.
 func (o *office) plain(project, xmlID string) (form string, v store.FormVersion) {
 	o.t.Helper()
+	return o.made(project, fmt.Sprintf(plainForm, xmlID, "A &amp; &lt;B&gt;", "1"))
+}
+
+// made adds a form to a project.
+func (o *office) made(project, text string, files ...forms.File) (form string, v store.FormVersion) {
+	o.t.Helper()
 	_, boss := testkit.Person(o.t, o.s, "Boss "+id.New(), "project-manager", project)
-	sha, _, err := o.forms.Upload(ctx, project, strings.NewReader(fmt.Sprintf(plainForm, xmlID, "A &amp; &lt;B&gt;", "1")), forms.By{Who: boss})
+	sha, _, err := o.forms.Upload(ctx, project, strings.NewReader(text), forms.By{Who: boss})
 	o.must(err)
-	f, err := o.forms.Create(ctx, project, "", forms.Draft{XForm: sha}, forms.By{Who: boss})
+	f, err := o.forms.Create(ctx, project, "", forms.Draft{XForm: sha, Files: files}, forms.By{Who: boss})
 	o.must(err)
 	o.read(func(t *store.Tx) (err error) { v, err = t.FormDraft(f.ID); return err })
 	v, err = o.forms.Publish(ctx, f.ID, forms.Publication{Draft: v.UpdatedAt, AcceptWarnings: true, AcceptDangers: true}, forms.By{Who: boss})
@@ -254,11 +260,13 @@ func record(v answers) (instance, document string) {
 }
 
 // find returns the record that has a revision with this instance, or nil.
-func (o *office) find(instance string) *data.Record {
+func (o *office) find(instance string) *data.Record { o.t.Helper(); return o.findIn(o.form, instance) }
+
+func (o *office) findIn(form, instance string) *data.Record {
 	o.t.Helper()
 	var sub string
 	o.read(func(t *store.Tx) error {
-		rs, err := t.RevisionsByInstance(o.form, instance)
+		rs, err := t.RevisionsByInstance(form, instance)
 		if len(rs) > 0 {
 			sub = rs[0].Submission
 		}

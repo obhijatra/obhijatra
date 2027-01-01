@@ -100,7 +100,51 @@ func TestNamesOfFiles(t *testing.T) {
 		}
 		// Nobody guesses which of two files is meant.
 		_, doc := record(answers{Name: "Rina", Photo: "b.jpg", Voice: "B.jpg"})
-		a.gives(a.post(theRecord(doc), photo("B.JPG", "which one?")), http.StatusBadRequest, "no answer of the record names")
+		a.gives(a.post(theRecord(doc), photo("B.JPG", "which one?")), http.StatusBadRequest, "fits two answers")
+		a.gives(a.post(photo("B.JPG", "which one?"), theRecord(doc)), http.StatusBadRequest, "fits two answers")
+	})
+}
+
+// TestFilesLeftOver: an app sends everything that lies with a record, also the photo of a question that went out of
+// use. The record arrives, and so does the file, whatever request brings it.
+func TestFilesLeftOver(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		_, a := o.connect(o.karim)
+		_, b := o.connect(o.mina)
+		for _, parts := range [][]string{{"record", "old.jpg"}, {"old.jpg", "record"}} {
+			instance, doc := record(answers{Name: "Rina", Photo: "a.jpg"})
+			var first []sent
+			for _, p := range parts {
+				if first = append(first, photo(p, "left over")); p == "record" {
+					first[len(first)-1] = theRecord(doc)
+				}
+			}
+			a.gives(a.post(first...), http.StatusCreated, "stored")
+			a.gives(a.post(theRecord(doc), photo("a.jpg", "a"), photo("older.jpg", "left over too")), http.StatusCreated, "stored")
+			a.gives(a.post(theRecord(doc), photo("a.jpg", "a"), photo("old.jpg", "left over")), http.StatusCreated, "stored") // once more
+			a.gives(a.post(theRecord(doc), photo("old.jpg", "another photo")), http.StatusConflict, "is here already")
+			b.gives(b.post(theRecord(doc), photo("new.jpg", "from somebody else")), http.StatusConflict, "is here already")
+			r := o.find(instance)
+			if r.FilesMissing != 0 || len(r.Missing) != 0 || !slices.Equal(r.Extra, []string{"old.jpg", "older.jpg"}) || o.file(r, "old.jpg") != "left over" || o.file(r, "a.jpg") != "a" {
+				t.Errorf("%+v", r)
+			}
+		}
+		if loose := o.unused(); len(loose) != 2 {
+			t.Errorf("files that belong to nothing, apart from those of refused requests: %q", loose)
+		}
+		// Nobody fills the disk that way: a record has 500 files at most, in however many requests they come.
+		_, doc := record(answers{Name: "Rina"})
+		for i := range 3 {
+			many := []sent{theRecord(doc)}
+			for n := range 200 {
+				many = append(many, photo(fmt.Sprintf("%d-%d.jpg", i, n), "x"))
+			}
+			if r := a.post(many...); i < 2 {
+				a.gives(r, http.StatusCreated, "stored")
+			} else {
+				a.gives(r, http.StatusRequestEntityTooLarge, "more files")
+			}
+		}
 	})
 }
 
@@ -124,8 +168,6 @@ func TestRefusedRecords(t *testing.T) {
 			status int
 			words  string
 		}{
-			"a file that no answer names":  {[]sent{theRecord(doc), photo("a.jpg", "a"), photo("b.jpg", "b")}, 400, "no answer of the record names"},
-			"such a file before the rest":  {[]sent{photo("b.jpg", "b"), theRecord(doc)}, 400, "no answer of the record names"},
 			"the same file twice":          {[]sent{theRecord(doc), photo("a.jpg", "a"), photo("a.jpg", "b")}, 400, "not a record"},
 			"a file without a name":        {[]sent{theRecord(two), photo("a.jpg", "a"), {field: "b.m4a", kind: "audio/mp4", content: "b"}}, 400, "not a record"},
 			"a file with a hidden name":    {[]sent{photo("..", "a"), theRecord(doc)}, 400, ""},
@@ -232,18 +274,26 @@ func TestAClosedForm(t *testing.T) {
 	})
 }
 
-// TestEndToEndEncryptedForms: what such an app sends was never sealed, so it must not look as if it had been.
+// TestEndToEndEncryptedForms: what such an app sends was never sealed, so it must not look as if it had been. Once a
+// form is encrypted nobody gets it any more, and what phones still have from before waits for a person.
 func TestEndToEndEncryptedForms(t *testing.T) {
 	eachOffice(t, func(t *testing.T, o *office) {
 		_, a := o.connect(o.karim)
 		form, _ := o.plain(o.project, "private")
-		send := func() reply {
-			return a.post(theRecord(`<data id="private" version="1"><name>Rina</name><meta><instanceID>uuid:` + id.Random() + `</instanceID></meta></data>`))
+		send := func() (string, reply) {
+			instance := "uuid:" + id.Random()
+			return instance, a.post(theRecord(`<data id="private" version="1"><name>Rina</name><meta><instanceID>` + instance + `</instanceID></meta></data>`))
 		}
+		before, r := send()
+		a.gives(r, http.StatusCreated, "The record is stored.")
 		o.seal(form)
-		a.gives(send(), http.StatusForbidden, "end-to-end encrypted")
-		if o.records() != 0 || len(o.unused()) != 0 {
-			t.Errorf("%d records, files %q", o.records(), o.unused())
+		if slices.ContainsFunc(a.formList(), func(f listed) bool { return f.FormID == "private" }) {
+			t.Error("the form is still offered")
+		}
+		after, r := send()
+		a.gives(r, http.StatusCreated, "has to look at it")
+		if one, two := o.findIn(form, before), o.findIn(form, after); one.Quarantine != "" || two.Quarantine != "not_encrypted" || two.Mode != "sealed" {
+			t.Errorf("%q, %q %s", one.Quarantine, two.Quarantine, two.Mode)
 		}
 	})
 }

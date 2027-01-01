@@ -1470,6 +1470,7 @@ export interface RecordDetail {
   made_with: RecordDevice;
   files: RecordFile[];
   missing: string[];
+  extra: string[];
   revisions: RecordRevision[];
   events: RecordEvent[];
   same_instance: string[];

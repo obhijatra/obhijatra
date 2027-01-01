@@ -4,9 +4,12 @@
 package data_test
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/data/datatest"
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
@@ -90,4 +93,68 @@ func TestEditsFromAnotherSurveyApp(t *testing.T) {
 		w.send(w.collector, rec("uuid:5", "", `{}`), "accepted")
 		send("uuid:6", "uuid:5", "quarantined edit_not_allowed")
 	})
+}
+
+// TestFilesAfterACorrection: a record comes in several requests, and somebody at the office corrects it in between.
+// What arrives after that belongs to the corrected record too, and other programs hear of it.
+func TestFilesAfterACorrection(t *testing.T) {
+	each(t, editable, func(w *world) {
+		hook := w.hook(w.project, "", data.HookKinds...)
+		phone := w.surveyApp()
+		who := w.collector.OnSurveyApp(phone.ID, w.project)
+		r := rec("uuid:1", "", `{"name":"Rina","photo":"a.jpg","visit":{"voice":"b.m4a"}}`)
+		r.Files = []string{"a.jpg", "b.m4a", "c.jpg"}
+		send := func(status string, files ...data.File) string {
+			w.t.Helper()
+			in := w.incoming(who, r, files...)
+			in.Source, in.Device = "openrosa", phone.ID
+			out := w.receive(who, in)
+			want(w.t, "status", out.Status, status)
+			return out.Submission
+		}
+		correct := func(instance, replaces string, files []string, c data.Correction) {
+			w.t.Helper()
+			now := rec(instance, replaces, `{"name":"Rina Das","photo":"a.jpg"}`)
+			now.Files = files
+			c.XML, c.Reason = datatest.XML(now), "Name was misspelt"
+			if _, err := w.svc.Correct(ctx, w.scope(w.manager, authz.SubmissionEdit), sub(w, "uuid:1"), c, data.Origin{}); err != nil {
+				w.t.Fatal(err)
+			}
+		}
+		state := func() string {
+			w.t.Helper()
+			got, names := w.get(sub(w, "uuid:1")), []string{}
+			for _, f := range got.Files {
+				names = append(names, f.Name)
+			}
+			return say(got.Rev, got.FilesMissing, strings.Join(names, " "))
+		}
+
+		one := send("accepted", w.file("a.jpg", "a"))
+		want(w.t, "at first", state(), "1 2 a.jpg")
+		// The page of the office was opened before a.jpg had come, so it does not ask to keep it.
+		correct("uuid:2", "uuid:1", []string{"a.jpg", "b.m4a"}, data.Correction{})
+		want(w.t, "corrected", state(), "2 1 a.jpg")
+		want(w.t, "the same record", send("duplicate", w.file("b.m4a", "b"), w.file("c.jpg", "c")), one)
+		want(w.t, "with what came later", state(), "2 0 a.jpg b.m4a")
+		want(w.t, "nothing new", send("duplicate", w.file("b.m4a", "b")), one)
+		want(w.t, "told", w.told(hook), "received 1, changed 2, changed 2")
+
+	})
+}
+
+// sub finds the record with this instance.
+func sub(w *world, instance string) (id string) {
+	w.t.Helper()
+	err := w.s.DB.Read(ctx, func(tx *store.Tx) error {
+		rs, err := tx.RevisionsByInstance(w.form.ID, instance)
+		if err == nil {
+			id = rs[0].Submission
+		}
+		return err
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return id
 }

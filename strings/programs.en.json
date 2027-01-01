@@ -104,7 +104,7 @@
   "hook_events": "Send a message when",
   "hook_events_empty": "Choose at least one.",
   "event_received": "A record has come in",
-  "event_changed": "A record was corrected",
+  "event_changed": "A record was corrected, or files of it that were missing arrived",
   "event_reviewed": "The review of a record has changed",
   "event_deleted": "A record was deleted",
   "event_restored": "A deleted record was brought back",

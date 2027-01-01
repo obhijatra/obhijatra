@@ -2997,6 +2997,7 @@
           "made_with",
           "files",
           "missing",
+          "extra",
           "revisions",
           "events",
           "same_instance",
@@ -3034,7 +3035,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "`missing` are the names of files that have not arrived. `extra` are those that came with a record from another survey app although no answer names them."
+          },
+          "extra": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`missing` are the names of files that have not arrived. `extra` are those that came with a record from another survey app although no answer names them."
           },
           "revisions": {
             "type": "array",

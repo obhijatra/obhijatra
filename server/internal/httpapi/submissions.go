@@ -181,11 +181,14 @@ type RecordDetail struct {
 	Data    json.RawMessage `json:"data"`
 	Flags   []xform.Flag    `json:"flags"`
 	// MadeWith describes the device; it is empty for a record from a website.
-	MadeWith  data.RecordDevice `json:"made_with"`
-	Files     []RecordFile      `json:"files"`
-	Missing   []string          `json:"missing"`
-	Revisions []RecordRevision  `json:"revisions"`
-	Events    []RecordEvent     `json:"events"`
+	MadeWith data.RecordDevice `json:"made_with"`
+	Files    []RecordFile      `json:"files"`
+	// Missing are the names of files that have not arrived. Extra are those that came with a record from another
+	// survey app although no answer names them.
+	Missing   []string         `json:"missing"`
+	Extra     []string         `json:"extra"`
+	Revisions []RecordRevision `json:"revisions"`
+	Events    []RecordEvent    `json:"events"`
 	// SameInstance are the IDs of other records that came with the same instance ID, for a person to
 	// compare. They are the reason "same_instance" of a record that is held back.
 	SameInstance []string `json:"same_instance"`
@@ -636,7 +639,7 @@ func recordOut(s store.SubmissionRow, values map[string]json.RawMessage) RecordO
 }
 
 func recordDetail(rec data.Record) RecordDetail {
-	out := RecordDetail{Record: recordOut(rec.SubmissionRow, nil), Form: rec.Form, Project: rec.Project, Data: rec.Data, Flags: list(rec.Flags), MadeWith: rec.MadeWith, Missing: list(rec.Missing),
+	out := RecordDetail{Record: recordOut(rec.SubmissionRow, nil), Form: rec.Form, Project: rec.Project, Data: rec.Data, Flags: list(rec.Flags), MadeWith: rec.MadeWith, Missing: list(rec.Missing), Extra: list(rec.Extra),
 		Files: make([]RecordFile, len(rec.Files)), Revisions: make([]RecordRevision, len(rec.Revisions)), Events: make([]RecordEvent, len(rec.Events)), SameInstance: list(rec.SameInstance)}
 	for i, f := range rec.Files {
 		out.Files[i] = RecordFile{f.Name, f.Type, f.Size}

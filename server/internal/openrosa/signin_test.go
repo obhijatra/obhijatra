@@ -230,52 +230,53 @@ func TestANonceGrowsOld(t *testing.T) {
 	})
 }
 
+// TestTooManyWrongPasswords: a whole district can share one address, so whoever has the right password gets in from
+// there, whatever a stranger next to them does.
 func TestTooManyWrongPasswords(t *testing.T) {
 	s, c := testkit.Open(t, "")
 	o := newOffice(t, s, c)
 	o.behindProxy()
-	phone, _ := o.connect(o.karim)
+	phone, good := o.connect(o.karim)
 	from := func(password, ip string) *app {
 		a := o.appFor(phone.Username, password)
 		a.header.Set("X-Forwarded-For", ip)
 		a.header.Set("X-Forwarded-Proto", "https")
 		return a
 	}
-	_, right := o.connect(o.karim)
-	_, another := o.connect(o.mina)
-	status := func(a *app) int { return a.do("GET", a.base+"/formList", "", nil).status }
-	known, late, elsewhere := from("", "2001:db8:1:2::1"), from("", "2001:db8:1:2:9::1"), from("", "2001:db8:1:3::1")
-	known.username, known.password = right.username, right.password
-	late.username, late.password = another.username, another.password
-	elsewhere.username, elsewhere.password = another.username, another.password
-	known.formList()
+	try := func(password, ip string) reply {
+		a := from(password, ip)
+		return a.do("GET", a.base+"/formList", "", nil)
+	}
 
 	wrong := 0
-	for i := 0; wrong < 200; wrong++ { // everybody at the other end of one line has the same first half of the address
-		i++
-		if r := status(from("wrong", fmt.Sprintf("2001:db8:1:2::%x", i))); r == http.StatusTooManyRequests {
+	for ; wrong < 200; wrong++ { // everybody at the other end of one line has the same first half of the address
+		if r := try("wrong", fmt.Sprintf("2001:db8:1:2::%x", wrong)); r.status == http.StatusTooManyRequests {
+			if r.header.Get("Retry-After") == "" {
+				t.Errorf("%v", r.header)
+			}
+			good.gives(r, http.StatusTooManyRequests, "too many wrong tries")
 			break
-		} else if r != http.StatusUnauthorized {
-			t.Fatal(r)
+		} else if r.status != http.StatusUnauthorized {
+			t.Fatal(r.status)
 		}
 	}
 	if wrong != 30 {
 		t.Errorf("%d wrong tries were let through", wrong)
 	}
-	if r := late.do("GET", late.base+"/formList", "", nil); r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {
-		t.Errorf("a phone that the server has not seen there: %d %v", r.status, r.header)
-	} else {
-		late.gives(r, http.StatusTooManyRequests, "too many wrong tries")
+	for range 3 {
+		if r := try(good.password, "2001:db8:1:2:9::1"); r.status != http.StatusOK {
+			t.Errorf("the right password from the same address: %d", r.status)
+		}
 	}
-	if got := status(known); got != http.StatusOK {
-		t.Errorf("a phone that has signed in from there: %d", got)
+	if r := try("wrong", "2001:db8:1:2::1"); r.status != http.StatusTooManyRequests {
+		t.Errorf("a wrong one after that: %d", r.status)
 	}
-	if got := status(elsewhere); got != http.StatusOK {
-		t.Errorf("the phone at another address: %d", got)
+	if r := try("wrong", "2001:db8:1:3::1"); r.status != http.StatusUnauthorized {
+		t.Errorf("a wrong one from another address: %d", r.status)
 	}
 	c.Add(10 * time.Second)
-	if got := status(late); got != http.StatusOK {
-		t.Errorf("after a while: %d", got)
+	if a, b := try("wrong", "2001:db8:1:2::1"), try("wrong", "2001:db8:1:2::1"); a.status != http.StatusUnauthorized || b.status != http.StatusTooManyRequests {
+		t.Errorf("after a while: %d, %d", a.status, b.status)
 	}
 }
 
