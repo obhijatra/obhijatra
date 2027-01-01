@@ -88,7 +88,8 @@ CREATE TABLE hooks (
   -- How often in a row the other side could not be reached, and until when to leave it in peace.
   failures {int} NOT NULL DEFAULT 0,
   rest_until {int} NOT NULL DEFAULT 0,
-  -- Messages that were not kept because too many waited.
+  -- How many of its messages wait, and how many were not kept because too many waited.
+  waiting {int} NOT NULL DEFAULT 0,
   missed {int} NOT NULL DEFAULT 0,
   created_at {int} NOT NULL,
   created_by TEXT,
@@ -101,14 +102,17 @@ CREATE TABLE hook_messages (
   id TEXT PRIMARY KEY,
   hook_id TEXT NOT NULL REFERENCES hooks (id),
   kind TEXT NOT NULL,
-  submission_id TEXT NOT NULL,
-  rev {int} NOT NULL,
+  -- The record that it is about, which can be gone by now; both are empty for a test.
+  submission_id TEXT NOT NULL DEFAULT '',
+  form_id TEXT NOT NULL DEFAULT '',
+  rev {int} NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'done', 'failed')),
   attempts {int} NOT NULL DEFAULT 0,
   run_at {int} NOT NULL,
-  -- A try that is on its way holds the message until then.
+  -- A try that is on its way holds the message until then. If the server breaks off, it is sent again after that.
   held_until {int} NOT NULL DEFAULT 0,
-  -- The last answer: its status (0: none came), the start of its text, how long it took, or what went wrong.
+  -- The last answer: its status (0: none came), the start of its text, how long it took, or what went wrong. The
+  -- text comes from the other program and may repeat answers, so it goes when the record goes.
   status {int} NOT NULL DEFAULT 0,
   answer TEXT NOT NULL DEFAULT '',
   problem TEXT NOT NULL DEFAULT '',
@@ -117,5 +121,8 @@ CREATE TABLE hook_messages (
   created_at {int} NOT NULL,
   finished_at {int} NOT NULL DEFAULT 0
 );
-CREATE INDEX hook_messages_due ON hook_messages (run_at) WHERE state = 'waiting';
 CREATE INDEX hook_messages_hook ON hook_messages (hook_id, id);
+CREATE INDEX hook_messages_due ON hook_messages (hook_id, run_at) WHERE state = 'waiting';
+CREATE INDEX hook_messages_held ON hook_messages (hook_id) WHERE held_until > 0;
+CREATE INDEX hook_messages_finished ON hook_messages (finished_at) WHERE finished_at > 0;
+CREATE INDEX hook_messages_submission ON hook_messages (submission_id);

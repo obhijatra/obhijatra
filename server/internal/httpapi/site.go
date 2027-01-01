@@ -113,10 +113,9 @@ func (a *API) siteRoutes() {
 	})
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}
-		q := r.URL.Query()
-		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		before, _ := strconv.ParseInt(r.query("before"), 10, 64)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-			es, names, err := audit.List(t, audit.Query{Before: before, Action: q.Get("action"), Actor: q.Get("actor"), Object: q.Get("object"), Project: q.Get("project"), Limit: 100})
+			es, names, err := audit.List(t, audit.Query{Before: before, Action: r.query("action"), Actor: r.query("actor"), Object: r.query("object"), Project: r.query("project"), Limit: 100})
 			for _, e := range es {
 				out.Entries = append(out.Entries, AuditEntry{e.Seq, e.At, e.ActorKind, e.ActorID, names[e.ActorID], e.Action, e.ObjectKind, e.ObjectID, names[e.ObjectID], e.Project, json.RawMessage(e.Details), e.IP})
 			}

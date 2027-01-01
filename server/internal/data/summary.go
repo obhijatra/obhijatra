@@ -137,7 +137,7 @@ func (s Service) Summarise(ctx context.Context, sc authz.Scope, form string, sq 
 		if q, err = sh.Query(form, sq.RecordSelection, scopes...); err != nil {
 			return err
 		}
-		return out.totals(t, q, sq)
+		return out.totals(t, q, sq, authz.SeesNames(sc.Who(), sc.Project()))
 	})
 	if err != nil || len(sq.Questions) == 0 {
 		return out, err
@@ -186,7 +186,8 @@ func reveals(sel RecordSelection) bool {
 	return sel.Search != "" || sel.Where != nil && inside(*sel.Where)
 }
 
-func (out *Summary) totals(t *store.Tx, q store.SubmissionQuery, sq SummaryQuery) error {
+// totals counts without looking into the answers. sees says whether the names of collectors may be told.
+func (out *Summary) totals(t *store.Tx, q store.SubmissionQuery, sq SummaryQuery, sees bool) error {
 	var err error
 	if out.Reviews, err = t.SubmissionTallies(q, "review"); err != nil {
 		return err
@@ -210,9 +211,11 @@ func (out *Summary) totals(t *store.Tx, q store.SubmissionQuery, sq SummaryQuery
 		return err
 	}
 	people = people[:min(len(people), collectorsMax)]
-	names, err := t.AccountNames(people)
-	if err != nil {
-		return err
+	names := map[string]string{}
+	if sees {
+		if names, err = t.AccountNames(people); err != nil {
+			return err
+		}
 	}
 	for _, p := range people {
 		out.Collectors = append(out.Collectors, CollectorCount{p.Key, names[p.Key], p.Count})

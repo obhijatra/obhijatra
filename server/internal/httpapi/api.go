@@ -6,7 +6,8 @@
 //
 // Every route is declared with route or raw, and must say who may use it. The TypeScript types in
 // web/src/lib/api/types.gen.ts are generated from the declared types: run
-// go test ./internal/httpapi -run TestTypeScript -update after changing them.
+// go test ./internal/httpapi -run TestTypeScript -update after changing them. What other programs may use is
+// described in contracts/api-v1.json, which TestOpenAPI writes in the same way.
 package httpapi
 
 import (
@@ -32,6 +33,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/links"
 	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
@@ -48,6 +50,8 @@ type API struct {
 	Links  *links.Service
 	// Backups makes the backups that somebody asks for.
 	Backups *backup.Runner
+	// Hooks looks after webhooks. Sending their messages is for the program that runs the server.
+	Hooks *hooks.Service
 	// Chores are the small jobs of the server. It may be nil.
 	Chores *ops.Scheduler
 	// Office tells about the certificate that the server made itself, or is nil.
@@ -67,6 +71,8 @@ type API struct {
 	patience time.Duration
 	// look is how often the check runs again while a body arrives or an answer is sent; see guard.
 	look time.Duration
+	// reads is told by tests to watch which parameters of an address a route looks at.
+	reads func(route, parameter string)
 }
 
 // New sets up all routes.
@@ -77,7 +83,7 @@ func NewWith(s *site.Site, audience *live.Service) *API { return newAPI(s, data.
 
 // newAPI is New with a record service of the caller's own, for tests.
 func newAPI(s *site.Site, records data.Service, audience *live.Service) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Links: links.New(s, records), Backups: backup.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
+	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Links: links.New(s, records), Backups: backup.New(s), Hooks: hooks.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.Links.Network = func(r *http.Request) string { return people.Origin{IP: a.ip(r)}.Network() }
 	a.accountRoutes()
 	a.peopleRoutes()
@@ -102,6 +108,8 @@ type Req struct {
 	Who     authz.Principal
 	Account store.Account
 	Session store.Session
+	// Key is set instead of Session when a program asks.
+	Key store.APIKey
 	// Scope is the outcome of the route's permission check. Pass it to store functions.
 	Scope authz.Scope
 	// Project is the project the route is about, if any.
@@ -109,10 +117,34 @@ type Req struct {
 	Origin  people.Origin
 
 	access Access
+	reads  func(route, parameter string)
 }
 
 // Path returns a path parameter.
 func (r *Req) Path(name string) string { return r.PathValue(name) }
+
+// query returns a parameter of the address, "" for one that is not there. A route for programs names those that
+// it reads in ForPrograms.
+func (r *Req) query(name string) string {
+	if r.reads != nil {
+		r.reads(r.Pattern, name)
+	}
+	return r.URL.Query().Get(name)
+}
+
+// queries returns the parameters whose names begin with prefix, by what comes after it.
+func (r *Req) queries(prefix string) map[string]string {
+	if r.reads != nil {
+		r.reads(r.Pattern, prefix)
+	}
+	out := map[string]string{}
+	for name, v := range r.URL.Query() {
+		if rest, ok := strings.CutPrefix(name, prefix); ok {
+			out[rest] = v[0]
+		}
+	}
+	return out
+}
 
 // atMost limits the body to n bytes. A body that says it is longer is refused before any of it is read.
 func (r *Req) atMost(n int64) error {
@@ -134,6 +166,8 @@ type Access struct {
 	confirm bool
 	early   bool
 	secret  bool
+	// program describes the route to programs; nil for one that is not for them.
+	program *Doc
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -172,7 +206,7 @@ const (
 
 // route declares a JSON route. What fn may rely on, and what it must do, is said at guard.
 func route[In, Out any](a *API, pattern string, access Access, fn func(*Req, In) (Out, error)) {
-	a.routes = append(a.routes, routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
+	a.declare(routeInfo{pattern, access, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
 	a.mux.HandleFunc(pattern, a.wrap(access, func(r *Req) error {
 		return a.reply(r, func() (any, error) {
 			var in In
@@ -208,8 +242,16 @@ func (a *API) reply(r *Req, work func() (any, error)) error {
 // raw declares a route that reads or writes something other than JSON, such as a file. A handler that
 // reads the body reads it to its end before it does anything with it: see guard.
 func raw(a *API, pattern string, access Access, fn func(*Req) error) {
-	a.routes = append(a.routes, routeInfo{pattern, access, nil, nil})
+	a.declare(routeInfo{pattern, access, nil, nil})
 	a.mux.HandleFunc(pattern, a.wrap(access, fn))
+}
+
+func (a *API) declare(r routeInfo) {
+	if r.access.program != nil && (r.access.public || r.access.confirm || r.access.secret) {
+		// A program has no password to enter again, and is given no other credentials.
+		panic(r.pattern + " cannot be for programs")
+	}
+	a.routes = append(a.routes, r)
 }
 
 func decode(r *Req, out any) error {
@@ -301,7 +343,7 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 			writeProblem(w, Problem{Status: 500, Code: "internal"})
 		}()
 		out := &answer{ResponseWriter: w}
-		r := &Req{Request: hr, W: out, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access}
+		r := &Req{Request: hr, W: out, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access, reads: a.reads}
 		err := error(Problem{Status: http.StatusBadRequest, Code: "text_invalid"})
 		if goodAddress(hr.URL) {
 			err = a.check(r)
@@ -355,6 +397,9 @@ func (a *API) check(r *Req) error {
 	if err := a.identify(r); err != nil {
 		return err
 	}
+	if r.byKey() {
+		return a.checkKey(r)
+	}
 	if of := r.Header.Get("X-Obhijatra-Person"); of != "" && of != r.Account.ID {
 		return errOtherPerson
 	}
@@ -377,17 +422,19 @@ var errRightsChanged = Problem{Status: http.StatusConflict, Code: "rights_change
 // handler was told about the person must hold too, or its answer is an error.
 func (a *API) still(t *store.Tx, given Req) error {
 	n := given
-	if h := n.Header.Get("Authorization"); h != "" {
-		if err := a.identifyKey(&n, h); err != nil {
+	if n.byKey() {
+		if err := a.loadKey(t, &n); err != nil {
 			return err
 		}
-	} else if err := a.load(t, &n); err != nil {
-		return err
-	}
-	// That the session was not used lately does not count: this request uses it, and a large file or
-	// an export can take longer than people may be away.
-	if a.over(&n) {
-		return errNotSignedIn
+	} else {
+		if err := a.load(t, &n); err != nil {
+			return err
+		}
+		// That the session was not used lately does not count: this request uses it, and a large file or
+		// an export can take longer than people may be away.
+		if a.over(&n) {
+			return errNotSignedIn
+		}
 	}
 	if err := a.decide(t, &n); err != nil {
 		return err
@@ -538,6 +585,11 @@ func (a *API) decide(t *store.Tx, r *Req) (err error) {
 			return err
 		}
 	}
+	if r.byKey() {
+		if err := keyFits(r); err != nil {
+			return err
+		}
+	}
 	r.Scope, err = authz.Decide(r.Who, access.cap, r.Project)
 	if err != nil && r.Project != "" && !authz.Can(r.Who, authz.ProjectRead, r.Project) {
 		// Do not confirm that a project the person cannot see exists.
@@ -557,8 +609,8 @@ func (a *API) confirmed(r *Req) error {
 var errNotSignedIn = Problem{Status: http.StatusUnauthorized, Code: "sign_in"}
 
 func (a *API) identify(r *Req) error {
-	if h := r.Header.Get("Authorization"); h != "" {
-		return a.identifyKey(r, h)
+	if r.byKey() {
+		return a.identifyKey(r)
 	}
 	if err := a.Site.DB.Read(r.Context(), func(t *store.Tx) error { return a.load(t, r) }); err != nil {
 		return err
@@ -572,9 +624,16 @@ func (a *API) identify(r *Req) error {
 	return nil
 }
 
-// seen notes that the session is in use, at most once a minute.
+// seen notes that the session or the key is in use, at most once a minute.
 func (a *API) seen(r *Req) {
 	now := a.Site.Clock.Ms()
+	if r.byKey() {
+		if now-r.Key.LastUsedAt > 60_000 {
+			a.note(r, func(t *store.Tx) error { return t.APIKeyUsed(r.Key.ID, now) })
+			r.Key.LastUsedAt = now
+		}
+		return
+	}
 	if now-r.Session.LastSeenAt > 60_000 && r.Header.Get("X-Obhijatra") != "background" {
 		a.note(r, func(t *store.Tx) error { return t.TouchSession(r.Session.Hash, now) })
 		r.Session.LastSeenAt = now
@@ -657,13 +716,13 @@ func (r *Req) Ctx() context.Context { return r.Context() }
 // idle is after how many milliseconds without use a session ends.
 func (a *API) idle() int64 { return int64(a.Site.Settings().SessionIdleMinutes) * 60_000 }
 
-// note saves something about the session that the request does not depend on. People must be able to
+// note saves something about the session or the key that the request does not depend on. People must be able to
 // look at their data while the disk is full or changes wait. If the time of last use cannot be saved
 // for long, the person is signed out as if they had been away, which is the safe side.
 func (a *API) note(r *Req, fn func(*store.Tx) error) {
 	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 	defer cancel()
 	if err := a.Site.DB.Write(ctx, fn); err != nil && r.Context().Err() == nil {
-		a.Site.Log.Warn("the last use of a session could not be saved", "error", err)
+		a.Site.Log.Warn("the last use of a session or a key could not be saved", "error", err)
 	}
 }

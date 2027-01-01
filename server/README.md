@@ -275,6 +275,14 @@ The server keeps 2 GB of the disk with its data free, so that the database can a
 - **Dead connections.** When a firewall forgets the connections, or the database moves to another computer, they look open but nothing arrives any more. The server asks a connection that was not used for a second whether it still works, and replaces it when there is no answer within 5 seconds. Whoever gets a dead one that was in use a moment before is refused as busy after 30 seconds, and can try again. A new connection gets 10 seconds; `serve` also gives up after that when the database does not answer at all. A page or change that was in the middle at that moment fails after about a minute, and the visitor has to load it again. Until then it keeps its connection. The others go on with new ones, but if such pages have all the connections, which is likely when there are only a few (`--database-connections`), everyone else is refused as busy for that minute. The minute is for a server on Linux; on Windows and macOS the system decides, and it can take many minutes unless the visitor leaves. When changes wait for a dead connection, the log says `this program's own connection to the database seems not to answer`. If it says `this server could not find out for what` instead, no connection for reading was free and answered in time: either they are all in use, or they are dead too.
 - **Your own limits.** The server sets `idle_in_transaction_session_timeout`, `lock_timeout` and the `tcp_keepalives` settings itself, after connecting, so that a pooler such as PgBouncer can stand in between. A value in the address wins, for example `?idle_in_transaction_session_timeout=20s`; a pooler may refuse such an address. `?connect_timeout=30` gives a new connection 30 seconds instead of 10. If the address names several computers, each gets that time. The minute after which the server gives up a dead connection that was in use is fixed.
 
+## Other programs
+
+**Keys.** Somebody with the right "Make keys for other programs" makes a key on their own account. A program sends it with each request (`Authorization: Bearer obk_…`). [`docs/api.md`](../docs/api.md) shows how to begin, with examples, and the server describes every request that a program can make at `/api/v1/openapi.json`, in the format OpenAPI 3.1 that many programs read.
+
+**Webhooks.** A project can tell another program when a record comes in, changes, is reviewed or is deleted. What arrives there, and how that program checks that it is real, is in [`contracts/webhooks-v1.md`](../contracts/webhooks-v1.md). The server sends the messages itself while `serve` runs. It needs a way out to the internet for that, over port 443 or the one in the address, and it never uses a proxy. If the other side cannot be reached, messages wait and are sent later; after ten failures in a row the webhook stops until somebody lets it go on.
+
+Messages go to `https://` addresses on the internet only. For a program on a computer inside your own network, an administrator names that computer in the settings: a name, an address, or a range such as `192.168.1.0/24`.
+
 ## Someone is locked out
 
 Ten wrong passwords in a row lock an account for 15 minutes, and every five more do so again. From the network they came from, the wait grows to 30 minutes and then an hour, at most. That also meets the person who knows the password, if someone else in the same office or on the same mobile network types wrong ones. Signing in from another network helps then, and a new password ends every wait.
@@ -297,6 +305,7 @@ Give a second person the owner role, so that you rarely need this.
 go vet ./... && go test ./...
 OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go test ./...   # also on PostgreSQL
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
+go test ./internal/httpapi -run TestOpenAPI -update                                        # after changing what other programs can use
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
 ```
 

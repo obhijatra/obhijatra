@@ -63,7 +63,7 @@ func (b *browser) try(method string, e example) string {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	r.Header.Set("X-Obhijatra", "1")
+	b.introduce(r)
 	r.Header.Set("Content-Type", kind)
 	res, err := b.c.Do(r)
 	if err != nil {
@@ -114,6 +114,8 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/me/sessions/{session}", example{path: "/api/v1/me/sessions/others"})
 	add("POST /api/v1/me/enrolment", example{path: "/api/v1/me/enrolment", in: EnrolIn{}})
 	add("DELETE /api/v1/me/devices/{device}", example{path: "/api/v1/me/devices/" + w.addDevice(me.ID, "Mine")})
+	add("POST /api/v1/keys", example{path: "/api/v1/keys", in: KeyNew{Name: "Dashboard", Capabilities: []authz.Cap{authz.SubmissionRead}, ExpiresAt: c.Now().AddDate(0, 1, 0).UnixMilli()}})
+	add("DELETE /api/v1/keys/{key}", example{path: "/api/v1/keys/" + w.addKey(me.ID)})
 	add("POST /api/v1/logout", example{path: "/api/v1/logout"})
 
 	karim := w.karim.Account
@@ -167,7 +169,28 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	w.recordExamples()
 	w.liveExamples(me, p)
 	w.backupExamples()
+	w.hookExamples(p)
 	return w
+}
+
+func (w *everything) hookExamples(p string) {
+	const one = "POST /api/v1/hooks/{hook}"
+	in := HookNew{Name: "Office", URL: "https://8.8.8.8/in", Events: []string{"record.received"}, Answers: "all"}
+	w.examples["POST /api/v1/projects/{project}/hooks"] = example{path: p + "/hooks", in: in}
+	w.examples["PUT /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project)), in: HookIn{HookNew: in}}
+	w.examples["DELETE /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project))}
+	for _, what := range []string{"/pause", "/secret", "/test"} {
+		w.examples[one+what] = example{path: hookAt(w.addHook(w.project)) + what}
+	}
+	paused := w.addHook(w.project)
+	paused.Status = store.HookPaused
+	w.tx(func(t *store.Tx) error { return t.SetHookState(paused) })
+	w.examples[one+"/resume"] = example{path: hookAt(paused) + "/resume"}
+	sent := w.addHook(w.project)
+	w.examples[one+"/messages/{message}/again"] = example{path: hookAt(sent) + "/messages/" + w.addHookMessage(sent, store.MessageDone, "") + "/again"}
+	failed := w.addHook(w.project)
+	w.addHookMessage(failed, store.MessageFailed, "")
+	w.examples[one+"/messages/again"] = example{path: hookAt(failed) + "/messages/again"}
 }
 
 func (w *everything) backupExamples() {
@@ -284,7 +307,7 @@ func (w *everything) listExamples(p string) {
 	w.examples["PUT /api/v1/lists/{list}"] = example{path: at, in: ListIn{Title: "Homes", Settings: store.ListSettings{Access: "all", Conflicts: "newest"}}}
 	w.examples["POST /api/v1/lists/{list}/properties"] = example{path: at + "/properties", in: ListPropertiesIn{[]string{"phone"}}}
 	w.examples["DELETE /api/v1/lists/{list}/properties/{property}"] = example{path: at + "/properties/size"}
-	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New"}}
+	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New", Data: map[string]string{"village": "Hat"}}}
 	w.examples["PATCH /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{}), in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["POST /api/v1/lists/{list}/rows/{row}/settle"] = example{path: at + "/rows/" + row(store.Entity{Conflict: true}) + "/settle", in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["DELETE /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{})}

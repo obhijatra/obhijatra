@@ -26,6 +26,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
 	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/logfile"
@@ -324,6 +325,7 @@ func serve(ctx context.Context, args []string) (err error) {
 	var cleaning sync.WaitGroup
 	cleaning.Go(func() { chores.Run(ctx) })
 	cleaning.Go(func() { backups.Run(ctx) })
+	cleaning.Go(func() { hooks.New(s).Run(ctx) })
 	cleaning.Go(func() {
 		for {
 			note.Worries(worries(ctx, s))

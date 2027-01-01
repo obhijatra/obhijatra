@@ -14,7 +14,7 @@ import (
 type SubmissionRow struct {
 	Submission
 	DeletedAt int64
-	// Collector is the name of the person whose record it is.
+	// Collector is the name of the person whose record it is; see authz.SeesNames.
 	Collector string
 	// Files counts the files stored with the current revision.
 	Files int64
@@ -136,6 +136,18 @@ func scanSubmission(scan func(...any) error) (SubmissionRow, error) {
 	return s, err
 }
 
+// named takes out the name of the collector, unless every scope lets whoever asks know it.
+func (s SubmissionRow) named(scopes []authz.Scope) SubmissionRow {
+	if !seesNames(scopes) {
+		s.Collector = ""
+	}
+	return s
+}
+
+func seesNames(scopes []authz.Scope) bool {
+	return !slices.ContainsFunc(scopes, func(sc authz.Scope) bool { return !authz.SeesNames(sc.Who(), sc.Project()) })
+}
+
 // CreateSubmission adds a record. Its first revision is added with AddRevision. A record without a
 // time of completion gets the time it was received, so that lists by that time leave none out.
 func (t *Tx) CreateSubmission(s Submission) error {
@@ -195,7 +207,7 @@ func (t *Tx) SubmissionsByID(ids []string, scopes ...authz.Scope) ([]SubmissionR
 		query, args := t.kind.byID(group, scopes)
 		return t.Rows(query, args, func(scan func(...any) error) error {
 			s, err := scanSubmission(scan)
-			found[s.ID] = s
+			found[s.ID] = s.named(scopes)
 			return err
 		})
 	})
@@ -437,6 +449,9 @@ func (t *Tx) DissolveSubmission(id, into string) error {
 	if _, err := t.Exec(`UPDATE submission_events SET submission_id = ?, n = n - 1000000 WHERE submission_id = ?`, into, id); err != nil {
 		return err
 	}
+	if err := t.forgetHookAnswers(id); err != nil {
+		return err
+	}
 	return t.MustChange(`DELETE FROM submissions WHERE id = ?`, id)
 }
 
@@ -598,6 +613,9 @@ func (t *Tx) PurgeSubmission(form, id string, at int64) ([]string, error) {
 		if _, err := t.Exec(q, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := t.forgetHookAnswers(id); err != nil {
+		return nil, err
 	}
 	return hashes, t.MustChange(`DELETE FROM submissions WHERE id = ? AND form_id = ?`, id, form)
 }

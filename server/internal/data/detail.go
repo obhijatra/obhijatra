@@ -79,6 +79,16 @@ const (
 	differencesBytes = 2 << 20
 )
 
+// nameless takes the names of people out of the history of a record.
+func (r *Record) nameless() {
+	for i := range r.Revisions {
+		r.Revisions[i].AccountName = ""
+	}
+	for i := range r.Events {
+		r.Events[i].AccountName = ""
+	}
+}
+
 // Get returns one record with its history, files and events.
 func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, error) {
 	var out Record
@@ -131,6 +141,9 @@ func (s Service) Get(ctx context.Context, sc authz.Scope, id string) (Record, er
 			if q, ok := sh.FieldIn(out.Version, f.Path); ok {
 				out.Flags[i].Path = q.Path
 			}
+		}
+		if !authz.SeesNames(sc.Who(), sc.Project()) {
+			out.nameless()
 		}
 		if out.Data, err = sh.marked(out.Version, out.Data); err != nil {
 			return err

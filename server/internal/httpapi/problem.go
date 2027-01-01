@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
@@ -20,10 +21,14 @@ import (
 // Problem is an error answer (RFC 9457). The website shows the wording it has for Code; Detail is
 // for logs and developers and never holds secrets or answers.
 type Problem struct {
-	Status int               `json:"status"`
-	Code   string            `json:"code"`
-	Detail string            `json:"detail,omitempty"`
+	Status int `json:"status"`
+	// Code is a word for what went wrong. It keeps its meaning; new ones are added.
+	Code   string `json:"code"`
+	Detail string `json:"detail,omitempty"`
+	// Fields has the codes of the parts that were wrong, by their names, when Code is "invalid".
 	Fields map[string]string `json:"fields,omitempty"`
+	// wait is after how many seconds it makes sense to ask again, where that is not the usual time.
+	wait int
 }
 
 func (p Problem) Error() string { return p.Code + ": " + p.Detail }
@@ -54,6 +59,10 @@ var peopleProblems = map[error]Problem{
 	people.ErrRoleTaken:     Invalid("name", "role_name_taken"),
 	people.ErrName:          Invalid("name", "name_invalid"),
 	people.ErrRole:          Invalid("role", "role_invalid"),
+	people.ErrKeyInvalid:    {Status: 401, Code: "api_key_invalid"},
+	people.ErrKeysFull:      {Status: 409, Code: "too_many_keys"},
+	people.ErrKeyCaps:       Invalid("capabilities", "key_rights"),
+	people.ErrKeyEnd:        Invalid("expires_at", "key_end"),
 }
 
 // problemHooks let feature files add their own error types.
@@ -107,15 +116,18 @@ func writeProblem(w http.ResponseWriter, p Problem) {
 		w.Header().Del(about) // of the file that is not sent after all
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	switch p.Status {
-	case http.StatusTooManyRequests:
-		w.Header().Set("Retry-After", "30")
-	case http.StatusServiceUnavailable:
-		wait := "2"
-		if p.Code == "disk_full" {
-			wait = "600"
-		}
-		w.Header().Set("Retry-After", wait)
+	wait := p.wait
+	switch {
+	case wait > 0:
+	case p.Status == http.StatusTooManyRequests:
+		wait = 30
+	case p.Status == http.StatusServiceUnavailable && p.Code == "disk_full":
+		wait = 600
+	case p.Status == http.StatusServiceUnavailable:
+		wait = 2
+	}
+	if wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
 	}
 	w.WriteHeader(p.Status)
 	_, _ = w.Write(b)

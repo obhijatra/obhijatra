@@ -308,6 +308,9 @@ func HoldsEverything(p Principal) bool {
 	return !slices.ContainsFunc(Every(), func(c Cap) bool { return !siteWide(p, c) })
 }
 
+// Everywhere reports whether p has c in every project there is and will be, for all records.
+func Everywhere(p Principal, c Cap) bool { return siteWide(p, c) }
+
 func siteWide(p Principal, c Cap) bool {
 	if p.Only != nil || p.OnlyProject != "" {
 		return false
@@ -318,4 +321,39 @@ func siteWide(p Principal, c Cap) bool {
 		}
 	}
 	return false
+}
+
+// SeesNames reports whether p may know what the people of a project are called. Whoever reads a record is told
+// who sent it. A program is not: it gets their names only if its key says that it may see the team.
+func SeesNames(p Principal, project string) bool {
+	return p.Kind != "apikey" || Can(p, TeamRead, project)
+}
+
+// WithNeeds adds to caps those that they are useless without, and puts them in the order of the catalogue.
+func WithNeeds(caps []Cap) []Cap {
+	have := map[Cap]bool{}
+	var add func(Cap)
+	add = func(c Cap) {
+		if have[c] {
+			return
+		}
+		have[c] = true
+		for _, n := range byID[c].Needs {
+			add(n)
+		}
+	}
+	for _, c := range caps {
+		add(c)
+	}
+	var out []Cap
+	for _, i := range Catalogue {
+		if have[i.ID] {
+			out = append(out, i.ID)
+			delete(have, i.ID)
+		}
+	}
+	for c := range have {
+		out = append(out, c) // unknown; the caller refuses it
+	}
+	return out
 }

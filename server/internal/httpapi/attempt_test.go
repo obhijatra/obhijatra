@@ -46,7 +46,10 @@ var unnamed = []string{
 	"POST /api/v1/backups/code",               // makes another one, and the one that nobody saw counts for nothing
 	// Makes another one. Nobody saw the password of the first, so nobody can use it, and the list shows it.
 	"POST /api/v1/projects/{project}/survey-apps",
-	"GET /api/v1/backups/{name}", // hands out the file once more, and the audit log says so
+	"POST /api/v1/keys",                     // the same; it stands in the list, where it can be ended
+	"POST /api/v1/projects/{project}/hooks", // the same
+	"POST /api/v1/hooks/{hook}/secret",      // makes another one; those before sign for a day, also the one that nobody saw
+	"GET /api/v1/backups/{name}",            // hands out the file once more, and the audit log says so
 }
 
 // The answer to the first try was lost on the way, so the page asks again. That holds for every route,

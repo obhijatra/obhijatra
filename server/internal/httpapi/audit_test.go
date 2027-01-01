@@ -139,7 +139,7 @@ func (w *world) content() string {
 			return err
 		}
 		for _, table := range tables {
-			if table == "sessions" || table == "attempts" {
+			if table == "sessions" || table == "attempts" || table == "api_keys" {
 				continue
 			}
 			var columns, rows []string

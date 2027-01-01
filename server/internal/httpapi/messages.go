@@ -83,7 +83,7 @@ func (a *API) messageRoutes() {
 	// before is the ID of the last message of the page before.
 	route(a, "GET /api/v1/projects/{project}/messages", Project(authz.MessageSend, InPath), func(r *Req, _ None) (out MessagePage, err error) {
 		out.Messages = []MessageOut{}
-		before := r.URL.Query().Get("before")
+		before := r.query("before")
 		if before != "" && !id.Valid(before) {
 			return out, Invalid("before", "cursor_invalid")
 		}

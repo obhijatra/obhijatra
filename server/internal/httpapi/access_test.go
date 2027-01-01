@@ -24,6 +24,7 @@ var publicRoutes = []string{
 	"POST /api/v1/login",
 	"POST /api/v1/invitation",
 	"POST /api/v1/invitation/accept",
+	"GET /api/v1/openapi.json",
 }
 
 // Routes that need only a signed-in person, because they are about that person, or filter by rights.
@@ -42,6 +43,9 @@ var signedInRoutes = []string{
 	"POST /api/v1/me/enrolment",
 	"GET /api/v1/me/devices",
 	"DELETE /api/v1/me/devices/{device}",
+	"GET /api/v1/keys",
+	"POST /api/v1/keys",
+	"DELETE /api/v1/keys/{key}",
 	"GET /api/v1/projects",
 	"GET /api/v1/roles",
 	"GET /api/v1/licences",
@@ -54,6 +58,7 @@ var confirmedRoutes = []string{
 	"POST /api/v1/me/second-step",
 	"DELETE /api/v1/me/second-step",
 	"POST /api/v1/me/enrolment",
+	"POST /api/v1/keys",
 	"POST /api/v1/people",
 	"PUT /api/v1/people/{person}",
 	"POST /api/v1/people/{person}/link",
@@ -75,6 +80,9 @@ var confirmedRoutes = []string{
 	"POST /api/v1/devices/{device}/commands",
 	"POST /api/v1/projects/{project}/devices/{device}/commands",
 	"POST /api/v1/projects/{project}/survey-apps",
+	"POST /api/v1/projects/{project}/hooks",
+	"PUT /api/v1/hooks/{hook}",
+	"POST /api/v1/hooks/{hook}/secret",
 	"PUT /api/v1/backups/settings",
 	"POST /api/v1/backups/code",
 	"POST /api/v1/backups/code/kept",

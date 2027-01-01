@@ -84,6 +84,16 @@ var formats = map[string]struct{ ending, mediaType string }{
 	"media":   {"-media.zip", "application/zip"},
 }
 
+// Types returns the media types that exports can have.
+func Types() []string {
+	var out []string
+	for _, f := range formats {
+		out = append(out, f.mediaType)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // Prepare checks the options against the form. The person needs the right to export and the right
 // to read, and gets only the rows that both allow.
 func (s Service) Prepare(ctx context.Context, sc authz.Scope, form string, o Options) (*Job, error) {
