@@ -69,6 +69,8 @@ beforeEach(async () => {
         revisions: [revision(1, 'uuid:a', 0)],
         events: [],
         same_instance: [],
+        link_name: '',
+        link_person: '',
     };
     const blob = '1'.repeat(64);
     const again = { ...photo, sha256: await sha256(bytes('photo')), blob };

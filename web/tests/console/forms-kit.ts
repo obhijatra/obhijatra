@@ -109,6 +109,8 @@ export interface Ask {
     image?: string;
     /** Rules, as the bind has them: `relevant="…"`. */
     rules?: string;
+    /** Asks for a file of this kind, such as `application/*`. */
+    media?: string;
 }
 
 /** An XForm with these questions, as the converter would write it. */
@@ -119,13 +121,14 @@ export function xform(id: string, version: string, title: string, asks: readonly
         return `<label ref="jr:itext('${at}')"/>`;
     };
     const lists: string[] = [];
-    const body = asks.map(({ name, label, bangla, choices, from, image }) => {
+    const body = asks.map(({ name, label, bangla, choices, from, image, media }) => {
         const at = `ref="/data/${name}"`;
         const l = say(name, label, bangla, image);
         if (from) {
             lists.push(`<instance id="${name}" src="jr://file-csv/${from}"/>`);
             return `<select1 ${at}>${l}<itemset nodeset="instance('${name}')/root/item"><value ref="name"/><label ref="label"/></itemset></select1>`;
         }
+        if (media) return `<upload ${at} mediatype="${media}">${l}</upload>`;
         if (!choices) return `<input ${at}>${l}</input>`;
         const items = choices.map(
             ([value, en, bn]) =>

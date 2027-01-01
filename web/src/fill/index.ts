@@ -10,6 +10,7 @@ import { defineAsyncComponent } from 'vue';
 
 /** Opens a form and shows <FormFiller>, or <RecordView> for `mode: 'view'`. Takes the props of both. */
 export const OpenForm = defineAsyncComponent(() => import('./OpenForm.vue'));
+export { fetchParts } from './ahead';
 export { openForm, openingProblem, type FormSource, type OpenedForm } from './open';
 export type { TileSource } from './map/project';
 export type { Correction } from './FormFiller.vue';

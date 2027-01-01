@@ -10,7 +10,7 @@ import Code from './parts/Code.vue';
 import Join from './parts/Join.vue';
 import { joined, live } from './state';
 import { liveErrorText } from './wording';
-import { fetched } from './fetched';
+import { fetched } from '@/lib/fetched';
 
 // The form for joining comes first and is small. The rest is fetched at once, while somebody reads that.
 const later = fetched(() => import('./parts/Room.vue'));

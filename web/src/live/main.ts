@@ -9,7 +9,7 @@ import { errors } from '@/lib/i18n/errors';
 import { w } from '@/polls/words';
 import { startAppearance } from '@/ui/theme/theme';
 import App from './App.vue';
-import { fetched, patiently } from './fetched';
+import { fetched, patiently } from '@/lib/fetched';
 import { start } from './state';
 
 // The page of a participant at /live/#<code>, and the screen in the room at /live/screen/#<link>.

@@ -53,10 +53,12 @@ export default defineConfig({
                 live: here('./live/index.html'),
                 office: here('./office/index.html'),
                 sw: here('./src/collect/sw.ts'),
+                formsw: here('./src/publicform/sw.ts'),
             },
             output: {
-                // Its address decides which pages it serves, so it has one of its own that never changes.
-                entryFileNames: ({ name }) => (name === 'sw' ? 'collect/sw.js' : 'assets/[name]-[hash].js'),
+                // The address of a service worker decides which pages it serves, so each has one that never changes.
+                entryFileNames: ({ name }) =>
+                    ({ sw: 'collect/sw.js', formsw: 'f/sw.js' })[name] ?? 'assets/[name]-[hash].js',
             },
         },
     },
@@ -67,6 +69,8 @@ export default defineConfig({
             '/api': 'http://127.0.0.1:8080',
             '/osp': 'http://127.0.0.1:8080',
             '/live/v1': 'http://127.0.0.1:8080',
+            '/public/v1': 'http://127.0.0.1:8080',
+            '/openrosa': 'http://127.0.0.1:8080',
         },
         // The wording (strings/) and the design tokens live beside web/, not in it.
         fs: { allow: ['..'] },
