@@ -151,6 +151,9 @@ test('Bangla has one word and one spelling for one thing', () => {
         const [en, bn] = [texts(area, 'en'), texts(area, 'bn')];
         for (const key of Object.keys(en).filter((k) => /\breject/i.test(en[k]!)))
             expect(bn[key], `${area}.${key}`).toMatch(/^(?!.*বাতিল).*প্রত্যাখ্যা/);
+        // So does the one that undoes changes, and whoever mixes them up loses what they wrote.
+        for (const key of Object.keys(en).filter((k) => /^undo\b/i.test(en[k]!)))
+            expect(bn[key], `${area}.${key}`).not.toContain('বাতিল');
     }
 });
 

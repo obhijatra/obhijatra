@@ -43,11 +43,11 @@ const tag = computed(() => `h${Math.min(props.level, 6)}`);
                 class="fill-record-line"
             >
                 <div class="fill-record-question">
-                    <p class="ui-muted" v-bind="fill.speech.value">
+                    <p class="ui-muted fill-title" v-bind="fill.speech.value" :dir="fill.dirOf(node)">
                         <FormText :text="node.label?.plain ? node.label : t('no_label')" />
                     </p>
                     <AnswerView v-if="node.kind === 'question'" :question="node" />
-                    <p v-else class="fill-answer">{{ workedOut(node.value ?? '') }}</p>
+                    <p v-else class="fill-answer" dir="auto">{{ workedOut(node.value ?? '') }}</p>
                 </div>
                 <div v-if="node.kind === 'question' && $slots.beside" class="fill-record-beside">
                     <slot name="beside" :question="node" />
@@ -62,8 +62,9 @@ const tag = computed(() => `h${Math.min(props.level, 6)}`);
                     :is="tag"
                     v-if="headingOf(node)"
                     :id="`${elementOf(node)}-label`"
-                    :class="level < 4 ? 'ui-title-s' : 'ui-label'"
+                    :class="['fill-title', level < 4 ? 'ui-title-s' : 'ui-label']"
                     v-bind="fill.speech.value"
+                    :dir="fill.dirOf(node)"
                 >
                     <FormText :text="headingOf(node)" />
                 </component>

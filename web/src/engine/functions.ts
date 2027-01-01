@@ -26,6 +26,8 @@ const KNOWN = new Set(
 
 /** Written into forms here, after what they ask for is checked: a form itself cannot use it. */
 export const FROM_QUESTION = 'from-question';
+/** In the same way: what chance gave stays when a record is opened again. */
+export const DRAWN_BEFORE = 'drawn-before';
 
 const YES_OR_NO = new Set(
     `boolean boolean-from-string checklist contains empty ends-with false geofence is-selected lang not regex
@@ -85,7 +87,11 @@ function isYesOrNo(e: Expression): boolean {
 
 /** Whether a function gives this argument on as it is. */
 function givesOn(name: string, at: number): boolean {
-    return name === 'coalesce' || name === 'once' || (name === 'if' && at > 0);
+    return (
+        ['coalesce', 'once'].includes(name) ||
+        (name === 'if' && at > 0) ||
+        (name === 'indexed-repeat' && at === 0)
+    );
 }
 
 /** Whether an expression can say yes or no, perhaps in one branch of `if()` only. */
@@ -108,7 +114,6 @@ export function canGiveNumber(e: Expression, ref: string, isNumber: (field: stri
         case 'binary':
             return ['+', '-', '*', 'div', 'mod'].includes(e.operator);
         case 'call':
-            if (e.name === 'indexed-repeat') return e.args[0] !== undefined && can(e.args[0]);
             return NUMBERS.has(e.name) || e.args.some((a, at) => givesOn(e.name, at) && can(a));
         case 'path': {
             const own = fromHere(e);
@@ -383,11 +388,33 @@ export class RuleWriter {
                 continue;
             }
             const at = e.head ? null : pathFrom(place.at, plain);
-            steps.push(this.read(step, { at, inPredicate: true, ofAll: false }));
+            const inside = { at, inPredicate: true, ofAll: false };
+            steps.push(this.whichOne(step, this.read(step, inside), inside));
         }
         const head = e.head && this.read(e.head, { ...place, ofAll: true });
         const read = { ...e, head, steps };
         return this.inOwnEntry(read, place) ?? (head ? read : this.localised(read, place));
+    }
+
+    /**
+     * `person[if(${n} > 1, ${n}, 1)]` is the entry with that number. To the engine the field that `if()` gives on is
+     * something that is there, so that all entries would be meant.
+     */
+    private whichOne(rule: Expression, read: Expression, place: Place): Expression {
+        if (rule.kind === 'brackets') return this.whichOne(rule.inside, read, place);
+        return rule.kind === 'call' && !NUMBERS.has(rule.name) && this.isNumber(rule, place)
+            ? call('number', read)
+            : read;
+    }
+
+    private isNumber(e: Expression, place: Place): boolean {
+        if (e.kind === 'brackets') return this.isNumber(e.inside, place);
+        if (e.kind !== 'call' || NUMBERS.has(e.name)) return canGiveNumber(e, '', () => false);
+        const given = e.args.filter((_, at) => givesOn(e.name, at));
+        return (
+            given.length > 0 &&
+            given.every((a) => this.isNumber(a, place) || this.contentOf(a, place) === 'number')
+        );
     }
 
     /**
@@ -508,6 +535,17 @@ export function wrongPattern(text: string): { pattern: string; reason: string } 
         return e;
     });
     return wrong;
+}
+
+/** A calculation by chance, so that a record that is opened again keeps what it has; see library.ts. */
+export function keepingDraws(text: string): string {
+    const rule = parseExpression(text);
+    let isDrawn = false;
+    mapExpression(rule, (e) => {
+        isDrawn ||= e.kind === 'call' && (e.name === 'random' || e.name === 'uuid');
+        return e;
+    });
+    return isDrawn ? writeExpression(call(DRAWN_BEFORE, rule)) : text;
 }
 
 /** Functions, and the operator `|`, that would come to nothing. */

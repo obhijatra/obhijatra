@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { type FunctionalComponent, h, type VNodeChild } from 'vue';
+import { type FunctionalComponent, h, inject, type VNodeChild } from 'vue';
 import type { Text, TextNode, TextStyle } from '@/engine/types';
 import { scheme } from '@/ui/theme/theme';
+import { FILL } from '../context';
 
 // The form's own words with their formatting. Everything is drawn from the pieces the engine layer gives, so
 // no HTML from a form ever reaches the page.
@@ -47,6 +48,9 @@ function draw(node: TextNode): VNodeChild {
     }
 }
 
+/** Marks the form's own words with their language. Plain text is ours, or what somebody has typed. */
 export const FormText: FunctionalComponent<{ text: Text | string | null | undefined }> = ({ text }) =>
-    h('span', { class: 'fill-text' }, typeof text === 'string' ? text : text?.nodes.map(draw));
+    typeof text === 'string'
+        ? h('span', { class: 'fill-text', dir: 'auto' }, text)
+        : h('span', { class: 'fill-text', ...inject(FILL, null)?.speech.value }, text?.nodes.map(draw));
 FormText.props = ['text'];

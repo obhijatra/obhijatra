@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page, Request } from '@playwright/test';
 import { Village } from './collector';
-import { correct, find, test, twins } from './fieldwork';
+import { correct, find, review, test, twins } from './fieldwork';
+import { Phone, publish, visit, visitForm } from './phone';
 import { askForPassword, expect, PASSWORD, sideways } from './site';
 
 // The records of a form: the table, one record, reviewing, correcting, two versions, what was put
@@ -108,6 +109,27 @@ test('Records are searched, filtered and sorted, and the address keeps it', asyn
     await remove.click();
     await expect.poll(() => rows(page).count()).toBeGreaterThan(total);
 
+    // Who collected a record is a filter like any other, and it goes along to the file.
+    const all = await find(owner, field.form, '');
+    const hers = all.filter((r) => r.collector === 'Rina Das').length;
+    expect(hers).toBeGreaterThan(2);
+    expect(hers).toBeLessThan(all.length);
+    await button(page, 'Add a filter').click();
+    await dialog.getByRole('combobox', { name: 'What to filter by' }).fill('collected by');
+    await page.getByRole('option', { name: /^Collected by/ }).click();
+    await dialog.getByRole('button', { name: 'Show these records' }).click();
+    await expect(dialog.getByText('Tick at least one answer.')).toBeVisible();
+    await dialog.getByRole('checkbox', { name: 'Rina Das' }).check();
+    await dialog.getByRole('button', { name: 'Show these records' }).click();
+    const collected = button(page, 'Remove the filter “Collected by: Rina Das”');
+    await expect(collected).toBeVisible();
+    await expect(rows(page)).toHaveCount(hers);
+    await expect(rows(page).filter({ hasText: 'Rina Das' })).toHaveCount(hers);
+    await page.getByRole('link', { name: 'Export' }).click();
+    await expect(button(page, `Export ${hers} records`)).toBeVisible();
+    await page.goBack();
+    await collected.click();
+
     // What was typed counts also for whoever does not wait for the table.
     await page.getByLabel('Search by name or ID').fill('farida');
     await page.getByRole('link', { name: 'Charts' }).click({ delay: 100 });
@@ -140,8 +162,22 @@ test('A record shows its answers in the order of the form, with groups, repeats 
     await picture.scrollIntoViewIfNeeded();
     await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(320);
     await answers.getByRole('button', { name: 'Show the picture large: Photo of the house' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.keyboard.press('Escape');
+    // One file can be saved by itself, from the large picture or from the line below it.
+    const large = page.getByRole('dialog');
+    for (const save of [
+        large.getByRole('link', { name: 'Save the file' }),
+        answers.getByRole('link', { name: /^house-\d+\.png · / }),
+    ]) {
+        const saving = page.waitForEvent('download');
+        await save.click();
+        const file = await saving;
+        expect(file.suggestedFilename()).toMatch(/^house-\d+\.png$/);
+        expect(readFileSync(await file.path()).subarray(0, 8)).toEqual(
+            Buffer.from('89504e470d0a1a0a', 'hex'),
+        );
+        if (await large.isVisible()) await page.keyboard.press('Escape');
+        await expect(large).toBeHidden();
+    }
     const sound = answers.locator('audio');
     await sound.evaluate((a: HTMLAudioElement) => a.load());
     await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.networkState)).not.toBe(3);
@@ -615,6 +651,32 @@ test('A record with the ID of another one is compared with it, and then refused'
     await expect(page.getByText('Another record with the same ID is here')).toHaveCount(0);
 });
 
+test('Whoever was switched off keeps their name on what they sent and decided', async ({ open, owner }) => {
+    const { id: project } = await owner.project('People who left');
+    const form = await publish(owner, project, 'Household visit', visitForm);
+    const phone = await Phone.connect(owner, project, 'Jahanara Begum');
+    await phone.send(form, [visit(1)]);
+    const checker = await owner.colleague(
+        { name: 'Kamal Hossain', roles: [{ role: 'data-manager', rows: everything }] },
+        project,
+    );
+    const [record] = await find(owner, form, '');
+    await review(checker, form, [record!.id], 'has_issues', 'How many people eat here?');
+    for (const person of [phone.person, checker.me.id]) {
+        const page = await open(owner, `/people/${person}`);
+        await button(page, 'Switch off').click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Switch off' }).click();
+        await expect(page.getByText('This account is switched off.')).toBeVisible();
+    }
+
+    const page = await open(owner, `/projects/${project}/data/${form}`);
+    await expect(rows(page)).toContainText('Jahanara Begum');
+    await rows(page).getByRole('link').first().click();
+    await expect(page.getByRole('region', { name: 'Details' })).toContainText('Jahanara Begum');
+    const sentBack = page.getByRole('region', { name: 'History' }).getByRole('listitem');
+    await expect(sentBack.filter({ hasText: 'How many people eat here?' })).toContainText('Kamal Hossain');
+});
+
 test('A deleted record waits in the bin, comes back, or is deleted for good with the password', async ({
     open,
     owner,
@@ -768,16 +830,16 @@ test('Without a connection the page says so and goes on when it is back', async 
     await page.getByLabel('Search by name or ID').fill('rahima');
     await expect(button(page, 'Try again').first()).toBeVisible();
     await page.context().setOffline(false);
-    const found = page
-        .getByRole('table')
-        .getByRole('link', { name: /Rahima/ })
-        .first();
+    // The rows from before the search stay until the answer comes.
+    const others = rows(page).filter({ hasNotText: /Rahima/ });
+    expect(await others.count()).toBeGreaterThan(0);
     // The page can also go on by itself before anybody presses.
     await expect(async () => {
         const again = button(page, 'Try again').first();
         if (await again.isVisible()) await again.click({ timeout: 2000 });
-        await expect(found).toBeVisible({ timeout: 5000 });
+        await expect(others).toHaveCount(0, { timeout: 5000 });
     }).toPass();
+    await expect(rows(page).first()).toBeVisible();
 });
 
 test('Reviewing works with the keyboard alone', async ({ open, owner, field }) => {

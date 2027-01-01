@@ -189,6 +189,40 @@ export function mapExpression(e: Expression, change: (e: Expression) => Expressi
     }
 }
 
+function shortStep(step: string): string {
+    if (step === 'parent::node()') return '..';
+    if (step === 'self::node()') return '.';
+    return step.replace(/^child::/, '').replace(/^attribute::/, '@');
+}
+
+/** The same with `child::age` as `age`, `parent::node()` as `..` and `self::node()` as a dot. */
+export function withShortSteps(e: Expression): Expression {
+    return mapExpression(e, (part) => {
+        if (part.kind !== 'path') return part;
+        return { ...part, steps: part.steps.map((s) => (typeof s === 'string' ? shortStep(s) : s)) };
+    });
+}
+
+/**
+ * Whether a rule goes through the record in a way that JavaRosa does not know, such as `//age`, `ancestor::hh` or
+ * `text()`. Expects short steps.
+ */
+export function takesOtherWays(e: Expression): boolean {
+    let found = false;
+    mapExpression(e, (part) => {
+        if (part.kind !== 'path') return part;
+        found ||= part.steps.some((s) => typeof s === 'string' && /^\/\/|^@\*|::|\(/.test(s));
+        found ||= part.steps.some((step, i) => step === '*' && !(isInList(part) && i === ROWS));
+        return part;
+    });
+    return found;
+}
+
+/** The place of the star in `instance('villages')/root/*`, the only one that JavaRosa knows: the rows of a list. */
+const ROWS = ['/', 'root', '/'].length;
+const isInList = ({ head }: Extract<Expression, { kind: 'path' }>) =>
+    head?.kind === 'call' && head.name === 'instance';
+
 /** A field seen from one place in a record: `/data/person/age` from `/data/person[2]/name` is `/data/person[2]/age`. */
 export function seenFrom(place: string, path: string): string {
     const here = place.split('/');

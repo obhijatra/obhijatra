@@ -168,6 +168,7 @@ speed violations count | speeders | | | | | | |
 audio audit | recording | | p=10;s=0-60;d=60 | | | | |
 geopoint | here | Where are you? | background | | | | | 10
 text | phone | Phone | numbers_phone | | yes | 5 | |
+text | price | Price | numbers_decimal | | yes | | |
 integer | income | Income | show_formatted | | yes | | ${phone} != '' |
 calculate_here | half | | | ${income} div 2 | | | |
 select_one abc | often | How often? | quickcompact-3 | | | | |
@@ -188,18 +189,19 @@ comments | notes | | | | | | |
             "scto_background_geopoint@survey!D6",
             "scto_column@survey!F1",
             "scto_column@survey!G1",
-            "scto_calculate_here@survey!A9",
-            "scto_appearance@survey!D10",
-            "scto_accuracy@survey!I15",
+            "scto_calculate_here@survey!A10",
+            "scto_appearance@survey!D11",
+            "scto_accuracy@survey!I16",
         ),
-        warnings=("type_left_out@survey!A4", "randomize_fixed_choices@survey!D13"),
+        warnings=("type_left_out@survey!A4", "randomize_fixed_choices@survey!D14"),
         twin={
             "survey": """
 type | name | label | appearance | calculation | relevance | parameters
 start | starttime | | | | |
 audit | audit | | | | |
 start-geopoint | here | | | | |
-text | phone | Phone | numbers | | |
+text | phone | Phone | numbers numbers-phone | | |
+text | price | Price | numbers numbers-decimal | | |
 integer | income | Income | thousands-sep | | ${phone} != '' |
 calculate | half | | | ${income} div 2 | |
 select_one abc | often | How often? | columns-3 no-buttons quick | | |

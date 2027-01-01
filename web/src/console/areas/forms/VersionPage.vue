@@ -19,6 +19,7 @@ import { useAsync } from '@/ui/use/async';
 import PageSection from '../../parts/PageSection.vue';
 import { useProject } from '../../project';
 import { useTitle } from '../../title';
+import { saveLinked } from '../../save';
 import { partOf } from './parts';
 import { iconOf } from './files';
 import { useForm, versionText } from './form';
@@ -140,6 +141,7 @@ async function make(): Promise<boolean> {
                                 :href="part('source')"
                                 :label="f('download_what', { name: f('spreadsheet_file') })"
                                 download
+                                @click="saveLinked"
                             />
                         </template>
                     </ListRow>
@@ -154,6 +156,7 @@ async function make(): Promise<boolean> {
                                 :href="part('xform')"
                                 :label="f('download_what', { name: f('xform_name') })"
                                 download
+                                @click="saveLinked"
                             />
                         </template>
                     </ListRow>
@@ -170,6 +173,7 @@ async function make(): Promise<boolean> {
                                 :href="part('files', x.name)"
                                 :label="f('download_what', { name: x.name })"
                                 download
+                                @click="saveLinked"
                             />
                         </template>
                     </ListRow>

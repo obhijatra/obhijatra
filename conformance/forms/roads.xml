@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Roads and fields</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="roads" version="1">
+          <road jr:template="">
+            <line/>
+            <shape/>
+            <metres/>
+          </road>
+          <road>
+            <line/>
+            <shape/>
+            <metres/>
+          </road>
+          <all_metres/>
+          <all_land/>
+          <sum/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/road/line" type="geotrace"/>
+      <bind nodeset="/data/road/shape" type="geoshape"/>
+      <bind nodeset="/data/road/metres" type="string" calculate="round(distance( ../line ), 0)"/>
+      <bind nodeset="/data/all_metres" type="string" calculate="round(distance( /data/road/line ), 0)"/>
+      <bind nodeset="/data/all_land" type="string" calculate="round(area( /data/road/shape ), 0)"/>
+      <bind nodeset="/data/sum" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/road">
+      <label>Road or field</label>
+      <repeat nodeset="/data/road">
+        <input ref="/data/road/line">
+          <label>The road</label>
+        </input>
+        <input ref="/data/road/shape">
+          <label>The field</label>
+        </input>
+      </repeat>
+    </group>
+    <input ref="/data/sum">
+      <label>
+        <output value=" /data/all_metres "/>
+         metres of road, 
+        <output value=" /data/all_land "/>square metres of land</label>
+    </input>
+  </h:body>
+</h:html>

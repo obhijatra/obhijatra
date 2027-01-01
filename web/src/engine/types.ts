@@ -78,6 +78,8 @@ export interface Appearance {
     readonly map: 'show' | 'place' | null;
     readonly multiline: boolean;
     readonly numbers: boolean;
+    /** Which other keys `numbers` needs: those of a telephone, or a decimal point. */
+    readonly keypad: 'phone' | 'decimal' | null;
     readonly url: boolean;
     readonly thousandsSeparator: boolean;
     readonly masked: boolean;

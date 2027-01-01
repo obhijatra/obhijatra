@@ -5,17 +5,20 @@ package httpapi
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
 	"github.com/obhijatra/obhijatra/server/internal/data"
@@ -83,7 +86,7 @@ func (w *world) audited(h http.Handler) http.Handler {
 		return n
 	}
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			h.ServeHTTP(rw, r)
 			return
 		}
@@ -245,6 +248,130 @@ func TestWhatTheAuditLogSays(t *testing.T) {
 		owner.ok("POST", "/api/v1/logout", nil, nil)
 		owner = w.signInAgain("rina.das@example.org")
 		owner.logged("session.logout")
+	})
+}
+
+func TestTheAuditLogAsAFile(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newWorld(t, s, c)
+		owner := w.as("Rina Das", authz.RoleOwner, "")
+		var me Me
+		owner.ok("GET", "/api/v1/me", nil, &me)
+		var bridges, wells ProjectOut
+		owner.ok("POST", "/api/v1/projects", ProjectNew{Name: `=HYPERLINK("http://example.org")`}, &bridges)
+		owner.ok("POST", "/api/v1/projects", ProjectNew{Name: "কূপ"}, &wells)
+		owner.ok("PUT", "/api/v1/projects/"+bridges.ID, ProjectIn{Name: bridges.Name, Status: "archived"}, nil)
+		c.Add(time.Hour)
+
+		// Who may read the page gets the file, and nobody else.
+		auditor := w.as("Asha Sen", "auditor", "")
+		for _, b := range []*browser{w.as("Mina Roy", "project-manager", bridges.ID), w.as("Karim Ali", "people-manager", "")} {
+			b.fails("GET", "/api/v1/audit", nil, "not_allowed")
+			b.fails("GET", "/api/v1/audit/export", nil, "not_allowed")
+			b.fails("HEAD", "/api/v1/audit/export", nil, "not_allowed")
+		}
+		save := func(choice string) (lines []map[string]string) {
+			t.Helper()
+			res, body := auditor.get("/api/v1/audit/export"+choice, nil)
+			if res.StatusCode != http.StatusOK || res.Header.Get("Content-Disposition") != "attachment; filename=audit-log.csv" {
+				t.Fatalf("%d %v: %s", res.StatusCode, res.Header, body)
+			}
+			body, marked := strings.CutPrefix(body, "\ufeff")
+			all, err := csv.NewReader(strings.NewReader(body)).ReadAll()
+			if err != nil || !marked {
+				t.Fatal("not a CSV file for spreadsheets", marked, err)
+			}
+			for _, cells := range all[1:] {
+				line := map[string]string{}
+				for i, name := range all[0] {
+					line[name] = cells[i]
+				}
+				lines = append(lines, line)
+			}
+			return lines
+		}
+
+		// The file holds what the page shows under the same filters, and nothing in it is a formula.
+		lines := save("?project=" + bridges.ID + "&action=project.updated")
+		if len(lines) != 1 {
+			t.Fatalf("%d entries: %v", len(lines), lines)
+		}
+		var page AuditPage
+		auditor.ok("GET", "/api/v1/audit?project="+bridges.ID+"&action=project.updated", nil, &page)
+		e := page.Entries[0]
+		for name, want := range map[string]string{
+			"entry": strconv.FormatInt(e.Seq, 10), "time": "2026-12-26T06:00:00.000Z", "actor_kind": "account", "actor_id": e.ActorID, "actor_name": "Rina Das",
+			"action": "project.updated", "object_kind": "project", "object_id": bridges.ID, "object_name": "'" + bridges.Name,
+			"project_id": bridges.ID, "project_name": "'" + bridges.Name, "details": `{"status":"archived"}`, "ip": "127.0.0.1",
+		} {
+			if lines[0][name] != want {
+				t.Errorf("%s: %q, want %q", name, lines[0][name], want)
+			}
+		}
+		// The log says who took what, also in the log of that project.
+		e = auditor.logged("audit.exported")
+		if e.ActorName != "Asha Sen" || e.Project != bridges.ID || e.IP == "" || string(e.Details) != `{"action":"project.updated"}` {
+			t.Errorf("%+v %s", e, e.Details)
+		}
+		if lines := save("?project=" + wells.ID); len(lines) != 2 || lines[0]["action"] != "audit.exported" || lines[1]["object_name"] != "কূপ" {
+			t.Errorf("%v", lines)
+		}
+		// The same for who did it and what it was about: only these entries, and all that the page shows.
+		for choice, only := range map[string]struct{ column, is, details string }{
+			"?actor=" + me.ID:     {"actor_id", me.ID, `{"actor":"` + me.ID + `"}`},
+			"?object=" + wells.ID: {"object_id", wells.ID, `{"object":"` + wells.ID + `"}`},
+		} {
+			lines := save(choice)
+			if e := auditor.logged("audit.exported"); string(e.Details) != only.details {
+				t.Errorf("%s: the log says %s", choice, e.Details)
+			}
+			var page AuditPage
+			auditor.ok("GET", "/api/v1/audit"+choice, nil, &page)
+			if len(lines) == 0 || len(lines) != len(page.Entries) {
+				t.Fatalf("%s: %d entries in the file, %d in the page", choice, len(lines), len(page.Entries))
+			}
+			for i, line := range lines {
+				if line[only.column] != only.is || line["entry"] != strconv.FormatInt(page.Entries[i].Seq, 10) {
+					t.Errorf("%s: %v", choice, line)
+				}
+			}
+		}
+
+		// Everything is in it, however much that is, and each hash is that of the chain.
+		err := s.DB.Write(t.Context(), func(tx *store.Tx) error {
+			for i := range 2100 {
+				if err := audit.Append(tx, s.Clock.Ms(), authz.System, audit.Event{Action: "backup.made", Details: map[string]any{"n": i}}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = save("")
+		for i, line := range lines {
+			if line["entry"] != strconv.Itoa(len(lines)-i) {
+				t.Fatalf("line %d is entry %s", i, line["entry"])
+			}
+		}
+		if len(lines) < 2100 || lines[0]["action"] != "audit.exported" {
+			t.Errorf("%d entries, the newest is %v", len(lines), lines[0])
+		}
+		w.tx(func(tx *store.Tx) error {
+			var hash string
+			err := tx.Row(`SELECT hash FROM audit_log WHERE seq = ?`, []any{7}, &hash)
+			if got := lines[len(lines)-7]["hash"]; got != hash || got == "" {
+				t.Errorf("hash %s, want %s", got, hash)
+			}
+			return err
+		})
+
+		// Asking whether there is a file takes nothing out, so there is nothing to note.
+		auditor.ok("HEAD", "/api/v1/audit/export", nil, nil)
+		if now := auditor.logged("audit.exported"); strconv.FormatInt(now.Seq, 10) != lines[0]["entry"] {
+			t.Errorf("entry %d", now.Seq)
+		}
 	})
 }
 

@@ -224,6 +224,7 @@ const contents = [
     'chunks',
     'records',
     'bodies',
+    'past',
 ] as const;
 
 const stripped = ['meta', 'outbox', 'kept', 'sealed', ...contents] as const;

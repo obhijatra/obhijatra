@@ -29,8 +29,9 @@ const id = useId();
 
 /** From here on people search rather than scroll. */
 const MANY = 20;
-/** The least width in px of a step of a scale. */
+/** The least width of a step of a scale in px; and in rem where it has buttons, which grow with the letters. */
 const LEAST_STEP = 56;
+const LEAST_STEP_BUTTONS = 3.5;
 
 const many = computed(() => props.question.type === 'select_multiple');
 const appearance = computed(() => props.question.appearance);
@@ -70,7 +71,10 @@ const likert = computed(() => {
         box.value,
         700,
     );
-    return width.value >= choices.length * Math.max(LEAST_STEP, word + 10);
+    const buttons = choices.some(({ media }) => media.audio || media.bigImage || media.video);
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const least = buttons ? LEAST_STEP_BUTTONS * rem : LEAST_STEP;
+    return width.value >= choices.length * Math.max(least, word + 10);
 });
 
 function choose(value: string, on: boolean) {
@@ -107,15 +111,21 @@ const groupOfMany = computed(() => {
                 :aria-describedby="attrs['aria-describedby']"
                 @click="open = true"
             >
-                <span :id="id" :class="['fill-pick-text', { 'ui-muted': !chosenNames.length }]">{{
-                    chosenNames.length ? formatList(chosenNames) : t(many ? 'choose_some' : 'choose_one')
-                }}</span>
+                <span
+                    :id="id"
+                    :class="['fill-pick-text', { 'ui-muted': !chosenNames.length }]"
+                    v-bind="chosenNames.length ? fill.speech.value : {}"
+                    >{{
+                        chosenNames.length ? formatList(chosenNames) : t(many ? 'choose_some' : 'choose_one')
+                    }}</span
+                >
                 <Icon :icon="iconExpandMore" />
             </button>
             <BottomSheet v-model:open="open" :title="question.label?.plain || t('choose_one')">
-                <div class="fill-sheet-list" v-bind="fill.speech.value" @keydown.enter="open = false">
+                <!-- A dialog hangs outside the frame, whose sizes for a finger and whose direction it needs too. -->
+                <div class="fill-sheet-list fill-sizes" :dir="fill.dir" @keydown.enter="open = false">
                     <SearchField v-if="searchable" v-model="query" :wait="150" :label="t('choice_search')" />
-                    <p v-if="!listed.length" role="status">{{ common('no_match') }}</p>
+                    <p v-if="!listed.length" role="status" dir="auto">{{ common('no_match') }}</p>
                     <div v-bind="many ? groupOfMany : group">
                         <ChoiceRows
                             v-bind="{ question, many, chosen }"
@@ -138,10 +148,10 @@ const groupOfMany = computed(() => {
             <ChoiceMap v-else-if="appearance.map" v-bind="{ question, chosen, many }" @choose="choose" />
             <template v-if="searchable">
                 <SearchField v-model="query" :wait="150" :label="t('choice_search')" />
-                <p v-if="chosenNames.length" class="fill-chosen">
-                    <span class="ui-muted">{{ t('chosen') }}</span>
+                <p v-if="chosenNames.length" class="fill-chosen" :dir="fill.dir">
+                    <span class="ui-muted" dir="auto">{{ t('chosen') }}</span>
                     {{ ' ' }}
-                    <strong>{{ formatList(chosenNames) }}</strong>
+                    <strong v-bind="fill.speech.value">{{ formatList(chosenNames) }}</strong>
                 </p>
                 <p class="ui-visually-hidden" role="status">
                     {{ query ? common('results', { n: listed.length }) : '' }}

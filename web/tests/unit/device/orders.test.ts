@@ -216,7 +216,9 @@ describe('wiping', () => {
         const f = await Field.ready();
         await f.draft({ files: { 'a.jpg': 'a' } });
         await f.record();
+        const deleted = await f.record();
         await f.sync();
+        await f.do(() => f.vault.records.forget([deleted.id]));
         const unsent = await (async () => {
             f.world.network = noNetwork;
             return f.record({ files: { 'b.jpg': 'the last photo' } });
@@ -234,7 +236,7 @@ describe('wiping', () => {
         expect(person).toMatchObject({ name: '', leftover: true });
         const left = await f.do(() =>
             f.vault.db.read(
-                ['objects', 'versions', 'files', 'chunks', 'records', 'bodies', 'outbox'],
+                ['objects', 'versions', 'files', 'chunks', 'records', 'bodies', 'past', 'outbox'],
                 async (tx) => {
                     const counts: Record<string, number> = {};
                     for (const s of tx.objectStoreNames)
@@ -250,6 +252,7 @@ describe('wiping', () => {
             chunks: 0,
             records: 0,
             bodies: 0,
+            past: 0,
             outbox: 1,
         });
         const row = await f.do(() => f.vault.personRow());

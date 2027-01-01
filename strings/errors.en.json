@@ -163,7 +163,7 @@
   "no_instance": "This XForm holds no questions to answer. Export it again from the program that made it.",
   "no_form_id": "This XForm has no form ID. Its first instance needs an id attribute; let the program that made the file add one.",
   "version_too_long": "The version of the form is too long. Use a short one, such as today's date.",
-  "entities_version": "The form uses shared lists in a way this server does not know. Make it again with a current version of your form program.",
+  "entities_version": "This form uses shared lists in a way that this server does not know yet. Bring the spreadsheet of the form instead, or ask your administrator to update the server.",
   "path_too_long": "The names of a question and of the groups around it are too long together. Shorten them.",
   "too_many_fields": "This form has too many questions. Divide it into two forms.",
   "too_many_choices": "This form has too many choices. Put long lists into a CSV file and use select_one_from_file.",

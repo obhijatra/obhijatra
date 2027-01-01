@@ -6,18 +6,35 @@ import { formatBytes } from '@/lib/i18n';
 import AppearanceSettings from '@/ui/AppearanceSettings.vue';
 import { iconKey } from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
+import Select from '@/ui/Select.vue';
 import Switch from '@/ui/Switch.vue';
 import InstallSteps from '../parts/InstallSteps.vue';
 import Screen from '../parts/Screen.vue';
 import { readStorage, storage } from '../state/notices';
 import { isInstalled } from '../state/platform';
-import { knowsLine, policy, setSwipe, setWifiOnly, swipe, wifiOnly } from '../state/settings';
+import {
+    knowsLine,
+    newsEvery,
+    policy,
+    setNewsEvery,
+    setSwipe,
+    setWifiOnly,
+    swipe,
+    wifiOnly,
+} from '../state/settings';
 import { t } from '../words';
 
 void readStorage();
 const installed = isInstalled();
 /** The organisation decided; the person cannot allow what it forbids. */
 const forced = computed(() => policy.value?.media_network === 'wifi');
+const minute = 60_000;
+/** No more often than every five minutes: that is how often the server is asked at most. */
+const often = computed(() => [
+    ...[5, 15].map((n) => ({ value: n * minute, label: t('news_minutes', { n }) })),
+    ...[1, 6].map((n) => ({ value: n * 60 * minute, label: t('news_hours', { n }) })),
+    { value: 24 * 60 * minute, label: t('news_day') },
+]);
 const kept = computed(() => (storage.value?.risk === 'safe' ? 'storage_safe' : 'storage_unsafe'));
 </script>
 
@@ -44,6 +61,15 @@ const kept = computed(() => (storage.value?.risk === 'safe' ? 'storage_safe' : '
                 :disabled="forced || !knowsLine"
                 :model-value="knowsLine && wifiOnly"
                 @update:model-value="setWifiOnly($event ?? false)"
+            />
+            <Select
+                v-if="newsEvery"
+                width="s"
+                :label="t('news_every')"
+                :hint="t('news_every_hint')"
+                :options="often"
+                :model-value="newsEvery"
+                @update:model-value="setNewsEvery($event!)"
             />
         </section>
         <section class="a-section">

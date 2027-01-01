@@ -61,6 +61,7 @@
             <any_long/>
             <any_open/>
             <first/>
+            <chosen/>
             <in_words/>
             <no_note/>
             <a_note/>
@@ -97,6 +98,7 @@
             <any_long/>
             <any_open/>
             <first/>
+            <chosen/>
             <in_words/>
             <no_note/>
             <a_note/>
@@ -153,6 +155,7 @@
       <bind nodeset="/data/hh/any_long" type="string" calculate="if( ../person /job/long, 'yes', 'no')"/>
       <bind nodeset="/data/hh/any_open" type="string" calculate="if( ../person /job[string-length(hours) = 0], 'yes', 'no')"/>
       <bind nodeset="/data/hh/first" type="string" calculate="if( ../person [1]/parent, 'yes', 'no')"/>
+      <bind nodeset="/data/hh/chosen" type="string" calculate="join(' ',  ../person [if( ../first  = 'yes', 1, 2)]/pname)"/>
       <bind nodeset="/data/hh/in_words" type="string" calculate="count( ../person [string(pname)])"/>
       <bind nodeset="/data/hh/no_note" type="string" calculate="if(instance('list')/root/item[name = 'seeds']/note, 'yes', 'no')"/>
       <bind nodeset="/data/hh/a_note" type="string" calculate="if(instance('list')/root/item[name = 'school']/note, 'yes', 'no')"/>

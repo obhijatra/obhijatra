@@ -31,6 +31,10 @@
     <string name="fill_discard_ask" formatted="false">Discard this form?</string>
     <string name="fill_discard_text" formatted="false">All answers in this form will be deleted from this device. This cannot be undone.</string>
     <string name="fill_discard_yes" formatted="false">Discard</string>
+    <string name="fill_revert" formatted="false">Undo changes and close</string>
+    <string name="fill_revert_ask" formatted="false">Undo your changes?</string>
+    <string name="fill_revert_text" formatted="false">The form goes back to how it was when it was opened at {time}. Whatever you have answered or changed since then is lost.</string>
+    <string name="fill_revert_yes" formatted="false">Undo changes</string>
     <string name="fill_leave_ask" formatted="false">Leave without your answers?</string>
     <string name="fill_leave_text" formatted="false">Your answers have not been sent and are not kept on this device.</string>
     <string name="fill_leave_yes" formatted="false">Leave</string>
@@ -142,11 +146,13 @@
     <string name="fill_picture" formatted="false">Picture</string>
     <string name="fill_picture_of" formatted="false">Picture of {name}</string>
     <string name="fill_picture_larger" formatted="false">Show larger</string>
+    <string name="fill_picture_larger_of" formatted="false">Show a larger picture of {label}</string>
     <string name="fill_sound_of_question" formatted="false">Sound for this question</string>
     <string name="fill_film_of_question" formatted="false">Video for this question</string>
     <string name="fill_sound_play" formatted="false">Play the sound for {label}</string>
     <string name="fill_sound_stop" formatted="false">Stop the sound for {label}</string>
     <string name="fill_sound_failed" formatted="false">The sound for {label} could not be played</string>
+    <string name="fill_film_show" formatted="false">Show the video for {label}</string>
     <string name="fill_media_missing" formatted="false">A sound or video of this question could not be loaded.</string>
     <string name="fill_file_missing" formatted="false">The picture “{name}” is missing.</string>
     <string name="fill_place_use" formatted="false">Use my location</string>

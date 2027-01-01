@@ -93,6 +93,7 @@ One word for one thing, spelt one way, on the website, in the collection app and
 | copy to paste it; make another one of it    | কপি করুন; অনুলিপি           | কপি for both                     |
 | key of encryption                           | চাবি                      | কী                               |
 | reject a record; cancel, clear              | প্রত্যাখ্যান করুন; বাতিল      | বাতিল for both                   |
+| undo changes; bring back what was deleted   | আগের মতো করুন; ফিরিয়ে আনুন  | বাতিল করুন (that is cancel)       |
 | still, not yet                              | এখনো                      | এখনও                             |
 | old, above                                  | পুরোনো, ওপরে               | পুরনো, উপরে                       |
 

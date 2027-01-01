@@ -77,7 +77,7 @@ test('Codes, some questions, some days and a filter decide what is in the file',
 
     const { files } = await made(page);
     const [head, ...lines] = page1(files)[1].replace('\uFEFF', '').trim().split(/\r?\n/);
-    expect(head).toMatch(/district.*crops/);
+    expect(head).toMatch(/district.*crops.*crops\/rice/);
     expect(head).not.toContain('income');
     expect(lines).toHaveLength(approved);
     expect(lines.join()).toMatch(/gaibandha/);
@@ -129,9 +129,16 @@ test('What stands in the way of an export is said on the page', async ({ open, o
     const page = await open(owner, `/projects/${field.project}/data/${field.form}/export`);
     const exporting = page.getByRole('button', { name: /^Export/ });
     await expect(exporting).toBeEnabled();
-    await page.route('**/exports/*', (route) => route.fulfill({ status: 429 }), { times: 1 });
-    await exporting.click();
-    await expect(page.getByText('You already have several exports running.')).toBeVisible();
+    // Two refusals with one status: the page asks with HEAD, and the answer to that names what is wrong.
+    for (const [code, says] of [
+        ['too_many_exports', 'You already have several exports running.'],
+        ['too_fast', 'That was too many tries in a short time.'],
+    ] as const) {
+        const headers = { 'X-Obhijatra-Problem': code };
+        await page.route('**/exports/*', (route) => route.fulfill({ status: 429, headers }), { times: 1 });
+        await exporting.click();
+        await expect(page.getByText(says)).toBeVisible();
+    }
 
     await page.context().setOffline(true);
     await exporting.click();

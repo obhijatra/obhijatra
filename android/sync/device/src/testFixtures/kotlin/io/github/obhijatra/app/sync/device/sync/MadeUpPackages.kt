@@ -198,6 +198,7 @@ class MadeUpPackages(private val server: MadeUpServer) {
         var held = if (d.status == "active") quarantine(m) else d.status
         val id = m["package"].asText().orEmpty()
         val record = if (m["mode"].asText() == "e2ee") unread(m) else openFor(id, server.identity)
+        if (isCalledOtherwise(record)) held = held ?: "manifest_mismatch"
         records[record.instance]?.let { known ->
             val same = known.xml == record.xml && known.files.size == record.files.size &&
                 known.files.zip(record.files).all { (a, b) -> a.bytes.contentEquals(b.bytes) }
@@ -227,6 +228,13 @@ class MadeUpPackages(private val server: MadeUpServer) {
         val data = JsonObject(mapOf("may_edit" to JsonPrimitive(mayEdit)) + counts)
             .with("""{"revision":$revision,"lists":"${lists(r)}"}""")
         server.put("submission", item, data, account)
+    }
+
+    /** Most records in these tests say nothing about themselves. One that does must say what its manifest says. */
+    private fun isCalledOtherwise(r: Received): Boolean {
+        fun said(name: String) = Regex("<(?:orx:)?$name>([^<]*)<").find(r.xml)?.groupValues?.get(1)
+        val own = said("instanceID") ?: return false
+        return own != r.instance || said("deprecatedID").orEmpty() != r.replaces.orEmpty()
     }
 
     /** All that a server knows of a record that only the holders of the keys can open. */

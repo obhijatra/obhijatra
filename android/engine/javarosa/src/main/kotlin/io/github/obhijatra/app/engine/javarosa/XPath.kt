@@ -41,6 +41,9 @@ private val PREFIX = Regex("$NAME:(?!:)")
 private val NODE_TESTS = setOf("text", "node", "comment", "processing-instruction")
 private val LONE_STEPS = setOf(".", "..", "@", "*")
 
+/** The place of the star in `instance('villages')/root/` and a star. */
+private val ROWS = listOf("/", "root", "/").size
+
 /** The dots with which a path begins. */
 private val UPWARDS = Regex("""^[./]+""")
 
@@ -225,6 +228,16 @@ internal object XPath {
         }
     }
 
+    /**
+     * Whether a path asks for everything in some place: `/data/house/` and a star. The engine finds nothing there, or
+     * works the rule out only once. The only star that it knows is the one that stands for the rows of a list:
+     * `instance('villages')/root/` and a star.
+     */
+    fun takesAll(path: Expression.Path): Boolean {
+        val isInList = (path.head as? Expression.Call)?.name == "instance"
+        return path.steps.withIndex().any { (i, step) -> step == Step.Word("*") && !(isInList && i == ROWS) }
+    }
+
     /** The path as text when it is only names and dots: `/data/age`, `../age`. */
     fun plainPath(e: Expression): String? {
         if (e !is Expression.Path || e.head != null || e.steps.any { it is Step.Predicate }) return null
@@ -240,11 +253,19 @@ internal object XPath {
 
     /**
      * The same rule with names as this module has them everywhere: without prefixes. Forms write `orx:meta` or `meta` for
-     * the same thing, and a record may choose other prefixes again.
+     * the same thing, and a record may choose other prefixes again. `child::meta` is a name too.
      */
     fun withoutPrefixes(e: Expression): Expression = map(e) { part ->
         if (part !is Expression.Path) return@map part
-        part.copy(steps = part.steps.map { if (it is Step.Word) Step.Word(withoutPrefixes(it.text)) else it })
+        part.copy(
+            steps = part.steps.map { if (it is Step.Word) Step.Word(withoutPrefixes(inShort(it.text))) else it }
+        )
+    }
+
+    private fun inShort(step: String): String = when (step) {
+        "parent::node()" -> ".."
+        "self::node()" -> "."
+        else -> step.removePrefix("child::").replace("attribute::", "@")
     }
 
     /** `/data/orx:meta/orx:instanceID` as `/data/meta/instanceID`. */

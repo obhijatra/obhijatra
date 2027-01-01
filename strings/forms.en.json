@@ -72,6 +72,7 @@
   "xform_too_large": "This form is too large. Put long lists into a CSV file and use select_one_from_file.",
   "xform_too_many_fields": "This form has too many questions. Divide it into two forms.",
   "xform_too_many_choices": "This form has too many choices. Put long lists into a CSV file and use select_one_from_file.",
+  "xform_found": "{problem} What was found: {detail}",
   "xform_other": "The server does not take this form ({detail}). Export it again from the program that made it, or bring the spreadsheet instead.",
   "draft": "Draft",
   "draft_of": "Draft of “{name}”",

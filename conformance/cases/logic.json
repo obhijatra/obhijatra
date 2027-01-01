@@ -132,6 +132,53 @@
       ]
     },
     {
+      "name": "a question that is always asked has to be answered only while its rule says so",
+      "steps": [
+        { "set": { "/data/age": "69" } },
+        { "expect": { "/data/helper": { "required": false, "problem": null } } },
+        { "go": "/data/helper" },
+        { "next": "moved", "page": "/data/shown" },
+        { "set": { "/data/age": "70" } },
+        { "go": "/data/helper" },
+        {
+          "next": "problems",
+          "page": "/data/helper",
+          "expect": {
+            "/data/helper": {
+              "required": true,
+              "problem": "required",
+              "message": "From 70 on we ask who helps.",
+              "shown": true
+            }
+          }
+        },
+        { "set": { "/data/helper": "Mina" } },
+        { "next": "moved", "page": "/data/helper_phone" }
+      ]
+    },
+    {
+      "name": "a text on its own as a rule says yes, also the word false",
+      "steps": [
+        { "expect": { "/data/helper_phone": { "relevant": false } } },
+        { "set": { "/data/helper": "false" } },
+        {
+          "expect": { "/data/helper_phone": { "relevant": true, "label": "Telephone number of false" } }
+        },
+        { "set": { "/data/helper": "0" } },
+        { "expect": { "/data/helper_phone": { "relevant": true } } },
+        { "set": { "/data/helper": null } },
+        { "expect": { "/data/helper_phone": { "relevant": false } } }
+      ]
+    },
+    {
+      "name": "an earlier answer shows in a hint",
+      "steps": [
+        { "expect": { "/data/helper": { "hint": "Somebody who lives in Bangladesh." } } },
+        { "set": { "/data/country": "Nepal" } },
+        { "expect": { "/data/helper": { "hint": "Somebody who lives in Nepal." } } }
+      ]
+    },
+    {
       "name": "calculations follow the answers and show in a label",
       "steps": [
         { "set": { "/data/age": "30" } },

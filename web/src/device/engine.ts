@@ -26,7 +26,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-/** While something waits, the connection is tried this often, and news are fetched this often. */
+/** While something waits, the connection is tried this often, and news are fetched this often; never more often. */
 const checkEveryMs = 5 * minute;
 const never = Number.POSITIVE_INFINITY;
 /** A person waits for as long as this at most to hear what the server orders. */
@@ -167,9 +167,10 @@ export class SyncEngine {
      * another network, or since a check did not get through.
      */
     private untried = true;
-    /** News are wanted: at the start, on another network, after unlocking, when the app is shown. */
+    /** News are wanted: at the start, on another network, after unlocking, when the app is shown, and now and then. */
     private newsWanted = true;
-    private newsAt = 0;
+    /** When they last came; 0 to ask again at the next chance. */
+    private newsCame = 0;
     /** This device cannot deal with the news now. Records do not wait for that. */
     private readonly newsPause = new Pause();
     /** The server takes in no records now. News and orders do not wait for that. */
@@ -326,7 +327,7 @@ export class SyncEngine {
 
     /** Asks for news at the next chance, for example because records came from another store. */
     askForNews(): void {
-        this.newsAt = this.newsPause.until = 0;
+        this.newsCame = this.newsPause.until = 0;
         this.wantNews();
     }
 
@@ -366,7 +367,7 @@ export class SyncEngine {
     }
 
     private wantNews(): void {
-        if (this.newsAt <= this.vault.env.now()) this.newsWanted = true;
+        if (this.newsMayCome()) this.newsWanted = true;
         this.wake.abort();
     }
 
@@ -375,12 +376,12 @@ export class SyncEngine {
         if (topics.includes('lock')) {
             this.autoLock.touch();
             // While it was locked, news could not be stored.
-            if (this.vault.unlocked) this.newsAt = 0;
+            if (this.vault.unlocked) this.newsCame = 0;
             // A locked store only looks for orders, whatever there was no room for.
             this.newsPause.until = 0;
             this.wantNews();
         }
-        if (topics.includes('outbox')) this.wake.abort();
+        if (topics.includes('outbox') || topics.includes('settings')) this.wake.abort();
     }
 
     /** Decides what to do now, does it, and returns the time at which to look again. */
@@ -400,8 +401,10 @@ export class SyncEngine {
             await ifRoom(this.vault.records.purge());
         }
 
+        const lookAgain = await this.newsAgainAt();
+        if (lookAgain <= env.now()) this.newsWanted = true;
         const work = await this.look();
-        if (!manual && !work.waiting) return never;
+        if (!manual && !work.waiting) return lookAgain;
         // A record that was finished a moment ago does not wait for the next regular check.
         if (this.isNew(work.due) || this.isBreakOver()) this.checkAt = 0;
         if (manual || this.checkAt <= env.now()) await this.check();
@@ -429,7 +432,7 @@ export class SyncEngine {
         this.pause.end();
         if (await this.isOver()) return env.now();
         const left = await this.look();
-        if (!left.waiting) return never;
+        if (!left.waiting) return this.newsAgainAt();
         if (this.isNew(left.due)) return env.now();
         if (outcome.trickling) return Math.min(this.pace.trickleAt, left.nextAt);
         const waits = [this.sendPause.until, this.newsWanted ? this.newsPause.until : 0];
@@ -439,7 +442,7 @@ export class SyncEngine {
     /** When the clock was set back, times that were planned before mean nothing any more. */
     private noticeClock(now: number): void {
         if (now < this.turnedAt) {
-            this.checkAt = this.newsAt = this.purgeAt = this.pace.trickleAt = 0;
+            this.checkAt = this.newsCame = this.purgeAt = this.pace.trickleAt = 0;
             for (const p of this.pauses) p.cut(true);
         }
         this.turnedAt = now;
@@ -715,14 +718,23 @@ export class SyncEngine {
         this.newsAreDone();
     }
 
+    /** The news are old enough to be asked for again. */
+    private newsMayCome(): boolean {
+        return this.newsCame + checkEveryMs <= this.vault.env.now();
+    }
+
     private newsAreDue(): boolean {
-        const now = this.vault.env.now();
-        return this.newsPause.until <= now && (this.newsWanted || this.newsAt <= now);
+        return this.newsPause.until <= this.vault.env.now() && (this.newsWanted || this.newsMayCome());
+    }
+
+    /** When the app looks for news although nothing else is to be done: as often as the person wants. */
+    private async newsAgainAt(): Promise<number> {
+        return this.newsCame + Math.max(checkEveryMs, await this.vault.newsEvery());
     }
 
     private newsAreDone(): void {
         this.newsWanted = false;
-        this.newsAt = this.vault.env.now() + checkEveryMs;
+        this.newsCame = this.vault.env.now();
         this.newsPause.end();
     }
 

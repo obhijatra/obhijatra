@@ -1,0 +1,121 @@
+{
+  "form": "opened.xml",
+  "cases": [
+    {
+      "name": "what a form fills in whenever a record is opened",
+      "steps": [
+        {
+          "expect": {
+            "/data/times": { "value": "1" },
+            "/data/opened": { "value": "2026-12-26T10:00:00.000+06:00" },
+            "/data/started": { "value": "2026-12-26T10:00:00.000+06:00" }
+          }
+        },
+        { "now": "2026-12-26T11:00:00+06:00", "reopen": true },
+        {
+          "expect": {
+            "/data/times": { "value": "2" },
+            "/data/opened": { "value": "2026-12-26T11:00:00.000+06:00" },
+            "/data/started": { "value": "2026-12-26T10:00:00.000+06:00" }
+          }
+        },
+        {
+          "now": "2026-12-26T12:00:00+06:00",
+          "finalise": "ok",
+          "record": { "/data/times": "2", "/data/opened": "2026-12-26T11:00:00.000+06:00" }
+        },
+        { "edit": true },
+        {
+          "expect": {
+            "/data/times": { "value": "3" },
+            "/data/opened": { "value": "2026-12-26T12:00:00.000+06:00" },
+            "/data/started": { "value": "2026-12-26T10:00:00.000+06:00" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/times": "3",
+            "/data/opened": "2026-12-26T12:00:00.000+06:00",
+            "/data/started": "2026-12-26T10:00:00.000+06:00"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a record that is only looked at stays as it is",
+      "start": {
+        "mode": "view",
+        "record": "<data id=\"opened\" version=\"1\"><visitor>Asha</visitor><opened>2026-12-26T09:00:00.000+06:00</opened><times>4</times><meta><instanceID>uuid:00000000-0000-4000-8000-000000000001</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "expect": {
+            "/data/visitor": { "value": "Asha" },
+            "/data/times": { "value": "4" },
+            "/data/opened": { "value": "2026-12-26T09:00:00.000+06:00" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a rule with the clock or chance in it is not worked out once more when the record is finished",
+      "steps": [
+        { "now": "2026-12-26T11:00:00+06:00", "set": { "/data/visitor": "Asha" } },
+        { "set": { "/data/note": "first" } },
+        {
+          "now": "2026-12-26T12:00:00+06:00",
+          "finalise": "ok",
+          "record": {
+            "/data/clock": "2026-12-26T10:00:00.000+06:00",
+            "/data/clock_then": "2026-12-26T11:00:00.000+06:00",
+            "/data/same_lot": "yes",
+            "/data/same_ticket": "yes"
+          }
+        },
+        { "set": { "/data/visitor": "Bimal" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/clock": "2026-12-26T10:00:00.000+06:00",
+            "/data/clock_then": "2026-12-26T12:00:00.000+06:00",
+            "/data/same_lot": "yes",
+            "/data/same_ticket": "no"
+          }
+        }
+      ]
+    },
+    {
+      "name": "what chance gave stays when the record is opened again, and the clock is read anew",
+      "steps": [
+        { "set": { "/data/visitor": "Asha" } },
+        { "set": { "/data/note": "first" } },
+        { "now": "2026-12-26T11:00:00+06:00", "reopen": true },
+        {
+          "now": "2026-12-26T12:00:00+06:00",
+          "finalise": "ok",
+          "record": {
+            "/data/clock": "2026-12-26T11:00:00.000+06:00",
+            "/data/clock_then": "2026-12-26T11:00:00.000+06:00",
+            "/data/same_lot": "yes",
+            "/data/same_ticket": "yes"
+          }
+        },
+        { "edit": true },
+        {
+          "now": "2026-12-26T13:00:00+06:00",
+          "finalise": "ok",
+          "record": {
+            "/data/clock": "2026-12-26T12:00:00.000+06:00",
+            "/data/clock_then": "2026-12-26T12:00:00.000+06:00",
+            "/data/same_lot": "yes",
+            "/data/same_ticket": "yes"
+          }
+        },
+        { "set": { "/data/visitor": "nobody" } },
+        { "set": { "/data/visitor": "Asha" } },
+        { "finalise": "ok", "record": { "/data/same_lot": "yes", "/data/same_ticket": "no" } }
+      ]
+    }
+  ]
+}

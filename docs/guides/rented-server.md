@@ -17,6 +17,7 @@ Is this the right one for you? Whoever rents out the computer could, with effort
 |---|---|
 | **A rented server** | Often called "VPS" or "virtual server". With **Ubuntu 24.04** or Debian 13, 1 processor and 2 GB of memory to begin with, and enough disk for your photos: 1,000 photos take 1 to 3 GB. Choose a place near your phones, and in a country whose laws suit you. |
 | **A name** | Such as `survey.example.org`. If your organisation has a website already, whoever looks after it can make such a name for nothing. |
+| **Phones, and a computer to work on** | With a browser that is not too old: [which ones](browsers.md). |
 | **A second place for backups** | Your office computer is enough. |
 
 ## 1. Rent the server

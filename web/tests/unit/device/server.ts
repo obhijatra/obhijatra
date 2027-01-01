@@ -614,6 +614,7 @@ export class FakeServer {
         if (refused) return receipt('rejected', refused);
         let held = d.status === 'active' ? this.quarantine(m) : d.status;
         const record = m.mode === 'e2ee' ? unread(m) : await this.openFor(m.package as string, this.identity);
+        if (isCalledOtherwise(record)) held ??= 'manifest_mismatch';
         const known = this.records.get(record.instance);
         if (known) {
             const same =
@@ -648,6 +649,13 @@ export class FakeServer {
         }
         return { status: 204 };
     }
+}
+
+/** Most records in these tests say nothing about themselves. One that does must say what its manifest says. */
+function isCalledOtherwise({ xml, instance, replaces = '' }: Received): boolean {
+    const said = (name: string) => new RegExp(`<(?:orx:)?${name}>([^<]*)<`).exec(xml)?.[1];
+    const own = said('instanceID');
+    return own !== undefined && (own !== instance || (said('deprecatedID') ?? '') !== replaces);
 }
 
 /** All that a server knows of a record that only the holders of the keys can open. */

@@ -92,6 +92,7 @@ internal class Outbox(private val c: VaultContext) {
         Tables.records.put(
             tx,
             record.copy(
+                instance = row.instance,
                 state = RecordState.FINAL,
                 finalAt = if (record.finalAt > 0) record.finalAt else row.createdAt,
                 updatedAt = row.createdAt,

@@ -5,6 +5,7 @@ What Obhijatra is made of, what works, and why it was built this way.
 | Page | What it holds |
 |---|---|
 | [`guides/small-office.md`](guides/small-office.md), [`guides/rented-server.md`](guides/rented-server.md) | How to run a server in a small office, or on a rented computer |
+| [`guides/browsers.md`](guides/browsers.md) | Which browsers can be used, and from which version on |
 | [`../server/README.md`](../server/README.md) | Every command and setting of the server |
 | [`measurements.md`](measurements.md) | How fast the server is, and how much one computer can do |
 | [`architecture.md`](architecture.md) | How the server, the website, the web app and the Android app fit together |

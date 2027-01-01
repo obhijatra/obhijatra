@@ -73,7 +73,13 @@ async function act(what: string, entry: RepeatInstance) {
 
 <template>
     <div class="fill-overview">
-        <h2 class="fill-label fill-overview-title" tabindex="-1" data-fill-focus v-bind="fill.speech.value">
+        <h2
+            class="fill-label fill-overview-title fill-title"
+            tabindex="-1"
+            data-fill-focus
+            v-bind="fill.speech.value"
+            :dir="fill.dirOf(repeat)"
+        >
             <FormText :text="repeat.label?.plain ? repeat.label : name" />
         </h2>
         <MediaBlock :media="repeat.media" :about="repeat.label?.plain ?? ''" />

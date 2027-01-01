@@ -91,3 +91,27 @@ export const familyForm = `<?xml version="1.0"?>
         <upload ref="/data/house" mediatype="image/*"><label>Photo of the house</label></upload>
     </h:body>
 </h:html>`;
+
+/** A form that wants a photo, a sound and a place, and that notes the device and the person by itself. */
+export const pumpForm = `<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+    <h:head><h:title>Pump visit</h:title><model>
+        <instance><data id="pump-visit" version="1"><name/><photo/><sound/><place/><device/><who/>
+            <meta><instanceID/><instanceName/></meta></data></instance>
+        <bind nodeset="/data/name" type="string"/>
+        <bind nodeset="/data/photo" type="binary"/>
+        <bind nodeset="/data/sound" type="binary"/>
+        <bind nodeset="/data/place" type="geopoint"/>
+        <bind nodeset="/data/device" type="string" jr:preload="property" jr:preloadParams="deviceid"/>
+        <bind nodeset="/data/who" type="string" jr:preload="property" jr:preloadParams="username"/>
+        <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+        <bind nodeset="/data/meta/instanceName" type="string" calculate=" /data/name "/>
+    </model></h:head>
+    <h:body>
+        <input ref="/data/name"><label>Name</label></input>
+        <upload ref="/data/photo" mediatype="image/*"><label>Photo of the pump</label></upload>
+        <upload ref="/data/sound" mediatype="audio/*"><label>How does it sound?</label></upload>
+        <input ref="/data/place"><label>Where is it?</label></input>
+    </h:body>
+</h:html>`;

@@ -190,7 +190,7 @@ internal object Answers {
 
     fun valuesIn(text: String): List<String> = text.split(SPACES).filter(String::isNotEmpty)
 
-    private fun readPlace(text: String): GeoPoint? {
+    fun readPlace(text: String): GeoPoint? {
         val numbers = text.trim().split(SPACES).map { it.toDoubleOrNull() }
         val latitude = numbers.getOrNull(0) ?: return null
         val longitude = numbers.getOrNull(1) ?: return null

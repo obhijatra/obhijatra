@@ -16,8 +16,22 @@
         <title>Obhijatra</title>
     </head>
     <body>
-        <div id="app"></div>
-        <noscript>Obhijatra needs JavaScript. Switch it on in the settings of your browser.</noscript>
+        <!-- Seen only when the app takes long or cannot run, so in both languages: no script has chosen one then. -->
+        <div id="app">
+            <div class="ui-late">
+                <p lang="en-GB">{{collect.en.page_late}}</p>
+                <p lang="bn-BD">{{collect.bn.page_late}}</p>
+            </div>
+        </div>
+        <noscript>
+            <style>
+                .ui-late {
+                    display: none;
+                }
+            </style>
+            <p lang="en-GB">{{collect.en.page_no_script}}</p>
+            <p lang="bn-BD">{{collect.bn.page_no_script}}</p>
+        </noscript>
         <script type="module" src="/src/collect/main.ts"></script>
     </body>
 </html>

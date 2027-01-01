@@ -217,7 +217,8 @@ class RealServerTest {
         assertEquals(mapOf("Old oak" to listOf("2", "2", "13"), "Young palm 2 m" to listOf("2", "2", "3")), shown)
     }
 
-    private fun String.withInstance(instance: String) = replace("uuid:1", instance)
+    private fun String.withInstance(instance: String) =
+        replace("</meta></data>", "<instanceID>$instance</instanceID></meta></data>")
 
     @Test
     fun `a phone that was taken off the list hands in what was finished, and a wiped one leaves nothing`() =

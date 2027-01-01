@@ -55,6 +55,32 @@
       ]
     },
     {
+      "name": "pictures, sound and video change with the language",
+      "steps": [
+        {
+          "expect": {
+            "/data/milk": {
+              "image": "milk.png",
+              "bigImage": "milk-large-bn.png",
+              "audio": "milk-bn.mp3",
+              "video": "milk-bn.mp4"
+            }
+          }
+        },
+        { "language": "English (en)" },
+        {
+          "expect": {
+            "/data/milk": {
+              "image": "milk.png",
+              "bigImage": "milk-large-en.png",
+              "audio": "milk-en.mp3",
+              "video": "milk-en.mp4"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "an unknown language changes nothing",
       "steps": [{ "language": "French" }, { "expect": { "/data/milk": { "label": "দুধ দেয়?" } } }]
     },

@@ -72,6 +72,8 @@ class Run {
     private session!: FormSession;
     private undo: (() => RepeatInstance) | null = null;
     private xml = '';
+    /** The orders in which the choices of a question were seen. */
+    private readonly orders = new Map<string, string[]>();
 
     private constructor(
         private readonly input: CaseInput,
@@ -138,6 +140,7 @@ class Run {
     }
 
     async step(step: Step): Promise<void> {
+        if (step.now !== undefined) await globalThis.setClock(step.now);
         for (const [path, text] of Object.entries(step.set ?? {})) this.give(path, text);
         for (const [path, text] of Object.entries(step.refuse ?? {})) this.mustRefuse(path, text);
         for (const [path, type] of Object.entries(step.file ?? {})) {
@@ -265,17 +268,18 @@ class Run {
             text('hint', node.hint, expected.hint);
             text('guidance', node.guidance, expected.guidance);
         }
-        if (node.kind !== 'instance') check('image', node.media.image, expected.image);
+        if (node.kind !== 'instance') {
+            for (const form of ['image', 'bigImage', 'audio', 'video'] as const) {
+                check(form, node.media[form], expected[form]);
+            }
+        }
         if (node.kind === 'repeat') check('entries', node.instances.length, expected.entries);
         if (node.kind !== 'question') return;
         check('required', node.required, expected.required);
         check('readonly', node.readonly, expected.readonly);
-        if (expected.choices)
-            check(
-                'choices',
-                node.choices.map((c) => c.value),
-                expected.choices,
-            );
+        const choices = node.choices.map((c) => c.value);
+        if (expected.mixed) this.lookAtOrder(path, choices, expected);
+        else check('choices', choices, expected.choices);
         if (expected.choiceLabels)
             check(
                 'choice labels',
@@ -291,6 +295,17 @@ class Run {
         check('problem', node.problem?.kind ?? null, expected.problem);
         text('message', node.problem?.message, expected.message);
         if (expected.shown !== undefined) check('shown', node.error !== null, expected.shown);
+    }
+
+    private lookAtOrder(path: string, actual: string[], { choices, mixed }: FieldExpectation): void {
+        const all = choices ?? fail(`${path}: "mixed" needs the choices`);
+        if (show([...actual].sort()) !== show([...all].sort()))
+            fail(`${path}: the choices are ${show(actual)}, not those of ${show(all)}`);
+        const seen = this.orders.get(path) ?? [show(all)];
+        const order = show(actual);
+        if (mixed === 'anew' ? seen.includes(order) : seen.at(-1) !== order)
+            fail(`${path}: the order is ${order}, not ${mixed}; seen were ${seen.join(', ')}`);
+        this.orders.set(path, [...seen, order]);
     }
 }
 

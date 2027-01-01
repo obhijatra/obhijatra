@@ -9,7 +9,17 @@ import type { Page } from '@playwright/test';
 import type { BackupsOut } from '@/lib/api/types.gen';
 import { find } from './fieldwork';
 import { Phone, publish, visit, visitForm } from './phone';
-import { askForPassword, expect, OWNER, PASSWORD, Server, Someone, test } from './site';
+import {
+    askForPassword,
+    expect,
+    OWNER,
+    PASSWORD,
+    Server,
+    signInAgain,
+    signOutEverywhere,
+    Someone,
+    test,
+} from './site';
 
 // The pages about the server itself. Backups belong to a whole site, so each test has a site of its own.
 
@@ -47,7 +57,8 @@ test('Backups are set up with a code, and the downloaded file opens with it', as
     fresh,
     open,
 }, info) => {
-    const page = await open(await owned(fresh), '/server', {}, fresh);
+    const owner = await owned(fresh);
+    const page = await open(owner, '/server', {}, fresh);
     await expect(page.getByText('Backups are not set up yet')).toBeVisible();
     await page.getByRole('link', { name: 'Set up backups' }).click();
     await askForPassword(page, '**/api/v1/backups/code');
@@ -84,8 +95,11 @@ test('Backups are set up with a code, and the downloaded file opens with it', as
     const kept = section(page, 'Kept backups').locator('.ui-list > li');
     await expect(kept).toHaveCount(1);
     await expect(page.getByText('Read again, and the database put back once')).toBeVisible();
-    const file = page.waitForEvent('download');
+    // The page stood open for long, so the server asks who it is before it gives the file.
+    await signOutEverywhere(owner);
     await kept.getByRole('button', { name: /^Download/ }).click();
+    const file = page.waitForEvent('download');
+    await signInAgain(page);
     const download = await file;
     expect(download.suggestedFilename()).toMatch(/^obhijatra-.+\.zip$/);
     const path = info.outputPath('backup.zip');

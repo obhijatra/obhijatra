@@ -27,6 +27,8 @@
           <told_on/>
           <control/>
           <moment/>
+          <moment_of_answer/>
+          <moment_of_text/>
           <clock_only/>
           <t/>
           <t2/>
@@ -94,6 +96,8 @@
       <bind nodeset="/data/told_on" type="date" calculate=" /data/at "/>
       <bind nodeset="/data/control" type="date" calculate="decimal-date-time( /data/d ) + 30"/>
       <bind nodeset="/data/moment" type="dateTime" calculate=" /data/d "/>
+      <bind nodeset="/data/moment_of_answer" type="string" calculate="date-time( /data/at )"/>
+      <bind nodeset="/data/moment_of_text" type="string" calculate="date-time('2026-03-05T14:30:00.000+06:00')"/>
       <bind nodeset="/data/clock_only" type="time" calculate=" /data/at "/>
       <bind nodeset="/data/t" type="time"/>
       <bind nodeset="/data/t2" type="time" constraint=". &gt;  /data/t " jr:constraintMsg="The end must be after the start."/>

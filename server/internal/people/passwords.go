@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func mac(key []byte, s string) []byte {
@@ -35,7 +36,7 @@ func common(lower string) bool {
 	core := strings.TrimFunc(lower, func(r rune) bool { return !unicode.IsLetter(r) })
 	if core == "" {
 		// Only digits and symbols: refuse runs and dates, which is nearly all of them.
-		return len(lower) < 16
+		return utf8.RuneCountInString(lower) < 16
 	}
 	return commonBases[core]
 }

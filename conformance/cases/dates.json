@@ -167,6 +167,8 @@
             "/data/told_on": "2026-12-26",
             "/data/clock_only": "09:15:00",
             "/data/moment": "2026-12-26T00:00:00.000+06:00",
+            "/data/moment_of_answer": "2026-12-26T09:15:00.000+06:00",
+            "/data/moment_of_text": "2026-03-05T14:30:00.000+06:00",
             "/data/day_of": "2026-12-26",
             "/data/same_day": "1",
             "/data/hours": "25.5",

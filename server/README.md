@@ -266,7 +266,13 @@ It prints a link that works once and writes an entry in the audit log. If it say
 
 Whoever uses an authenticator app is still asked for a code, or for one of their recovery codes. If the phone and the codes are both lost, a colleague who manages people and holds all the same rights can switch the app off on the website. For an only owner there is no such colleague. Then use `reset-link --without-second-step rina@example.org`, which also switches the app off and writes that in the audit log.
 
-Give a second person the owner role, so that you rarely need this.
+Give a second person the owner role, so that you rarely need this. You can do that here too:
+
+```bash
+obhijatra add-person --name "Karim Ali" --role owner karim@example.org
+```
+
+It adds the person, or gives the role to whoever has this address already, and prints a link with which they choose a password. `obhijatra add-person -h` names the other roles for the whole server. Roles in a project are given on the website. The audit log says that it was done on the server itself.
 
 ## Tests
 

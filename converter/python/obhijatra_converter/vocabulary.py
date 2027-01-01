@@ -56,13 +56,14 @@ FUNCTION_HABITS = {
     "vlookup": "pulldata",
 }
 
-# "bangla" (a date in the Bangla calendar) and "keep-location" (a photo that keeps its place) are ours.
+# Ours are "bangla" (a date in the Bangla calendar), "keep-location" (a photo that keeps its place), and beside
+# "numbers" the two that say which keys: "numbers-decimal" and "numbers-phone".
 APPEARANCES = frozenset(
     """
     annotate autocomplete bangla bearing bikram-sambat buddhist columns columns-pack compact coptic counter
     draw ethiopian field-list front gregorian hidden-answer horizontal horizontal-compact image-map
     islamic keep-location label likert list list-nolabel map maps masked minimal month-year multiline
-    myanmar new new-front no-buttons no-calendar no-ticks numbers persian picker placement-map quick
+    myanmar new new-front no-buttons no-calendar no-ticks numbers numbers-decimal numbers-phone persian picker placement-map quick
     quickcompact rating search signature spinner table-list thousands-sep url vertical year
     """.split()
 )

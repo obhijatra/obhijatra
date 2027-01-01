@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { call } from '@/lib/api/client';
+import { address, call } from '@/lib/api/client';
 import type { AuditEntry } from '@/lib/api/types.gen';
 import { errorText, formatDateTime } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -11,11 +11,13 @@ import Button from '@/ui/Button.vue';
 import Combobox from '@/ui/Combobox.vue';
 import DataTable from '@/ui/DataTable.vue';
 import IconButton from '@/ui/IconButton.vue';
-import { iconInfo, iconVerified } from '@/ui/icons/icons';
+import { iconDownload, iconInfo, iconVerified } from '@/ui/icons/icons';
 import PageHeader from '@/ui/PageHeader.vue';
 import Select from '@/ui/Select.vue';
+import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
 import { useKeyset } from '@/ui/use/keyset';
+import { saveFrom } from '../../save';
 import { can } from '../../session';
 import { t } from '../../words';
 import { p } from '../people/words';
@@ -38,12 +40,16 @@ const action = filter('action');
 const actor = filter('actor');
 const project = filter('project');
 const narrowed = computed(() => !!(action.value ?? actor.value ?? project.value));
-
-const log = useKeyset<AuditEntry>(async (after, signal) => {
+const wanted = () => {
     const query: Record<string, string> = {};
     if (action.value) query['action'] = action.value;
     if (actor.value) query['actor'] = actor.value;
     if (project.value) query['project'] = project.value;
+    return query;
+};
+
+const log = useKeyset<AuditEntry>(async (after, signal) => {
+    const query = wanted();
     if (after) query['before'] = after;
     const page = await call('GET /api/v1/audit', { query, signal });
     return { rows: page.entries, next: page.before ? String(page.before) : null };
@@ -89,12 +95,25 @@ async function check() {
         checking.value = false;
     }
 }
+const exporting = ref(false);
+async function save() {
+    exporting.value = true;
+    try {
+        await saveFrom(address('GET /api/v1/audit/export', { query: wanted() }));
+        showSnack(p(narrowed.value ? 'audit_saved_found' : 'audit_saved_all'));
+    } catch (e) {
+        showSnack(errorText(e));
+    } finally {
+        exporting.value = false;
+    }
+}
 const shown = ref<AuditEntry>();
 </script>
 
 <template>
     <PageHeader :title="t('audit_log')" :note="p('audit_text')">
         <template #actions>
+            <Button :icon="iconDownload" :busy="exporting" @click="save">{{ p('audit_export') }}</Button>
             <Button :icon="iconVerified" :busy="checking" @click="check">{{ p('check') }}</Button>
         </template>
     </PageHeader>

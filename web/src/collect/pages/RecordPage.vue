@@ -12,13 +12,22 @@ import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
 import { confirm } from '@/ui/dialogs';
-import { iconCloudDone, iconDescription, iconEditNote, iconFlag, iconSend } from '@/ui/icons/icons';
+import {
+    iconCloudDone,
+    iconDelete,
+    iconDescription,
+    iconEditNote,
+    iconFlag,
+    iconSend,
+} from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import Screen from '../parts/Screen.vue';
 import { filesOf, inMyLanguage, languageOf, sourceOf } from '../state/answers';
+import { router } from '../router';
 import { engine, sync, vault } from '../state/app';
+import { deleteCopies } from '../state/copies';
 import { formName } from '../state/forms';
 import { useLive } from '../state/live';
 import { recordLine, titleOf } from '../state/progress';
@@ -91,9 +100,11 @@ const correcting = useLive(['records'], async ({ records }) => {
     const { correctedBy } = await records.summary(props.record);
     return correctedBy ? records.summary(correctedBy) : null;
 });
-const corrected = computed(() => !!correcting.data && correcting.data.state !== 'draft');
+async function deleteCopy() {
+    if (await deleteCopies([r.value!])) void router.replace('/outbox');
+}
 /** The office wants something of the person, and they have not done it yet. */
-const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value);
+const asks = computed(() => r.value?.review === 'has_issues' && !r.value.corrected);
 </script>
 
 <template>
@@ -155,12 +166,13 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
                     </ul>
                 </section>
                 <Banner v-if="r.gone" tone="warning" :heading="t('gone')">{{ t('gone_text') }}</Banner>
-                <Banner v-if="r.elsewhere" :heading="t('newer_elsewhere')">{{
-                    t('newer_elsewhere_text')
-                }}</Banner>
-                <Banner v-if="corrected" :heading="t('corrected')">
+                <Banner v-if="r.elsewhere" :heading="t('newer_elsewhere')">
+                    {{ t('newer_elsewhere_text') }}
+                    <template v-if="asks">{{ t('correct_there') }}</template>
+                </Banner>
+                <Banner v-else-if="r.corrected" :heading="t('corrected')">
                     {{ t('corrected_text') }}
-                    <template #actions>
+                    <template v-if="r.correctedBy" #actions>
                         <Button kind="text" :to="`/records/${r.correctedBy}`">{{
                             t('correction_see')
                         }}</Button>
@@ -175,7 +187,10 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
                     <span class="a-note">{{ r.note }}</span>
                 </Banner>
 
-                <div v-if="r.mayCorrect || correcting.data?.state === 'draft'" class="a-actions">
+                <div
+                    v-if="r.mayCorrect || r.mayForget || correcting.data?.state === 'draft'"
+                    class="a-actions"
+                >
                     <Button
                         v-if="correcting.data?.state === 'draft'"
                         kind="filled"
@@ -184,12 +199,15 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
                         >{{ t('correct_go_on') }}</Button
                     >
                     <Button
-                        v-else
+                        v-else-if="r.mayCorrect"
                         :kind="r.review === 'has_issues' ? 'filled' : 'outlined'"
                         :icon="iconEditNote"
                         :to="`/fill/correct/${r.id}`"
                         >{{ t('correct') }}</Button
                     >
+                    <Button v-if="r.mayForget" kind="text" :icon="iconDelete" @click="deleteCopy">{{
+                        t('copy_delete')
+                    }}</Button>
                 </div>
 
                 <dl class="a-facts">

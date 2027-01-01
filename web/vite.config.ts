@@ -8,6 +8,7 @@ import { readManifest } from '../converter/build.mjs';
 import { splitIcons } from './scripts/vite-icons.ts';
 import { licences } from './scripts/vite-licences.ts';
 import { packed } from './scripts/vite-packed.ts';
+import { pageWords } from './scripts/vite-page-words.ts';
 import { serviceWorker } from './scripts/vite-service-worker.ts';
 import { shippedPackages } from './scripts/shipped.ts';
 import { themeBoot } from './scripts/vite-theme-boot.ts';
@@ -25,6 +26,7 @@ export default defineConfig({
         vue(),
         splitIcons(here('./src')),
         themeBoot(here('./src/ui/theme/boot.js')),
+        pageWords(here('../strings')),
         shippedPackages(here('./shipped.json')),
         licences(dist, 'collect/licences.txt', here('./node_modules'), here('../THIRD-PARTY-NOTICES.txt')),
         serviceWorker(dist, 'collect/sw.js', {

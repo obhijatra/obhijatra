@@ -46,13 +46,13 @@ ADR-18 D2.2 allows these without further review; anything else must be listed in
 | `org.javarosa.core.model.data.DateData` | A date in the record | Full engine, December 2026 |
 | `org.javarosa.core.model.data.DateTimeData` | A moment in the record; extended to keep the offset it was written with | Full engine, December 2026 |
 | `org.javarosa.core.model.data.DecimalData` | A number in the record; extended to keep the way it was written | Full engine, December 2026 |
-| `org.javarosa.core.model.data.GeoPointData` | A place in the record, for writing it, and for reading the places of `area()` and `distance()` | Full engine, December 2026 |
+| `org.javarosa.core.model.data.GeoPointData` | A place in the record, for writing it | Full engine, December 2026 |
 | `org.javarosa.core.model.data.GeoShapeData` | An area in the record, for writing it | Full engine, December 2026 |
 | `org.javarosa.core.model.data.GeoTraceData` | A line in the record, for writing it | Full engine, December 2026 |
 | `org.javarosa.core.model.data.IAnswerData` | The value of a field: `wrapData`, `getValue`, `uncast` | Full engine, December 2026 |
 | `org.javarosa.core.model.data.StringData` | A text in the record or in a list | Full engine, December 2026 |
 | `org.javarosa.core.model.data.TimeData` | A time of day, read as older apps write it too | Full engine, December 2026 |
-| `org.javarosa.core.model.data.UncastData` | The text that a time of day, or a place, is read from | Full engine, December 2026 |
+| `org.javarosa.core.model.data.UncastData` | The text that a time of day is read from | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.AbstractTreeElement` | What `resolveReference` gives, and what a node is in | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.DataInstance` | Named in the methods of the rules and filters that this module implements | Full engine, December 2026 |
 | `org.javarosa.core.model.instance.FormInstance` | The record, and each list as a second one beside it | Full engine, December 2026 |
@@ -63,7 +63,7 @@ ADR-18 D2.2 allows these without further review; anything else must be listed in
 | `org.javarosa.core.services.IPropertyManager` | Implemented by `NoDeviceProperties`: `property()` gives a form nothing about the phone. The `jr:preload` values are filled in by this module, with what the app hands in | Wave 1 step 1 |
 | `org.javarosa.core.services.PropertyManager` | `setPropertyManager(NoDeviceProperties)`; JavaRosa's default needs a storage factory, which Obhijatra does not set | Wave 1 step 1 |
 | `org.javarosa.core.services.properties.IPropertyRules` | Named in `IPropertyManager`'s methods; `NoDeviceProperties` keeps no rules | Wave 1 step 1 |
-| `org.javarosa.core.util.GeoUtils` | The area and the length of the way between places, once those that are missing have been left out. Its nested `LatLong` is one place | January 2027 |
+| `org.javarosa.core.util.GeoUtils` | The area between places, once those that are missing have been left out. Its nested `LatLong` is one place | January 2027 |
 | `org.javarosa.model.xform.XPathReference` | Reads a path such as `/data/hh/name` into a `TreeReference` | Full engine, December 2026 |
 | `org.javarosa.xform.parse.RandomizeHelper` | The order of choices for a seed: the same as in ODK Collect | Full engine, December 2026 |
 | `org.javarosa.xform.parse.XFormParseException` | A failure while reading the prepared form, reported as `form_unusable` | Wave 1 step 1 |

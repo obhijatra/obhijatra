@@ -1,0 +1,43 @@
+{
+  "form": "roads.xml",
+  "cases": [
+    {
+      "name": "the lines and shapes of all entries add up, and one that is empty adds nothing",
+      "steps": [
+        {
+          "set": {
+            "/data/road[1]/line": "23 90 0 0;23.1 90 0 0",
+            "/data/road[1]/shape": "23.80 90.40 0 0;23.81 90.40 0 0;23.81 90.41 0 0;23.80 90.41 0 0;23.80 90.40 0 0"
+          }
+        },
+        {
+          "add": "/data/road"
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/road[1]/metres": "11132",
+            "/data/road[2]/metres": "0",
+            "/data/all_metres": "11132",
+            "/data/all_land": "1133764"
+          }
+        },
+        {
+          "set": {
+            "/data/road[2]/line": "24 90 0 0;24.1 90 0 0;24.1 90 0 0;24.2 90 0 0",
+            "/data/road[2]/shape": "23.80 90.40 0 0;23.81 90.40 0 0;23.81 90.41 0 0;23.80 90.41 0 0;23.80 90.40 0 0"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/road[1]/metres": "11132",
+            "/data/road[2]/metres": "22264",
+            "/data/all_metres": "33396",
+            "/data/all_land": "2267528"
+          }
+        }
+      ]
+    }
+  ]
+}

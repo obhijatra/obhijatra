@@ -25,6 +25,8 @@
           </child>
           <eldest/>
           <mixed/>
+          <shuffled/>
+          <together/>
           <meta>
             <instanceID/>
           </meta>
@@ -46,6 +48,58 @@
           <item>
             <name>east</name>
             <label>East</label>
+          </item>
+        </root>
+      </instance>
+      <instance id="colour">
+        <root>
+          <item>
+            <name>c1</name>
+            <label>Red</label>
+          </item>
+          <item>
+            <name>c2</name>
+            <label>Blue</label>
+          </item>
+          <item>
+            <name>c3</name>
+            <label>Green</label>
+          </item>
+          <item>
+            <name>c4</name>
+            <label>Yellow</label>
+          </item>
+          <item>
+            <name>c5</name>
+            <label>White</label>
+          </item>
+          <item>
+            <name>c6</name>
+            <label>Black</label>
+          </item>
+          <item>
+            <name>c7</name>
+            <label>Brown</label>
+          </item>
+          <item>
+            <name>c8</name>
+            <label>Pink</label>
+          </item>
+          <item>
+            <name>c9</name>
+            <label>Purple</label>
+          </item>
+          <item>
+            <name>c10</name>
+            <label>Orange</label>
+          </item>
+          <item>
+            <name>c11</name>
+            <label>Grey</label>
+          </item>
+          <item>
+            <name>c12</name>
+            <label>Gold</label>
           </item>
         </root>
       </instance>
@@ -85,6 +139,8 @@
       <bind nodeset="/data/child/born" type="string"/>
       <bind nodeset="/data/eldest" type="string"/>
       <bind nodeset="/data/mixed" type="string"/>
+      <bind nodeset="/data/shuffled" type="string"/>
+      <bind nodeset="/data/together" type="string" calculate="sum(instance('village')/root/item[district =  /data/district ]/people)"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
     </model>
   </h:head>
@@ -152,6 +208,13 @@
     <select1 ref="/data/mixed">
       <label>In any order</label>
       <itemset nodeset="randomize(instance('division')/root/item, 7)">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/shuffled">
+      <label>Which colour?</label>
+      <itemset nodeset="randomize(instance('colour')/root/item)">
         <value ref="name"/>
         <label ref="label"/>
       </itemset>

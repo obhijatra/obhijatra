@@ -62,6 +62,9 @@ internal enum class Keeping {
 
 /** What a session puts in the place of the engine while its rules are worked out. */
 internal interface RuleHost {
+    /** The ID of a record that takes the place of another one; null for any other, whose ID the form may work out. */
+    val correctionId: String?
+
     fun now(): Long
 
     /** The words of a choice of the question at [question], a path as the form writes it. */
@@ -111,7 +114,9 @@ internal class GuardedRule(
     /** The innermost repeat that the field is in; empty outside repeats. */
     private val within: String = "",
     /** It looks at other entries of the repeat it stands in, such as the one before. */
-    val seesOtherEntries: Boolean = false
+    val seesOtherEntries: Boolean = false,
+    /** It works out the ID of the record. */
+    private val givesRecordId: Boolean = false
 ) : XPathConditional(expression) {
     private val changesBy: Keeping = when {
         kind != RuleKind.CALCULATE -> Keeping.NOTHING
@@ -125,6 +130,8 @@ internal class GuardedRule(
 
     override fun evalRaw(model: DataInstance<*>?, evalContext: EvaluationContext): Any {
         val at: TreeReference = evalContext.contextRef
+        // The form can take it from a field that stays as it was, and would give the ID of an earlier record again.
+        if (givesRecordId) watch.host?.correctionId?.let { return it }
         if (changesBy != Keeping.NOTHING && changesBy <= watch.keeping) kept(evalContext)?.let { return it }
         return try {
             watch.deadline.startRule()

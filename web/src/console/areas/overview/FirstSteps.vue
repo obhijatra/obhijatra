@@ -60,7 +60,11 @@ const next = computed(() => steps.value.findIndex((s) => !s.done));
             <p class="ui-muted">{{ t('first_text') }}</p>
         </div>
         <ol class="c-first">
-            <li v-for="(s, i) in steps" :key="s.title" :class="{ 'c-first-now': i === next }">
+            <li
+                v-for="(s, i) in steps"
+                :key="s.title"
+                :class="{ 'c-first-now': i === next, 'c-first-done': s.done }"
+            >
                 <span class="c-first-mark" aria-hidden="true">
                     <Icon v-if="s.done" :icon="iconCheckCircle" />
                     <template v-else>{{ t('number', { n: i + 1 }) }}</template>
@@ -108,7 +112,7 @@ const next = computed(() => steps.value.findIndex((s) => !s.done));
     font-weight: var(--kds-weight-strong);
 }
 
-.c-first-mark:has(svg) {
+.c-first-done > .c-first-mark {
     border-color: transparent;
     color: var(--kds-color-success);
 }

@@ -5,12 +5,14 @@ import { computed, ref } from 'vue';
 import { composed } from '@/lib/search';
 import IconButton from '@/ui/IconButton.vue';
 import { iconOpenInNew, iconVisibility, iconVisibilityOff } from '@/ui/icons/icons';
+import { useFill } from '../context';
 import { type Reading, plainDigits } from '../typed';
 import { t } from '../wording';
 import { type ControlProps, useTyped } from './control';
 import '@/ui/styles/box.css';
 
 const props = defineProps<ControlProps<'text'>>();
+const fill = useFill();
 const appearance = computed(() => props.question.appearance);
 const lines = computed(() => props.question.settings.rows ?? 4);
 
@@ -26,11 +28,20 @@ function readText(text: string): Reading<string> {
     return { value: s.trim() === '' ? null : s };
 }
 
+/** The keys that the phone shows. */
+const keys = computed(() => {
+    const { numbers, keypad, url } = appearance.value;
+    if (numbers) return keypad === 'phone' ? 'tel' : (keypad ?? 'numeric');
+    return url ? 'url' : undefined;
+});
+
 const field = useTyped(
     () => props.question,
     (text) => (appearance.value.numbers ? readDigits(text) : readText(text)),
     (value) => value,
 );
+/** What is typed runs as its own letters do; an empty field begins where the form's words begin. */
+const dir = computed(() => (field.text.value === '' ? fill.speech.value.dir : 'auto'));
 const shown = ref(false);
 const link = computed(() => {
     const value = props.question.value ?? '';
@@ -44,6 +55,7 @@ const link = computed(() => {
         class="ui-box fill-area"
         :rows="lines"
         :value="field.text.value"
+        :dir="dir"
         autocomplete="off"
         v-bind="attrs"
         @input="field.typing"
@@ -53,9 +65,10 @@ const link = computed(() => {
         <input
             class="fill-input"
             :type="appearance.masked && !shown ? 'password' : 'text'"
-            :inputmode="appearance.numbers ? 'numeric' : appearance.url ? 'url' : undefined"
+            :inputmode="keys"
             :autocapitalize="appearance.url || appearance.masked ? 'off' : undefined"
             :value="field.text.value"
+            :dir="dir"
             autocomplete="off"
             enterkeyhint="next"
             v-bind="attrs"

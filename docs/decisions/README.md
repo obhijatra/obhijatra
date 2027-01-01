@@ -22,3 +22,4 @@ One short file per significant decision: what was decided, why, and what was tur
 | [0013](0013-live-details.md) | How live sessions work inside: memory, numbers, names, late answers |
 | [0014](0014-installing.md) | The program installs itself, updates itself when told, and makes an office's certificate |
 | [0015](0015-form-builder.md) | The form builder edits the spreadsheet itself |
+| [0016](0016-passwords.md) | Passwords do not run out, and nobody is told to take another one |

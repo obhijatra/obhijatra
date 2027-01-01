@@ -17,6 +17,25 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/store"
 )
 
+// The limit for a search counts letters, so it is the same for every script: a Bangla letter is three bytes long.
+func TestSearchForALongName(t *testing.T) {
+	each(t, func(p *place) {
+		for _, letter := range []string{"a", "ক"} {
+			name := strings.Repeat(letter, 200)
+			_, err := p.CreateRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, RowNew{Label: name}, "")
+			p.must(err)
+			if got := p.rows(p.manager, Query{Text: name}); len(got) != 1 {
+				t.Errorf("200 times %s finds %d rows", letter, len(got))
+			}
+			p.read(func(tx *store.Tx) error {
+				_, _, err := p.Rows(tx, p.may(p.manager, authz.ListRead), p.list.ID, Query{Text: name + letter})
+				p.refused(err, Refused{"q", "text_invalid"})
+				return nil
+			})
+		}
+	})
+}
+
 func TestRowsByHand(t *testing.T) {
 	each(t, func(p *place) {
 		edit := p.may(p.manager, authz.ListEdit)

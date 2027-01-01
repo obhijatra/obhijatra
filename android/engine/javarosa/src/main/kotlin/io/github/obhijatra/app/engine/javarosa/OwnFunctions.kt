@@ -2,15 +2,20 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.engine.javarosa
 
+import io.github.obhijatra.app.engine.api.GeoPoint
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 import org.javarosa.core.model.condition.EvaluationContext
 import org.javarosa.core.model.condition.IFunctionHandler
-import org.javarosa.core.model.data.GeoPointData
-import org.javarosa.core.model.data.UncastData
 import org.javarosa.core.model.instance.AbstractTreeElement
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
@@ -34,7 +39,8 @@ internal val OWN_NAMES: Map<String, String> = mapOf(
     "concat" to "plain-concat",
     "join" to "plain-join",
     "string" to "plain-string",
-    // The engine takes a place that is missing for 0, 0 in the Atlantic.
+    // The engine takes a place that is missing for 0, 0 in the Atlantic. Its formula for a way often comes to no number
+    // between two places that are the same.
     "area" to "walked-area",
     "enclosed-area" to "walked-area",
     "distance" to "walked-distance",
@@ -101,12 +107,21 @@ internal fun ownFunctions(around: RuleSurroundings): List<IFunctionHandler> {
         },
         own("string", 1..1) { args, context -> textOf(args[0], context) },
         own("area", 1..1) { args, context ->
-            GeoUtils.calculateAreaOfGPSPolygonOnEarthInSquareMeters(placesIn(args, context))
+            waysIn(textsIn(args[0], context)).sumOf { edge ->
+                val corners = edge.map { GeoUtils.LatLong(it.latitude, it.longitude) }
+                GeoUtils.calculateAreaOfGPSPolygonOnEarthInSquareMeters(corners)
+            }
         },
         own("distance", 1..Int.MAX_VALUE) { args, context ->
-            // A way through all entries leaves out a place that is missing. Named one by one, each of them counts.
-            val lacksOne = args.size > 1 && args.any { placesIn(arrayOf(it), context).isEmpty() }
-            if (lacksOne) Double.NaN else GeoUtils.calculateDistance(placesIn(args, context))
+            val given = args.map { textsIn(it, context) }
+            when {
+                args.size == 1 -> waysIn(given[0]).sumOf(::metresAlong)
+
+                // A way through all entries leaves out a place that is missing. Named one by one, each of them counts.
+                given.any { it.isEmpty() } -> Double.NaN
+
+                else -> metresAlong(given.flatten().map(::placeIn))
+            }
         },
         own("jr:choice-name", 2..2) { args, context ->
             around.choiceName(textOf(args[0], context), textOf(args[1], context), context)
@@ -152,20 +167,34 @@ private fun startOfDay(now: Long): Date {
     return Date.from(Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant())
 }
 
+/** What is in the fields that an argument leads to, or the value that it is, without what is empty. */
+private fun textsIn(arg: Any, context: EvaluationContext): List<String> =
+    eachOf(listOf(arg), context).filter(String::isNotBlank)
+
+/** Each line or shape by itself, or the one way that goes from place to place. */
+private fun waysIn(texts: List<String>): List<List<GeoPoint>> {
+    val ways = if (texts.any { ';' in it }) texts else listOf(texts.joinToString(";"))
+    return ways.map { way -> way.split(';').filter(String::isNotBlank).map(::placeIn) }
+}
+
+private fun placeIn(text: String): GeoPoint = requireNotNull(Answers.readPlace(text)) { "\"$text\" is no place" }
+
+private fun metresAlong(places: List<GeoPoint>): Double = places.zipWithNext(::metresBetween).sum()
+
+private fun metresBetween(from: GeoPoint, to: GeoPoint): Double {
+    val up = sin(Math.toRadians(to.latitude - from.latitude) / 2).pow(2)
+    val along = sin(Math.toRadians(to.longitude - from.longitude) / 2).pow(2)
+    val part = up + cos(Math.toRadians(from.latitude)) * cos(Math.toRadians(to.latitude)) * along
+    return 2 * EARTH * asin(min(1.0, sqrt(part)))
+}
+
+/** The radius of the earth in metres that the engine reckons with. */
+private const val EARTH = 6_378_100.0
+
 /** The one set of nodes, or each of the values. */
 private fun eachOf(args: List<Any>, context: EvaluationContext): List<String> {
     val nodes = args.singleOrNull() as? XPathNodeset ?: return args.map { textOf(it, context) }
     return nodes.references.map { writtenAt(it, context) }
-}
-
-/** The places that are there: of each question, of the corners of one line or area, or of the values. */
-private fun placesIn(args: Array<out Any>, context: EvaluationContext): List<GeoUtils.LatLong> {
-    val texts = args.flatMap { eachOf(listOf(it), context) }.filter(String::isNotBlank)
-    val all = texts.singleOrNull()?.split(';')?.filter(String::isNotBlank) ?: texts
-    return all.map { text ->
-        val place = GeoPointData().cast(UncastData(text.trim()))
-        GeoUtils.LatLong(place.getPart(0), place.getPart(1))
-    }
 }
 
 /** Forty rules that each double the text of the one before would fill the memory of any phone. */

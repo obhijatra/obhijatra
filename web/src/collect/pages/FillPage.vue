@@ -103,6 +103,11 @@ async function discard(it: Filling): Promise<void> {
     rememberDraft(address, '');
 }
 
+async function revert(it: Filling): Promise<void> {
+    await it.revert();
+    rememberDraft(address, '');
+}
+
 /** The same form once more, without a way through the list of forms. */
 let again = false;
 function another(): void {
@@ -144,6 +149,7 @@ function leave(): void {
         :on-save="(d: Draft) => save(filling!, d)"
         :on-finalise="(r: Finished) => finished(filling!, r)"
         :on-discard="() => discard(filling!)"
+        :on-revert="filling.plan.before && (() => revert(filling!))"
         @opened="(form: OpenedForm) => filling?.opened(form)"
         @leave="leave"
     >

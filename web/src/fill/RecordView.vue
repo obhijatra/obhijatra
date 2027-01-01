@@ -10,6 +10,7 @@ import { Fill, FILL } from './context';
 import { languageName, speechOf } from './language';
 import type { TileSource } from './map/project';
 import RecordNodes from './parts/RecordNodes.vue';
+import './parts/turned.css';
 import { t } from './wording';
 
 // A record to read: every question that applied, with its answer. Give it a session in the mode "view".
@@ -48,7 +49,7 @@ const all = ref(false);
 </script>
 
 <template>
-    <div class="fill-record">
+    <div class="fill-record" :dir="fill.turned.value ? 'rtl' : undefined">
         <div class="fill-record-tools ui-no-print">
             <Select
                 v-if="languages.length > 1"

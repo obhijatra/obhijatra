@@ -58,6 +58,18 @@
       "steps": [{ "finalise": "ok", "record": { "/data/people": "", "/data/depth": "" } }]
     },
     {
+      "name": "the sum of a column over the rows that an answer leaves over",
+      "steps": [
+        { "set": { "/data/division": "north" } },
+        { "set": { "/data/district": "hill" } },
+        { "finalise": "ok", "record": { "/data/together": "205" } },
+        { "set": { "/data/district": "lake" } },
+        { "finalise": "ok", "record": { "/data/together": "240" } },
+        { "set": { "/data/district": null } },
+        { "finalise": "ok", "record": { "/data/together": "0" } }
+      ]
+    },
+    {
       "name": "a list from a GeoJSON file",
       "steps": [
         {
@@ -123,6 +135,62 @@
         { "expect": { "/data/mixed": { "choices": ["east", "south", "north"] } } },
         { "reopen": true },
         { "expect": { "/data/mixed": { "choices": ["east", "south", "north"] } } }
+      ]
+    },
+    {
+      "name": "without a seed every record has an order of its own, which stays while the record is open",
+      "steps": [
+        {
+          "expect": {
+            "/data/shuffled": {
+              "choices": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"],
+              "mixed": "anew"
+            }
+          }
+        },
+        { "set": { "/data/division": "north" } },
+        {
+          "expect": {
+            "/data/shuffled": {
+              "choices": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"],
+              "mixed": "as before"
+            }
+          }
+        },
+        { "go": "/data/shuffled" },
+        { "set": { "/data/shuffled": "c8" } },
+        { "back": true },
+        {
+          "next": "moved",
+          "page": "/data/shuffled",
+          "expect": {
+            "/data/shuffled": {
+              "choices": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"],
+              "mixed": "as before",
+              "value": "c8"
+            }
+          }
+        },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/shuffled": {
+              "choices": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"],
+              "mixed": "anew",
+              "value": "c8"
+            }
+          }
+        },
+        { "finalise": "ok", "record": { "/data/shuffled": "c8" } },
+        { "edit": true },
+        {
+          "expect": {
+            "/data/shuffled": {
+              "choices": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"],
+              "mixed": "anew"
+            }
+          }
+        }
       ]
     },
     {

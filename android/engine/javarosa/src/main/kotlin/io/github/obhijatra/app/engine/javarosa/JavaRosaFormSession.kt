@@ -85,6 +85,8 @@ internal class JavaRosaFormSession(
 
     // ---- For the rules ----
 
+    override val correctionId: String? get() = start.correctionId
+
     override fun now(): Long = options.now()
 
     override fun translated(id: String): String = wordings.translated(id, model.root.ref)?.plain.orEmpty()

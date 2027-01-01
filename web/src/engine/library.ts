@@ -11,7 +11,7 @@ import {
     nowText,
     numberIn,
 } from './moments';
-import { FROM_QUESTION } from './functions';
+import { DRAWN_BEFORE, FROM_QUESTION } from './functions';
 import { fromQuestion, type ListQuestion, type ListTools } from './offers';
 import { namesDot, patternOf } from './pattern';
 import { alsoHidden, readLikeJavaRosa, type Nodes, type Value } from './reading';
@@ -68,6 +68,11 @@ interface Evaluator {
         getEvaluationContext(node: object, names: null): { currentContext(): Context };
     };
     evaluateNodes(path: string, options?: { contextNode?: ListQuestion }): { readonly value: Rows | null };
+}
+
+/** A field with what the record had in it when it was opened. */
+interface Opened extends Pick<ListQuestion, 'instanceConfig'> {
+    readonly instanceNode?: { readonly value?: string } | null;
 }
 
 /** What a question holds, as the engine looks at it to say whether it is answered as it has to be. */
@@ -132,6 +137,40 @@ function given(context: Context, argument: Argument | undefined): string | numbe
     if (value.type === 'BOOLEAN') return '';
     return value.type === 'NUMBER' ? value.toNumber() : value.toString();
 }
+
+/** The radius of the earth in metres that JavaRosa reckons with. */
+const EARTH = 6_378_100;
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+type Place = readonly [lat: number, lon: number];
+
+function placeIn(text: string): Place {
+    const [lat = NaN, lon = NaN] = text.trim().split(/\s+/).map(Number);
+    if (Number.isNaN(lat + lon)) throw new Error(`"${text}" is no place`);
+    return [lat, lon];
+}
+
+/** JavaRosa's formula, and the engine's, often comes to no number when both places are the same. */
+function metresBetween([lat, lon]: Place, [otherLat, otherLon]: Place): number {
+    const up = Math.sin(radians(otherLat - lat) / 2) ** 2;
+    const along = Math.sin(radians(otherLon - lon) / 2) ** 2;
+    const part = up + Math.cos(radians(lat)) * Math.cos(radians(otherLat)) * along;
+    return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(part)));
+}
+
+const metresAlong = (places: readonly Place[]) =>
+    sum(places.slice(1).map((to, i) => metresBetween(places[i]!, to)));
+
+/** What is in the fields that an argument leads to, or the value that it is, without what is empty. */
+const textsIn = (value: Value) => Array.from(value as Nodes, String).filter((text) => text.trim() !== '');
+
+/** Each line or shape by itself, or the one way that goes from place to place. */
+const waysIn = (texts: readonly string[]): string[][] =>
+    (texts.some((text) => text.includes(';')) ? texts : [texts.join(';')]).map((way) =>
+        way.split(';').filter((text) => text.trim() !== ''),
+    );
+
+const sum = (numbers: readonly number[]) => numbers.reduce((all, one) => all + one, 0);
 
 type Fits = (text: string) => boolean;
 
@@ -232,7 +271,7 @@ function replaceMakers({ add, text, number }: Tools): void {
 }
 
 /** What looks for something in the record, where some of it does not apply. */
-function replaceFinders({ add, number, adapt }: Tools, functions: Functions, about: Context): void {
+function replaceFinders({ add, text, number, adapt }: Tools, functions: Functions, about: Context): void {
     const own = (name: string) => functions.getDefaultImplementation(name)!;
     const nothing = own('concat').call(about, []);
     readLikeJavaRosa(about, nothing);
@@ -240,21 +279,33 @@ function replaceFinders({ add, number, adapt }: Tools, functions: Functions, abo
     add(FROM_QUESTION, 'instance', ['required'], (context, [path]) =>
         fromQuestion(context.evaluationContextNode, path!.evaluate(context).toString()),
     );
-    const [position, distance] = [own('position'), own('distance')];
+    text(DRAWN_BEFORE, ['required'], (context, [rule]) => {
+        // Worked out in any case: that is how the engine learns which answers the rule follows.
+        const drawn = rule!.evaluate(context).toString();
+        const { instanceConfig, instanceNode } = context.evaluationContextNode as Opened;
+        const isArriving = instanceConfig?.geolocationProvider?.offers.isArriving;
+        return (isArriving && instanceNode?.value) || drawn;
+    });
+    const position = own('position');
     number('position', ['optional'], (context, args) => {
         if (args.length === 0) return position.call(context, args).toNumber();
         const [first] = args[0]!.evaluate(context) as Nodes;
         return first ? position.call(context, [known(first)]).toNumber() : 0;
     });
     number('distance', ['required', 'variadic'], (context, args) => {
-        const metres = distance.call(context, args).toNumber();
-        // One place is a way of no length. Between two places of which one is missing nothing can be said.
-        return args.length === 1 ? metres || 0 : metres;
+        const given = args.map((a) => textsIn(a.evaluate(context)));
+        if (args.length === 1) return sum(waysIn(given[0]!).map((way) => metresAlong(way.map(placeIn))));
+        // A way through all entries leaves out a place that is missing. Named one by one, each of them counts.
+        if (given.some((texts) => texts.length === 0)) return NaN;
+        return metresAlong(given.flat().map(placeIn));
     });
-    // A corner that is still empty is not one yet: the area is that of the others, as with `distance()`.
-    adapt(own('area'), (its, context, [places]) => {
-        const all = [...(places!.evaluate(context) as Nodes & Iterable<Value>)];
-        return its(context, [known(all.filter((place) => place.toString().trim() !== '') as object)]);
+    const area = own('area');
+    const areaIn = area.call.bind(area);
+    number('area', ['required'], (context, [places]) => {
+        const ways = waysIn(textsIn(places!.evaluate(context)));
+        // The engine finds 0 for what is no place.
+        for (const corner of ways.flat()) placeIn(corner);
+        return sum(ways.map((way) => areaIn(context, [known(way as object)]).toNumber()));
     });
     adapt(own('indexed-repeat'), (its, context, args) => its(context, indexed(context, args)));
     adapt(own('join'), (its, context, args) => its(context, joined(context, args, nothing)));

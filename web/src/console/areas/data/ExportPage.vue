@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
-import { address, ApiError, call, send } from '@/lib/api/client';
+import { address, call } from '@/lib/api/client';
 import type { ExportIn } from '@/lib/api/types.gen';
 import { common, formatNumber } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
@@ -124,16 +124,7 @@ const saved = ref('');
 async function fromServer(): Promise<void> {
     const path = { form: form.form.id };
     const { id, name } = await call('POST /api/v1/forms/{form}/exports', { path, body: asked() });
-    const file = address('GET /api/v1/forms/{form}/exports/{export}', { path: { ...path, export: id } });
-    try {
-        // What stands in the way is said here, and not by a page of the browser.
-        await send('HEAD', file);
-    } catch (e) {
-        // An answer to HEAD has no words of its own.
-        if (e instanceof ApiError && e.status === 429) throw new ApiError(429, 'too_many_exports');
-        throw e;
-    }
-    saveFrom(file);
+    await saveFrom(address('GET /api/v1/forms/{form}/exports/{export}', { path: { ...path, export: id } }));
     saved.value = name;
 }
 async function fromHere(): Promise<void> {

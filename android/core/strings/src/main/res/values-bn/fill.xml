@@ -31,6 +31,10 @@
     <string name="fill_discard_ask" formatted="false">ফর্মটি বাদ দেবেন?</string>
     <string name="fill_discard_text" formatted="false">এই ফর্মের সব উত্তর এই ডিভাইস থেকে মুছে যাবে। পরে আর ফিরিয়ে আনা যাবে না।</string>
     <string name="fill_discard_yes" formatted="false">বাদ দিন</string>
+    <string name="fill_revert" formatted="false">আগের মতো করে বন্ধ করুন</string>
+    <string name="fill_revert_ask" formatted="false">ফর্মটি আগের মতো করবেন?</string>
+    <string name="fill_revert_text" formatted="false">{time}-এ খোলার সময় ফর্মটি যেমন ছিল, আবার তেমন হয়ে যাবে। এরপর আপনি যা লিখেছেন বা বদলেছেন, তা আর থাকবে না।</string>
+    <string name="fill_revert_yes" formatted="false">আগের মতো করুন</string>
     <string name="fill_leave_ask" formatted="false">উত্তর না রেখেই চলে যাবেন?</string>
     <string name="fill_leave_text" formatted="false">আপনার উত্তর পাঠানো হয়নি, আর এই ডিভাইসেও রাখা হয় না।</string>
     <string name="fill_leave_yes" formatted="false">চলে যান</string>
@@ -142,11 +146,13 @@
     <string name="fill_picture" formatted="false">ছবি</string>
     <string name="fill_picture_of" formatted="false">{name}-এর ছবি</string>
     <string name="fill_picture_larger" formatted="false">বড় করে দেখুন</string>
+    <string name="fill_picture_larger_of" formatted="false">{label}-এর ছবি বড় করে দেখুন</string>
     <string name="fill_sound_of_question" formatted="false">এই প্রশ্নের অডিও</string>
     <string name="fill_film_of_question" formatted="false">এই প্রশ্নের ভিডিও</string>
     <string name="fill_sound_play" formatted="false">{label}-এর অডিও শুনুন</string>
     <string name="fill_sound_stop" formatted="false">{label}-এর অডিও থামান</string>
     <string name="fill_sound_failed" formatted="false">{label}-এর অডিও চালানো যায়নি</string>
+    <string name="fill_film_show" formatted="false">{label}-এর ভিডিও দেখুন</string>
     <string name="fill_media_missing" formatted="false">এই প্রশ্নের একটি অডিও বা ভিডিও আনা যায়নি।</string>
     <string name="fill_file_missing" formatted="false">“{name}” ছবিটি নেই।</string>
     <string name="fill_place_use" formatted="false">আমার অবস্থান নিন</string>

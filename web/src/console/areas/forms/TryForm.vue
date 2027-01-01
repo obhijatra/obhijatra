@@ -115,6 +115,7 @@ function again() {
 .try-screen {
     overflow: hidden;
     /* The button for the next question is in sight without scrolling, on most screens. */
+    block-size: clamp(28rem, calc(100vh - 22rem), 46rem);
     block-size: clamp(28rem, calc(100dvh - 22rem), 46rem);
     border: 1px solid var(--kds-color-outline-variant);
     border-radius: var(--kds-radius-l);
@@ -123,6 +124,7 @@ function again() {
 /* The bar at the bottom of the page needs room as well. */
 @media (max-width: 45em) {
     .try-screen {
+        block-size: clamp(24rem, calc(100vh - 24rem), 46rem);
         block-size: clamp(24rem, calc(100dvh - 24rem), 46rem);
     }
 }

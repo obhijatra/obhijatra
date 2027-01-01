@@ -9,9 +9,10 @@ import Icon from '@/ui/Icon.vue';
 import { iconChevronRight, iconError } from '@/ui/icons/icons';
 import Button from '@/ui/Button.vue';
 import { common } from '@/lib/i18n/common';
-import { plainFault, useFill } from '../context';
+import { useFill } from '../context';
 import { childrenOf, entryTitle, failedRules, nameOf } from '../tree';
 import { type FillKey, t } from '../wording';
+import { FaultLine } from './FaultLine';
 
 // After the last question: how much was answered, what is still wrong, and what the two buttons do.
 const props = defineProps<{ words: { finalise: FillKey; about: FillKey; draft: FillKey | null } }>();
@@ -83,7 +84,7 @@ defineExpose({ focusProblems: () => heading.value?.focus() });
                                 placeOf(question)
                             }}</span>
                             <strong v-bind="fill.speech.value">{{ nameOf(question) }}</strong>
-                            <span>{{ plainFault(fault) }}</span>
+                            <FaultLine :fault="fault" />
                         </span>
                         <Icon :icon="iconChevronRight" size="s" />
                     </button>
