@@ -154,6 +154,19 @@ class NewKeyTest {
         assertEquals(JoinStage.Found("Test Organisation", server.url), stage)
     }
 
+    /** No button of this page could do anything any more: what it was about is gone. */
+    @Test
+    fun `gives way to the choice when somebody hands over a text without a link`() = withSomebodyHere {
+        val other = other()
+        for (isAsked in listOf(false, true)) {
+            val check = scans(other.link())
+            if (isAsked) check.join()
+            opensLink("Please join our survey")
+            at<JoinHolder>()
+        }
+        assertEquals(who, other.log.toSet())
+    }
+
     /** The screen is filled anew when it is come back to after the lock, or after another screen. */
     @Test
     fun `is still asked about when the screen is filled anew`() = withSomebodyHere {
