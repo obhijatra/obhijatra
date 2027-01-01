@@ -66,8 +66,13 @@ export interface WaitingFile {
 
 /** A finished record on its way. Nobody can read it here: it is sealed to the keys of the office. */
 export interface WaitingRow {
-    /** The ID of the record. */
+    /**
+     * The mark of the record: the ID of the draft that it was. It is not the ID of the record itself, because a form
+     * may make that from an answer, and then two people who answer here can have the same.
+     */
     id: string;
+    /** The ID of the record. */
+    instance: string;
     link: string;
     /** Whichever link is open when the connection comes back, this one is sent too. */
     token: string;
@@ -104,7 +109,7 @@ interface Schema extends DBSchema {
     draftfiles: { key: [string, string]; value: DraftFileRow };
     waiting: { key: string; value: WaitingRow };
     sealed: { key: [string, string]; value: SealedRow };
-    /** The IDs of records that have arrived, so that another tab does not take them for deleted ones. */
+    /** The marks of records that have arrived, so that another tab does not take them for deleted ones. */
     sent: { key: string; value: { id: string; at: number } };
 }
 

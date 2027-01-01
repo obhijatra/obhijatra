@@ -45,10 +45,11 @@ func (s Service) Export(ctx context.Context, may authz.Scope, list string, q Que
 				return err
 			}
 			sq.Limit, sq.After = 0, store.EntityCursor{}
+			names := authz.SeesNames(may.Who(), may.Project())
 			each := func(fn func(store.Entity) error) error {
 				return t.EachEntity(l, store.ScopeRows(may), sq, func(e store.Entity, _ store.EntityCursor) error {
 					e.Data = shown(l, e.Data)
-					if !authz.SeesNames(may.Who(), may.Project()) {
+					if !names {
 						e.OwnerName = ""
 					}
 					rows++
@@ -58,9 +59,11 @@ func (s Service) Export(ctx context.Context, may authz.Scope, list string, q Que
 			b := bufio.NewWriterSize(w, 64<<10)
 			switch format {
 			case "csv":
-				makers, err := t.RowMakers(l.ID)
-				if err != nil {
-					return err
+				var makers map[string]string
+				if names {
+					if makers, err = t.RowMakers(l.ID); err != nil {
+						return err
+					}
 				}
 				out.Name, out.Type = l.Name+".csv", "text/csv; charset=utf-8"
 				if err := writeCSV(b, l, makers, each); err != nil {

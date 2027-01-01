@@ -122,7 +122,7 @@ async function fillIn(tab: Page): Promise<void> {
     expect(tab.page.stage).toBe('filling');
     await tab.saveDraft({ xml: '<data/>', at: null, language: '', files: [] } as Draft);
 }
-const finish = (tab: Page) => tab.finish({ instanceId: `uuid:${++n}` } as Finished);
+const finish = (tab: Page, instanceId = `uuid:${++n}`) => tab.finish({ instanceId } as Finished);
 /** From now on the browser has no room for sealed files. */
 const full = (tab: Page) => vi.spyOn(tab.store!, 'keepSealed').mockRejectedValue(new DOMException('full'));
 
@@ -160,6 +160,21 @@ test('a link for one answer is used up only when answers that only the page hold
     await vi.waitFor(async () => expect(await second.store!.drafts(second.page.parcel!.link)).toEqual([]));
     expect(office.got).toHaveLength(1);
     expect(shown(await reload())).toEqual({ stage: 'answered', goesOn: false, drafts: 0 });
+});
+
+test('two people whose form makes the same ID from their answers are both sent', async () => {
+    opens({ mode: 'open' });
+    office.refuses = ['no_connection', 0];
+    const tab = await visit();
+    for (const waiting of [1, 2]) {
+        await tab.begin();
+        await finish(tab, 'uuid:আশা');
+        await vi.waitFor(async () => expect(await tab.store!.waiting()).toHaveLength(waiting));
+    }
+    office.refuses = null;
+    tab.outbox.now();
+    await vi.waitFor(() => expect(office.got).toEqual(['uuid:আশা', 'uuid:আশা']));
+    await vi.waitFor(async () => expect(await tab.store!.waiting()).toEqual([]));
 });
 
 test('answers that were refused and then deleted do not use up the link, those that may be there do', async () => {

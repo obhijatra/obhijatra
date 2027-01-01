@@ -27,7 +27,7 @@ Object.defineProperty(navigator, 'locks', {
 
 /** A server that says what the test has prepared, and remembers what it got. */
 class Made {
-    readonly got: (RecordToSend & { pass: string })[] = [];
+    readonly got: (RecordToSend & { pass: string; mark: string | undefined })[] = [];
     readonly uploads: string[] = [];
     /** To which record each belongs, and what it was told would come after it. */
     readonly rests: (string | number | undefined)[][] = [];
@@ -46,12 +46,12 @@ class Made {
         if (this.noFiles) throw this.noFiles;
         return `receipt of ${sha}`;
     };
-    record = async (r: RecordToSend, pass: string, { stop, onLeft }: Way) => {
+    record = async (r: RecordToSend, pass: string, { stop, onLeft, record }: Way) => {
         const no = this.answers.shift();
         if (no?.code !== 'no_connection') onLeft?.();
         await this.over(stop);
         if (no) throw no;
-        this.got.push({ ...r, pass });
+        this.got.push({ ...r, pass, mark: record });
         return 'accepted' as const;
     };
     /** What is stopped gets no answer. */
@@ -71,7 +71,8 @@ let store: Store;
 let server: Made;
 let outbox: Outbox;
 const row = (some: Partial<WaitingRow> = {}): WaitingRow => ({
-    id: `uuid:${++n}`,
+    id: `mark ${++n}`,
+    instance: `uuid:${n}`,
     link: 'link',
     token: 'token',
     title: 'Tube wells',
@@ -125,7 +126,8 @@ test('a record goes with its files and is forgotten when the server has it', asy
     // The server lets a record begin only when there is room for all that comes.
     expect(server.rests).toEqual([11, 6, 0].map((rest) => [r.id, rest]));
     expect(server.got[0]).toMatchObject({
-        instance: r.id,
+        instance: r.instance,
+        mark: r.id,
         pass: 'first',
         files: ['receipt of aa', 'receipt from before', 'receipt of cc', 'receipt of dd'],
     });
@@ -177,7 +179,7 @@ test('the next visit sends what this one could not, also what was refused', asyn
     expect((await store.waiting()).map((r) => r.refused)).toEqual(['link_closed', 'record_invalid']);
     outbox.stop();
     await begin();
-    await vi.waitFor(() => expect(server.got.map((r) => r.instance)).toEqual([late.id, unwanted.id]));
+    await vi.waitFor(() => expect(server.got.map((r) => r.mark)).toEqual([late.id, unwanted.id]));
 });
 
 test('a used pass is exchanged, and a missing file goes again', async () => {
@@ -217,7 +219,7 @@ test('a sum that is asked again holds only the records of its link', async () =>
     expect(server.got).toHaveLength(1);
     await outbox.passed('link', 'third');
     await vi.waitFor(() => expect(state(one.id)).toBe('sent'));
-    expect(server.got[1]).toMatchObject({ instance: one.id, pass: 'third' });
+    expect(server.got[1]).toMatchObject({ mark: one.id, pass: 'third' });
     expect(outbox.view.sum).toBeNull();
 });
 
@@ -251,7 +253,7 @@ test('what its person deletes while it is on its way goes no further', async () 
     expect(await outbox.remove(r.id)).toBe('no');
     await vi.waitFor(() => expect(state(other.id)).toBe('sent'));
     expect(server.uploads).toEqual(['aa with first']);
-    expect(server.got.map((x) => x.instance)).toEqual([other.id]);
+    expect(server.got.map((x) => x.mark)).toEqual([other.id]);
     expect(await waiting()).toEqual([]);
     expect(await store.sealed(r.id, 'aa')).toBeUndefined();
 });
@@ -325,7 +327,7 @@ test('a record that the browser cannot keep goes again and again as it is', asyn
         expect([parcel.loose, bare.wouldLose, gone.mock.calls.length]).toEqual([true, true, 0]);
         bare.now();
         await vi.waitFor(() => expect(bare.parcel(r.id)!.state).toBe('sent'));
-        expect(server.got.pop()).toMatchObject({ instance: r.id, files: ['receipt of aa'] });
+        expect(server.got.pop()).toMatchObject({ mark: r.id, files: ['receipt of aa'] });
         expect(server.uploads.splice(0)).toEqual(['aa with first']);
         expect([bare.wouldLose, gone.mock.calls.length]).toEqual([false, 1]);
         bare.stop();

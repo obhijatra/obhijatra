@@ -91,7 +91,13 @@ export function hookState(h: HookOut): State {
 }
 
 /** The computer that a webhook leads to. One address that no browser understands must not hide all the others. */
-export const hostOf = (address: string) => (URL.canParse(address) ? new URL(address).host : address);
+export function hostOf(address: string): string {
+    try {
+        return new URL(address).host;
+    } catch {
+        return address;
+    }
+}
 
 /** How a webhook is doing, for a StatusChip. */
 export function hookLook(h: HookOut) {

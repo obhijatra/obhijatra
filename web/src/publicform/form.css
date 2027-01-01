@@ -31,25 +31,6 @@
     padding: var(--kds-space-16) var(--kds-space-page) var(--kds-space-64);
 }
 
-/* What stands in index.html until the page itself is there: nothing, unless that takes long. See live.css. */
-.f-late {
-    display: grid;
-    gap: var(--kds-space-8);
-    padding: 30vh var(--kds-space-page) 0;
-    text-align: center;
-    animation: f-late 5s step-end;
-}
-
-:root[data-late] .f-late {
-    animation: none;
-}
-
-@keyframes f-late {
-    from {
-        visibility: hidden;
-    }
-}
-
 .f-looking {
     display: grid;
     justify-items: center;

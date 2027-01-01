@@ -362,7 +362,7 @@ export class Outbox {
         try {
             await server.record(
                 {
-                    instance: row.id,
+                    instance: row.instance,
                     version_id: row.version,
                     mode: row.mode,
                     content: row.content,
@@ -370,7 +370,7 @@ export class Outbox {
                     finished_ago: Math.max(0, Date.now() - row.finished),
                 },
                 row.pass,
-                { stop, onLeft: () => void mark(true) },
+                { stop, record: row.id, onLeft: () => void mark(true) },
             );
         } catch (e) {
             const why = refusalOf(e);

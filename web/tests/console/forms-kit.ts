@@ -115,8 +115,14 @@ export interface Ask {
     media?: string;
 }
 
-/** An XForm with these questions, as the converter would write it. */
-export function xform(id: string, version: string, title: string, asks: readonly Ask[]): string {
+/** An XForm with these questions, as the converter would write it. `own` is how a record gets its ID. */
+export function xform(
+    id: string,
+    version: string,
+    title: string,
+    asks: readonly Ask[],
+    own = 'jr:preload="uid"',
+): string {
     const texts: [id: string, en: string, bn: string, image?: string][] = [];
     const say = (at: string, en: string, bn = en, image?: string) => {
         texts.push(image ? [at, en, bn, image] : [at, en, bn]);
@@ -154,7 +160,7 @@ export function xform(id: string, version: string, title: string, asks: readonly
 <instance><data id="${id}" version="${version}">${asks.map((a) => `<${a.name}/>`).join('')}<meta><instanceID/></meta></data></instance>
 ${lists.join('')}
 ${asks.map((a) => `<bind nodeset="/data/${a.name}" type="${a.type ?? 'string'}" ${a.rules ?? ''}/>`).join('')}
-<bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+<bind nodeset="/data/meta/instanceID" type="string" readonly="true()" ${own}/>
 </model></h:head><h:body>${body.join('')}</h:body></h:html>`;
 }
 
@@ -178,6 +184,8 @@ interface Version {
     name?: string;
     version?: string;
     asks?: readonly Ask[];
+    /** How a record gets its ID, if not by chance: `calculate="…"`. */
+    own?: string | undefined;
     /** Attached files. A text names the shared list that gives the file. */
     files?: Record<string, Buffer | { list: string }>;
     source?: Buffer;
@@ -206,7 +214,7 @@ export class Desk {
         const { name = 'Tube wells', version = '1', asks = WELLS, files = {}, source, warnings = [] } = v;
         return {
             base,
-            xform: await this.upload(xform(id, version, name, asks)),
+            xform: await this.upload(xform(id, version, name, asks, v.own)),
             ...(source && { source: await this.upload(source), source_name: `${id}.xlsx` }),
             converter: { name: 'pyxform', version: '4.0.0', warnings },
             files: await Promise.all(

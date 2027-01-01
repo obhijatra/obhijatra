@@ -265,6 +265,7 @@ func (v *visitor) put(p *photo) string {
 // answers is what a visitor sends.
 type answers struct {
 	Pass        string   `json:"-"`
+	Record      string   `json:"-"`
 	Instance    string   `json:"instance"`
 	VersionID   string   `json:"version_id"`
 	Mode        string   `json:"mode"`
@@ -316,12 +317,20 @@ func (v *visitor) sending(a answers) (string, visitProblem) {
 	if err != nil {
 		v.t.Fatal(err)
 	}
-	_, out, p := v.do("POST", "records", "application/json", b, map[string]string{"Obhijatra-Pass": a.Pass})
+	_, out, p := v.do("POST", "records", "application/json", b, map[string]string{"Obhijatra-Pass": a.Pass, "Obhijatra-Record": a.Record})
 	var got struct{ Status string }
 	if p.Code == "" {
 		_ = json.Unmarshal(out, &got)
 	}
 	return got.Status, p
+}
+
+// purge deletes records for good.
+func (w *linkWorld) purge(ids ...string) {
+	w.t.Helper()
+	w.office.ok("POST", "/api/v1/forms/"+w.form+"/submissions/delete", RecordIDsIn{IDs: ids}, nil)
+	w.office.ok("POST", "/api/v1/me/confirm", ConfirmIn{testkit.Password}, nil)
+	w.office.ok("POST", "/api/v1/forms/"+w.form+"/submissions/purge", RecordIDsIn{IDs: ids}, nil)
 }
 
 func (w *linkWorld) records() []RecordOut {
@@ -836,7 +845,9 @@ func TestWhatAStrangerMayNotSend(t *testing.T) {
 			"a pass of another":        {changed(func(a *answers) { a.Pass = other.open.Pass }), "pass_needed"},
 			"a receipt as pass":        {changed(func(a *answers) { a.Pass = good.receipt }), "pass_needed"},
 			"no instance":              {changed(func(a *answers) { a.Instance = "" }), "record_invalid"},
-			"a strange instance":       {changed(func(a *answers) { a.Instance = "uuid:../../x" }), "record_invalid"},
+			"a strange instance":       {changed(func(a *answers) { a.Instance = "uuid:x\n" }), "record_invalid"},
+			"an endless instance":      {changed(func(a *answers) { a.Instance = strings.Repeat("আ", 300) }), "record_invalid"},
+			"a strange mark":           {changed(func(a *answers) { a.Record = "uuid:x" }), "record_invalid"},
 			"another version":          {changed(func(a *answers) { a.VersionID = id.New() }), "version_unknown"},
 			"no mode":                  {changed(func(a *answers) { a.Mode = "" }), "record_invalid"},
 			"not sealed to an office":  {changed(func(a *answers) { a.Mode = "e2ee" }), "record_invalid"},
@@ -872,21 +883,14 @@ func TestWhatAStrangerMayNotSend(t *testing.T) {
 			t.Errorf("%+v", p)
 		}
 
-		// The same record with other answers.
 		first := v.pack(instance, xml)
 		if got := v.send(first); got != "accepted" {
-			t.Error(got)
-		}
-		if got := v.send(v.pack(instance, strings.Replace(xml, "<name>Asha", "<name>Badal", 1))); got != "record_invalid" {
 			t.Error(got)
 		}
 		// Answers that nobody has decided to delete are not deleted twice.
 		rs := w.records()
 		i := slices.IndexFunc(rs, func(r RecordOut) bool { return r.Instance == instance })
-		ids := RecordIDsIn{IDs: []string{rs[i].ID}}
-		w.office.ok("POST", "/api/v1/forms/"+w.form+"/submissions/delete", ids, nil)
-		w.office.ok("POST", "/api/v1/me/confirm", ConfirmIn{testkit.Password}, nil)
-		w.office.ok("POST", "/api/v1/forms/"+w.form+"/submissions/purge", ids, nil)
+		w.purge(rs[i].ID)
 		if got := v.send(first); got != "duplicate" {
 			t.Error(got)
 		}
@@ -1076,6 +1080,48 @@ func TestLinkLimits(t *testing.T) {
 		slices.Sort(got)
 		if want := []string{"accepted", "accepted", "accepted", "link_full", "link_full", "link_full", "link_full", "link_full"}; !slices.Equal(got, want) {
 			t.Errorf("%q", got)
+		}
+	})
+}
+
+// A form may make the ID of a record from an answer, so two people can have the same. Nobody knows whether they are
+// one, so both records stay and the office compares them. Whoever guesses an ID does not learn that it is here.
+func TestTwoRecordsWithOneID(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		v := w.visitor(w.make(nil).URL)
+		v.mustOpen()
+		const instance = "uuid:আশা রানী"
+		of := func(village, file string, photos ...photo) answers {
+			a := v.pack(instance, visitXML(instance, "আশা রানী", rowID(village), file, "1"), photos...)
+			a.Record = id.New()
+			return a
+		}
+		one, other := of("v1", ""), of("v2", "front.jpg", v.sendFile("front.jpg", "a photograph"))
+		for i, want := range []string{"accepted", "accepted", "duplicate", "duplicate"} {
+			if got := v.send([]answers{one, other}[i%2]); got != want {
+				t.Errorf("%d: %q, not %q", i, got, want)
+			}
+		}
+		rs := w.records()
+		if len(rs) != 2 {
+			t.Fatalf("%+v", rs)
+		}
+		slices.SortFunc(rs, func(a, b RecordOut) int { return strings.Compare(a.Quarantine, b.Quarantine) })
+		if rs[0].Instance != instance || rs[1].Instance != instance || rs[0].Quarantine != "" || rs[1].Quarantine != "same_instance" || rs[1].Files != 1 {
+			t.Errorf("%+v", rs)
+		}
+
+		// Somebody who comes after both were deleted has other answers once more.
+		w.purge(rs[0].ID, rs[1].ID)
+		third := of("v3", "")
+		for i, want := range []string{"duplicate", "accepted", "duplicate"} {
+			if got := v.send([]answers{one, third, third}[i]); got != want {
+				t.Errorf("after the others were deleted, %d: %q, not %q", i, got, want)
+			}
+		}
+		if rs := w.records(); len(rs) != 1 || rs[0].Quarantine != "" {
+			t.Errorf("%+v", rs)
 		}
 	})
 }

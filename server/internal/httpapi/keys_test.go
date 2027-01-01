@@ -507,11 +507,11 @@ func TestAKeyDoesNotTellNames(t *testing.T) {
 	})
 }
 
-// addListRow makes a list with one row that belongs to somebody.
+// addListRow makes a list with one row that somebody has made and that belongs to them.
 func (w *records) addListRow(name, owner string) string {
 	w.t.Helper()
 	l := store.List{ID: id.New(), Project: w.project, Name: name, Title: name, Properties: []string{"village"}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
-	e := store.Entity{ID: id.New(), Label: "Hat School", Version: 1, Data: map[string]string{"village": "Hat"}, Owner: owner, CreatedAt: 1, UpdatedAt: 1}
+	e := store.Entity{ID: id.New(), Label: "Hat School", Version: 1, Data: map[string]string{"village": "Hat"}, Owner: owner, CreatedBy: owner, CreatedAt: 1, UpdatedAt: 1}
 	w.tx(func(t *store.Tx) error {
 		if err := t.CreateList(l); err != nil {
 			return err

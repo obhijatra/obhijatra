@@ -31,6 +31,7 @@ const settings = (some: Partial<LinkSettings>): LinkSettings => ({
 
 interface Made {
     asks?: readonly Ask[];
+    own?: string;
     name?: string;
     files?: Record<string, Buffer | { list: string }>;
     desk?: Desk;
@@ -46,10 +47,10 @@ export class PublicLink {
     static async make(
         who: Someone,
         some: Partial<LinkSettings> = {},
-        { asks = WELLS, name = 'Tube wells', files = {}, desk }: Made = {},
+        { asks = WELLS, own, name = 'Tube wells', files = {}, desk }: Made = {},
     ): Promise<PublicLink> {
         const at = desk ?? (await Desk.open(who, `Wells ${randomUUID().slice(0, 4)}`));
-        const form = await at.form(`wells-${randomUUID().slice(0, 8)}`, { name, asks, files });
+        const form = await at.form(`wells-${randomUUID().slice(0, 8)}`, { name, asks, own, files });
         const out = await who.call('POST /api/v1/forms/{form}/links', {
             path: { form: form.id },
             body: { name: 'Poster at the market', settings: settings(some) },
@@ -76,12 +77,12 @@ export class PublicLink {
         });
     }
 
-    /** What the office has, the newest first. */
-    async records(): Promise<RecordDetail[]> {
+    /** What the office has, the newest first. Whatever is held back counts only `with` it. */
+    async records(quarantined: '' | 'with' = ''): Promise<RecordDetail[]> {
         const { who } = this.desk;
         const { rows } = await who.call('POST /api/v1/forms/{form}/submissions/query', {
             path: { form: this.form },
-            body: { records: {} },
+            body: { records: { quarantined } },
         });
         return Promise.all(
             rows.map((r) => who.call('GET /api/v1/submissions/{submission}', { path: { submission: r.id } })),

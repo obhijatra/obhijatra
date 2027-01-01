@@ -82,7 +82,7 @@ func (m Manifest) Check() error {
 		!id.Valid(m.Package), !id.Valid(m.Form), !id.Valid(m.Version),
 		m.Seq < 1 || m.Seq > 1<<53, m.Files == nil,
 		m.Prev != "" && !blob.ValidHash(m.Prev),
-		!instanceText(m.Instance), m.Replaces != "" && !instanceText(m.Replaces), m.Replaces == m.Instance:
+		!InstanceText(m.Instance), m.Replaces != "" && !InstanceText(m.Replaces), m.Replaces == m.Instance:
 		return errManifest
 	}
 	seen, all := map[string]bool{}, int64(0)
@@ -102,7 +102,9 @@ func (m Manifest) Check() error {
 	return nil
 }
 
-func instanceText(s string) bool {
+// InstanceText says whether this can be the ID of a record. Most are "uuid:" and a random number, but a form may make
+// its own from an answer.
+func InstanceText(s string) bool {
 	return s != "" && store.CheckIDs(s) == nil && utf8.ValidString(s) && strings.TrimSpace(s) == s && !strings.ContainsFunc(s, unicode.IsControl)
 }
 

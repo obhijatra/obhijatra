@@ -6,6 +6,7 @@ import { sha256 } from '@/device/crypto/hash';
 import type { Draft, Finished, SessionOptions } from '@/engine/types';
 import { fetchParts, type FormSource, type OpenedForm } from '@/fill';
 import { speechOf } from '@/fill/language';
+import { opensForms } from '@/lib/browser';
 import { locale } from '@/lib/i18n/locale';
 import { showLocale } from '@/lib/i18n/strings';
 import { again } from '@/lib/lazily';
@@ -81,7 +82,7 @@ const onTheirWay = new Set<string>();
 /** What this page needs of a browser, apart from a place to keep things. */
 function obstacle(): 'not_secure' | 'old_browser' | null {
     if (!globalThis.isSecureContext) return 'not_secure';
-    return navigator.locks && globalThis.crypto.subtle && 'WebAssembly' in globalThis ? null : 'old_browser';
+    return opensForms() ? null : 'old_browser';
 }
 
 /** Reads the address and looks up the link. Loading the page again begins anew. */
@@ -351,13 +352,14 @@ export async function finish(record: Finished): Promise<void> {
     /** The sealed files, once the browser has refused to keep one. */
     let loose: Map<string, Blob> | null = store ? null : new Map();
     const content = await sealRecord(record, opening, document.documentElement.lang, async (f) => {
-        if (!loose && !(await keeps(store!.keepSealed(record.instanceId, f.sha256, f.bytes))))
-            loose = await takeOut(record.instanceId, files);
+        if (!loose && !(await keeps(store!.keepSealed(id, f.sha256, f.bytes))))
+            loose = await takeOut(id, files);
         loose?.set(f.sha256, new Blob([f.bytes]));
         files.push({ sha256: f.sha256, size: f.bytes.length, receipt: '' });
     });
     const row: WaitingRow = {
-        id: record.instanceId,
+        id,
+        instance: record.instanceId,
         link,
         token: address.token,
         title: opening.title,

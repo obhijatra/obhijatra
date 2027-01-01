@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { beOldest, WITHOUT } from '../console/oldest';
 import {
     answer,
     discard,
@@ -136,6 +137,44 @@ test('files go one by one, and after a cut only what is missing goes again', asy
     expect(puts).toBe(3);
     const [record] = await link.records();
     expect(record!.files.map((f) => f.size)).toEqual([900_000, 700_000]);
+});
+
+test('two people whose form makes the same ID from their name are both heard', async ({
+    office,
+    open,
+    site,
+}) => {
+    const line = await Line.to(site);
+    const asks = [
+        { name: 'owner', label: 'Who owns the house?' },
+        { name: 'front', type: 'binary', label: 'The front of the house', media: 'application/*' },
+    ];
+    const own = `calculate="concat('uuid:', /data/owner)"`;
+    const link = await PublicLink.make(office, {}, { asks, own, name: 'Houses' });
+    const page = await open(null, link.address, {}, line);
+    await start(page);
+    await ready(page);
+    line.cut();
+    for (const last of [false, true]) {
+        await page.getByLabel('Who owns the house?').fill('রহিমা খাতুন');
+        await next(page);
+        const file = { name: 'front.pdf', mimeType: 'application/pdf', buffer: randomBytes(50_000) };
+        await page.locator('input[type=file]').setInputFiles(file);
+        await next(page);
+        await send(page);
+        await expect(page.getByText('Your answers have not been sent yet.')).toBeVisible();
+        if (last) break;
+        await page.getByRole('button', { name: 'Fill in another one' }).click();
+    }
+    line.mend();
+    await online(page);
+    await expect.poll(async () => (await link.records('with')).length, { timeout: 30_000 }).toBe(2);
+    const records = await link.records('with');
+    expect(records.map((r) => [r.record.instance, r.files.length])).toEqual(
+        Array.from({ length: 2 }, () => ['uuid:রহিমা খাতুন', 1]),
+    );
+    expect(records.map((r) => r.record.quarantine).sort()).toEqual(['', 'same_instance']);
+    line.close();
 });
 
 test('a browser that keeps nothing holds the answers on the page until they have arrived', async ({
@@ -459,11 +498,15 @@ test('one sum serves what waits and the next form', async ({ office, open }) => 
 
 test('a browser that cannot open the form says so', async ({ office, open }) => {
     const link = await PublicLink.make(office);
-    const old = await open(null, '/live/');
-    await old.addInitScript(() => Object.defineProperty(Navigator.prototype, 'locks', { value: undefined }));
-    await old.goto(link.address);
-    await expect(old.getByText('This browser is too old for the form.')).toBeVisible();
-    await expect(old.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    const first = await open(null, '/live/');
+    for (const [what, takeAway] of Object.entries(WITHOUT)) {
+        const old = await first.context().newPage();
+        await old.addInitScript(takeAway);
+        await old.goto(link.address);
+        await expect(old.getByText('This browser is too old for the form.'), what).toBeVisible();
+        await expect(old.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+        await old.close();
+    }
 
     const plain = await open(null, '/live/');
     await plain.addInitScript(() => Object.defineProperty(globalThis, 'isSecureContext', { value: false }));
@@ -475,6 +518,21 @@ test('a browser that cannot open the form says so', async ({ office, open }) => 
     await page.route(/assets\/.*\.bn[-.]/, (route) => route.abort());
     await page.goto(`${link.address}?lang=bn`);
     await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+});
+
+test('the oldest browser that the guide names opens a form and sends the answers', async ({
+    office,
+    open,
+}) => {
+    const link = await PublicLink.make(office);
+    const page = await open(null, '/live/');
+    await page.addInitScript(beOldest);
+    await page.goto(link.address);
+    await start(page);
+    await answer(page);
+    await send(page);
+    await expect(page.getByText('Your answers have arrived.')).toBeVisible();
+    expect(await link.records()).toMatchObject([{ data: { owner: 'Rahima Khatun' } }]);
 });
 
 test('a link that is closed meanwhile says so and keeps the answers', async ({ office, open }) => {

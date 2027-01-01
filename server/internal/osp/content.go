@@ -93,7 +93,7 @@ func (f ContentFile) check(sealed map[string]int64) error {
 		return errors.New("type not allowed")
 	case !blob.ValidHash(f.SHA):
 		return errors.New("hash not allowed")
-	case f.From != "" && (f.Blob != "" || !instanceText(f.From) || f.Size < 0 || f.Size > maxFile):
+	case f.From != "" && (f.Blob != "" || !InstanceText(f.From) || f.Size < 0 || f.Size > maxFile):
 		return errors.New("not a file of an earlier revision")
 	case f.From != "":
 		return nil
