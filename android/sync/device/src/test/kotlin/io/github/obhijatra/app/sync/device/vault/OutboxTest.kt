@@ -186,7 +186,11 @@ class OutboxTest {
 
     @Test
     fun `earlier enrolments learn the later keys of their site, once`() = onPhone {
-        val later = store.vault(store.addPerson("person-2") { it.copy(siteKeys = it.siteKeys + TestKey.make().jwk) })
+        val next = TestKey.make().jwk
+        val newest = store.addPerson("person-2") {
+            it.copy(siteKeys = it.siteKeys + next, office = it.office.copy(keys = it.siteKeys + next))
+        }
+        val later = store.vault(newest)
         val elsewhere = store.addPerson("person-3") { it.copy(site = "site-2") }
         repeat(2) { later.shareSiteKeys() }
         assertEquals(later.personRow().siteKeys, row().laterKeys)

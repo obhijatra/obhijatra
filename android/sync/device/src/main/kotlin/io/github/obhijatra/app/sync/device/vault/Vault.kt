@@ -256,8 +256,10 @@ class Vault internal constructor(
      */
     internal suspend fun shareSiteKeys() = registry.db.write { tx ->
         val me = Tables.people.get(tx, person) ?: return@write
+        // A later code may have brought another key before this enrolment had its PIN. Then this one counts here alone.
+        val counted = me.siteKeys.filter { it in me.office.keys }
         for (row in Tables.people.all(tx).filter { it.site == me.site && it.order < me.order }) {
-            val fresh = me.siteKeys - row.siteKeys.toSet() - row.laterKeys.toSet()
+            val fresh = counted - row.siteKeys.toSet() - row.laterKeys.toSet()
             if (fresh.isNotEmpty()) Tables.people.put(tx, row.copy(laterKeys = row.laterKeys + fresh))
         }
     }

@@ -201,6 +201,26 @@ class NewKeyTest {
         }
     }
 
+    /** Nobody has asked the person whether he may sign for the records of the others, and he gets no PIN before them. */
+    @Test
+    fun `gives somebody whose code came before the real one no say about the others`() = inTheOffice {
+        device.start()
+        val his = impostor()
+        val wrong = device.enrol(his.newLink())
+        val link = newLink()
+        engine = device.createVault(device.enrol(link, device.findSite(link).newKey).id, GOOD_PIN)
+        val right = person
+        engine = device.createVault(wrong.id, GOOD_PIN)
+        assertEquals(emptyList<Any>(), row(right).laterKeys)
+        // Nor when he says that his own key will be followed by that of the office, which anybody can read.
+        his.nextKey = server.key
+        his.describe()
+        shows = { "first" }
+        assertNull(sync().error)
+        assertEquals(listOf(his.key.jwk, server.key.jwk), row().siteKeys)
+        assertEquals(emptyList<Any>(), row(right).laterKeys)
+    }
+
     @Test
     fun `is a yes to one key at one site and to no other`() = inTheOffice {
         join()
