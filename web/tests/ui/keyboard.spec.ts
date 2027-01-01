@@ -279,6 +279,27 @@ test('the first Tab offers a way past the navigation', async ({ browser }) => {
     await page.context().close();
 });
 
+test('tooltip: one that the keyboard has opened covers nothing for the mouse', async ({ browser }) => {
+    const page = await open(browser, 'components');
+    const button = page.getByRole('button', { name: 'With a tooltip' });
+    await page.getByRole('button', { name: 'More options' }).first().focus();
+    await page.keyboard.press('Tab');
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    const inTheWay = () =>
+        tip.evaluate((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return document.elementFromPoint(x + width / 2, y + height / 2) === el;
+        });
+    expect(await inTheWay()).toBe(false);
+    // Once the mouse is on the button, it can also go onto the text, to read it enlarged.
+    await button.hover();
+    await expect.poll(inTheWay).toBe(true);
+    await tip.hover();
+    await expect(tip).toBeVisible();
+    await page.context().close();
+});
+
 test('tooltip: shows on keyboard focus and closes on Escape', async ({ browser }) => {
     const page = await open(browser, 'components');
     const button = page.getByRole('button', { name: 'With a tooltip' });
