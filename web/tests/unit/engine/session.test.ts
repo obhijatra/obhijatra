@@ -684,9 +684,13 @@ describe('a session', () => {
             binds: '<bind nodeset="/data/shown" type="string" calculate="/data/meta/instanceID"/>',
             body: input('name'),
         }).split('jr:preload="uid"/>');
+        const asAnswered = `${before}/>${after}`.replace(
+            '</input>',
+            `<setvalue event="xforms-value-changed" ref="../meta/instanceID" value="concat('uuid:', /data/name)"/></input>`,
+        );
         const byRule = `${before}calculate="concat('uuid:', /data/name)"/>${after}`;
         const byAction = `${before}/><setvalue event="odk-instance-first-load" ref="/data/meta/instanceID">uuid:${answer}</setvalue>${after}`;
-        for (const xform of [byRule, byAction]) {
+        for (const xform of [byRule, byAction, asAnswered]) {
             const records = await inBrowser(
                 async ({ xform, answer }) => {
                     const { engine } = globalThis.tools;
