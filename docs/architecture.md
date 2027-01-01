@@ -88,11 +88,12 @@ internal/xform       reads XForms and records: fields, labels, choices, values. 
 internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
 internal/entities    shared lists, cases, conflict rules
-internal/people      accounts, signing in, invitations, roles
+internal/people      accounts, signing in, invitations, roles, keys for programs
 internal/live        polls, quizzes, word clouds, ideas and audience questions, kept in memory while a session runs
 internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
 internal/osp         the sync protocol with devices
+internal/hooks       webhooks: tells other programs about records, and checks where a message may go
 internal/ops         small jobs that clear up now and then
 internal/backup      makes backups, reads them back, and puts them back
 internal/licences    the licence texts of the libraries in the program
@@ -106,12 +107,14 @@ Not built yet, so that none of it can be used today:
 ```
 internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
 internal/relay       office server to parent server, with the same sync protocol
-in internal/ops      a check of the data, webhooks (telling other programs), e-mail
+in internal/ops      a check of the data, e-mail
 ```
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
 
 **Backups.** One encrypted file with the rows, all files, the certificates and the key file, made while the server runs and read back each time ([0012](decisions/0012-backups.md), [`backup-v1.md`](../contracts/backup-v1.md)). Before a new version of the program changes the database, it is copied in the same way.
+
+**Other programs.** A program asks with a key that somebody made for it. It can use only the routes that are marked for programs, with what its key names and its owner may still do at that moment ([0018](decisions/0018-other-programs.md), [`api.md`](api.md)). The server describes these routes itself, at `/api/v1/openapi.json`. The other way round, a webhook tells a program what happens to records ([`webhooks-v1.md`](../contracts/webhooks-v1.md)): the message is put into a queue in the transaction that changes the record, so none is lost and none is about something that was not saved, and it is made at the moment it is sent.
 
 **Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both. On both, changes are written one after another, so a rule that reads before it writes cannot be beaten by two requests at the same moment.
 
