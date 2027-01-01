@@ -24,6 +24,7 @@ var publicRoutes = []string{
 	"POST /api/v1/login",
 	"POST /api/v1/invitation",
 	"POST /api/v1/invitation/accept",
+	"GET /api/v1/openapi.json",
 }
 
 // Routes that need only a signed-in person, because they are about that person, or filter by rights.

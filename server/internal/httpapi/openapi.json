@@ -1,0 +1,3774 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Obhijatra",
+    "version": "1",
+    "description": "What a program can read and do on an Obhijatra server with a key. docs/api.md is the guide with examples.\n\nAll times are whole numbers: milliseconds since 1 January 1970 in UTC, and 0 where something has not happened. IDs are text without a meaning.\n\nWithin version 1, routes, fields, parameters and values are added, but never renamed or taken away, so a program must ignore fields that it does not know."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "The server that this description was read from."
+    }
+  ],
+  "tags": [
+    {
+      "name": "projects",
+      "description": "Projects, in which everything else is."
+    },
+    {
+      "name": "forms",
+      "description": "Forms and their questions."
+    },
+    {
+      "name": "records",
+      "description": "Records: what people filled in and sent."
+    },
+    {
+      "name": "exports",
+      "description": "Many records as one file."
+    },
+    {
+      "name": "lists",
+      "description": "Shared lists, which forms read and write, such as households or schools."
+    }
+  ],
+  "paths": {
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "tags": [
+          "projects"
+        ],
+        "description": "The projects that the key may see.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectOut"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}": {
+      "get": {
+        "operationId": "getProject",
+        "tags": [
+          "projects"
+        ],
+        "description": "One project. Needs the right project.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "project.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a project.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/forms": {
+      "get": {
+        "operationId": "listForms",
+        "tags": [
+          "forms"
+        ],
+        "description": "The forms of a project. Needs the right form.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "form.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a project.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormOut"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}": {
+      "get": {
+        "operationId": "getForm",
+        "tags": [
+          "forms"
+        ],
+        "description": "One form. Needs the right form.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "form.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/submissions/fields": {
+      "get": {
+        "operationId": "getFields",
+        "tags": [
+          "forms"
+        ],
+        "description": "The questions of a form with their types and choices, over all its versions. Paths such as visit/age name questions here and everywhere else. Needs the right form.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "form.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordForm"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/submissions/query": {
+      "post": {
+        "operationId": "queryRecords",
+        "tags": [
+          "records"
+        ],
+        "description": "One page of the records of a form, in the order in which they arrived if nothing else is asked for. Ask again with the cursor of the answer for the page after it, and with everything else as before. It changes nothing, although it is a POST: conditions can be longer than an address. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordQueryIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/submissions/points": {
+      "post": {
+        "operationId": "getPoints",
+        "tags": [
+          "records"
+        ],
+        "description": "The places that were given as answers to one question, for a map. It changes nothing. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPointsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPoints"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/submissions/summary": {
+      "post": {
+        "operationId": "summariseRecords",
+        "tags": [
+          "records"
+        ],
+        "description": "Counts records by day, review state and collector, and sums up the answers to questions. It changes nothing. Needs the right submission.summary.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.summary"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordSummaryIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/submissions/review": {
+      "post": {
+        "operationId": "reviewRecords",
+        "tags": [
+          "records"
+        ],
+        "description": "Sets the review state of up to 1,000 records, whatever state they are in. Those that it cannot be set for are named in the answer. Needs the right submission.review.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.review"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReviewsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordBulk"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission}": {
+      "get": {
+        "operationId": "getRecord",
+        "tags": [
+          "records"
+        ],
+        "description": "One record with all its answers, files, revisions and events. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a record.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission}/revisions/{revision}": {
+      "get": {
+        "operationId": "getRevision",
+        "tags": [
+          "records"
+        ],
+        "description": "All the answers of one revision of a record. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a record.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "description": "The number of a revision; the first is 1.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordRevisionData"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission}/review": {
+      "post": {
+        "operationId": "reviewRecord",
+        "tags": [
+          "records"
+        ],
+        "description": "Sets the review state of one record: received, has_issues, approved or rejected. Refused with \"record_changed\" if there is a newer revision than the one that was looked at. Needs the right submission.review.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.review"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a record.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "It worked. There is nothing to say about it."
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission}/xml": {
+      "get": {
+        "operationId": "getRecordXML",
+        "tags": [
+          "records"
+        ],
+        "description": "The record as it was sent. A record that the server cannot read comes as it is, as application/octet-stream. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a record.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The number of a revision. Without it, the one that counts.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/xml": {},
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission}/files/{name}": {
+      "get": {
+        "operationId": "getRecordFile",
+        "tags": [
+          "records"
+        ],
+        "description": "One file of a record, such as a photo. A part of it can be asked for with Range. Needs the right submission.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a record.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of a file, as the record gives it.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The number of a revision. Without it, the one that counts.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "*/*": {}
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/exports": {
+      "post": {
+        "operationId": "askForExport",
+        "tags": [
+          "exports"
+        ],
+        "description": "Asks for an export and says under which ID the same key can download it during the next ten minutes. Nothing is made until then. Needs the right submission.export.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.export"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/forms/{form}/exports/{export}": {
+      "get": {
+        "operationId": "downloadExport",
+        "tags": [
+          "exports"
+        ],
+        "description": "Downloads an export, which is made while it is sent: an answer that breaks off is not complete. As csv, a form with repeats comes as a ZIP file with a table for each. Needs the right submission.export.",
+        "security": [
+          {
+            "bearerAuth": [
+              "submission.export"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "form",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a form.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "export",
+            "in": "path",
+            "required": true,
+            "description": "The ID that came back when the export was asked for.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/geo+json": {},
+              "application/json": {},
+              "application/vnd.google-earth.kml+xml": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+              "application/x-ndjson": {},
+              "application/zip": {},
+              "text/csv; charset=utf-8": {}
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/lists": {
+      "get": {
+        "operationId": "listLists",
+        "tags": [
+          "lists"
+        ],
+        "description": "The shared lists of a project. Needs the right list.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a project.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListOut"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{list}": {
+      "get": {
+        "operationId": "getList",
+        "tags": [
+          "lists"
+        ],
+        "description": "One shared list. Needs the right list.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{list}/rows": {
+      "get": {
+        "operationId": "listRows",
+        "tags": [
+          "lists"
+        ],
+        "description": "One page of the rows of a list. Give next of the answer as after for the page that follows. p. and the name of a property asks for rows with exactly this value, for example p.village=Hat. Needs the right list.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words that are in the label or the properties, or the ID of a row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "The ID of the person that rows are assigned to, or \"none\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conflict",
+            "in": "query",
+            "description": "Only rows that two people changed without seeing each other's change.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "Deleted rows instead of the others.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "By label, which is usual, or the newest first.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "label",
+                "newest"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Where the page before ended: its next.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many rows at most, from 1 to 200; usually 200.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRows"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRow",
+        "tags": [
+          "lists"
+        ],
+        "description": "Adds a row to a list. Needs the right list.edit.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.edit"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRowNew"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{list}/rows/{row}": {
+      "get": {
+        "operationId": "getRow",
+        "tags": [
+          "lists"
+        ],
+        "description": "One row of a list. Needs the right list.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a row.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeRow",
+        "tags": [
+          "lists"
+        ],
+        "description": "Changes a row that still is as the program saw it, and is refused otherwise. Needs the right list.edit.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.edit"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRowIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRow"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRow",
+        "tags": [
+          "lists"
+        ],
+        "description": "Deletes a row. People can bring it back on the website. Needs the right list.edit.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.edit"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It worked. There is nothing to say about it."
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{list}/import": {
+      "post": {
+        "operationId": "importRows",
+        "tags": [
+          "lists"
+        ],
+        "description": "Makes and changes rows from a file, which is the body. The whole file is checked before the first row is saved. map. and the number of a column, from 0, says what the column holds if its heading does not: \"label\", the name of a property, or nothing to leave it out. Needs the right list.edit.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.edit"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "What kind of file it is. It must be given.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "geojson"
+              ]
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "The property, or \"label\", that tells which row of the list a row of the file is about. Without it, the column name or __id does.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "description": "Only says what would happen.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "skip_refused",
+            "in": "query",
+            "description": "Saves the good rows of a file that has refused ones too. Otherwise nothing is saved then.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "X-Obhijatra-Attempt",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A UUID that the program makes for this one thing that it wants done. When no answer comes, it can send the same request with the same UUID once more: nothing is then done twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {},
+            "application/geo+json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{list}/export": {
+      "get": {
+        "operationId": "exportRows",
+        "tags": [
+          "lists"
+        ],
+        "description": "All rows of a list, or those that are asked for as in a page of rows, also with p. and the name of a property, as a file. Needs the right list.read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "list.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a shared list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "What kind of file it is. It must be given.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "geojson"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words that are in the label or the properties, or the ID of a row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "The ID of the person that rows are assigned to, or \"none\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conflict",
+            "in": "query",
+            "description": "Only rows that two people changed without seeing each other's change.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "Deleted rows instead of the others.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "By label, which is usual, or the newest first.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "label",
+                "newest"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Where the page before ended: its next.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many rows at most, from 1 to 200; usually 200.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "text/csv": {},
+              "application/geo+json": {}
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRefused"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/Later"
+          },
+          "503": {
+            "$ref": "#/components/responses/Later"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key. People make them in their own account; it begins with obk_, and can do no more than the person and the rights that they chose for it."
+      }
+    },
+    "headers": {
+      "Retry-After": {
+        "description": "After how many seconds to ask again.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "KeyRefused": {
+        "description": "There is no such key, it has ended, or its owner may no longer have keys here.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "NotAllowed": {
+        "description": "The key or its owner does not hold the right that the route needs.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "It does not exist, or the key may not know that it does.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Later": {
+        "description": "Too many requests, or the server is busy. Nothing was done; ask again after the time in Retry-After.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry-After"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "description": "It did not work. The code says why.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Choice": {
+        "type": "object",
+        "description": "Choice is one answer of a list.",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChoiceCount": {
+        "type": "object",
+        "description": "ChoiceCount is how often a choice was picked.",
+        "required": [
+          "value",
+          "count"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CollectorCount": {
+        "type": "object",
+        "description": "CollectorCount is how many records a person has made. `account` is empty for records without one.",
+        "required": [
+          "account",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DayCount": {
+        "type": "object",
+        "description": "DayCount is how many records belong to one day, written as 2026-12-26.",
+        "required": [
+          "day",
+          "count"
+        ],
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExportIn": {
+        "type": "object",
+        "description": "ExportIn says what to export and how.",
+        "required": [
+          "format",
+          "records"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "`format` is csv, xlsx, json, ndjson, geojson, kml, spss, stata or media."
+          },
+          "records": {
+            "$ref": "#/components/schemas/RecordSelection",
+            "description": "`records` selects the records, as in a list."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`fields` are questions, groups or repeats; empty means everything."
+          },
+          "headers": {
+            "type": "string",
+            "description": "`headers` and `values` are \"names\" (as in the form) or \"labels\" (as people see them, in `language`)."
+          },
+          "values": {
+            "type": "string",
+            "description": "`headers` and `values` are \"names\" (as in the form) or \"labels\" (as people see them, in `language`)."
+          },
+          "language": {
+            "type": "string",
+            "description": "`headers` and `values` are \"names\" (as in the form) or \"labels\" (as people see them, in `language`)."
+          },
+          "groups": {
+            "type": "boolean",
+            "description": "`groups` puts the names of groups in front: visit/age instead of age."
+          },
+          "split": {
+            "type": "boolean",
+            "description": "`split` adds a column with 0 or 1 for every choice of a select-multiple question."
+          },
+          "system": {
+            "type": "boolean",
+            "description": "`system` adds columns about the record itself: collector, times, review state and so on."
+          },
+          "bom": {
+            "type": "boolean",
+            "description": "`bom` starts CSV files with the mark that Excel needs to read them as UTF-8."
+          },
+          "raw_formulas": {
+            "type": "boolean",
+            "description": "`raw_formulas` leaves out the guard that keeps spreadsheets from running text as a formula."
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "`time_zone` is for the server's own times, for example Asia/Dhaka; empty means UTC. Dates and times given as answers always stay as they were recorded."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportOut": {
+        "type": "object",
+        "description": "ExportOut is an export that is ready to be downloaded from .../exports/{id} for ten minutes. It is made while it is downloaded, so that the browser shows it like any other download.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "`name` is a name for the file."
+          }
+        }
+      },
+      "Field": {
+        "type": "object",
+        "description": "Field is one node of the form. `path` is written without the root: \"visit/member/age\".",
+        "required": [
+          "path",
+          "kind"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`kind` is group, repeat or value."
+          },
+          "type": {
+            "type": "string",
+            "description": "`type` is the XForms type: string, int, decimal, boolean, date, time, dateTime, geopoint, geotrace, geoshape, binary, barcode, intent. For values answered by a list it is select, select1 or rank."
+          },
+          "control": {
+            "type": "string",
+            "description": "`control` is input, select, select1, rank, upload, range, trigger, or empty for hidden values."
+          },
+          "media": {
+            "type": "string"
+          },
+          "appearance": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "calculated": {
+            "type": "boolean"
+          },
+          "meta": {
+            "type": "boolean",
+            "description": "`meta` marks preloaded values such as start, end, deviceid, and everything below meta/."
+          },
+          "label": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "choices_from": {
+            "type": "string",
+            "description": "`choices_from` names the attachment or list that holds the choices, when they are not in the form."
+          },
+          "choices_cut": {
+            "type": "boolean",
+            "description": "`choices_cut` is set when the choices were left out to keep an answer to the website small."
+          }
+        }
+      },
+      "Flag": {
+        "type": "object",
+        "description": "Flag marks a value that a person should look at.",
+        "required": [
+          "path",
+          "code"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "type, choice, unknown, missing_file"
+          }
+        }
+      },
+      "FormDraftNote": {
+        "type": "object",
+        "description": "FormDraftNote says that a form has a draft.",
+        "required": [
+          "id",
+          "version",
+          "saved_at",
+          "unfinished"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "saved_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unfinished": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FormEncryption": {
+        "type": "object",
+        "description": "FormEncryption says to whom devices seal records of this form.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "`mode` is \"sealed\" (the server can read records) or \"e2ee\" (only the organisation's key holders can)."
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`recipients` are the organisation's own keys, for e2ee."
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`holders` name the people who keep the secret part of each recipient, in the same order. Only the website shows them; devices do not get them."
+          }
+        }
+      },
+      "FormOut": {
+        "type": "object",
+        "description": "FormOut is a form with its counts.",
+        "required": [
+          "id",
+          "project",
+          "xml_form_id",
+          "name",
+          "status",
+          "access",
+          "people",
+          "settings",
+          "encryption",
+          "version_id",
+          "version",
+          "published_at",
+          "draft",
+          "records",
+          "last_at",
+          "kept",
+          "created_at",
+          "updated_at",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "xml_form_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`status` is draft (never published), open, closing or closed."
+          },
+          "access": {
+            "type": "string",
+            "description": "`access` is project or listed; `people` counts who is on the list."
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`access` is project or listed; `people` counts who is on the list."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FormSettings"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/FormEncryption"
+          },
+          "version_id": {
+            "type": "string",
+            "description": "`version_id`, `version` and `published_at` describe the current version; empty before the first."
+          },
+          "version": {
+            "type": "string",
+            "description": "`version_id`, `version` and `published_at` describe the current version; empty before the first."
+          },
+          "published_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`version_id`, `version` and `published_at` describe the current version; empty before the first."
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormDraftNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`draft` is the unpublished version, if there is one."
+          },
+          "records": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`records` and `last_at` leave out what was deleted or put aside, as lists, charts and exports do. They are null for someone who may not see totals, or only those of some rows. The summary counts what they may see."
+          },
+          "last_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`records` and `last_at` leave out what was deleted or put aside, as lists, charts and exports do. They are null for someone who may not see totals, or only those of some rows. The summary counts what they may see."
+          },
+          "kept": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`kept` counts what is there all the same, also put aside or in the bin: what deleting the form costs, and what stands in the way of turning the encryption off. Null like `records`."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "FormSettings": {
+        "type": "object",
+        "description": "FormSettings are the settings of a form that need no new version.",
+        "required": [
+          "auto_send",
+          "keep_sent_days",
+          "allow_edit_sent"
+        ],
+        "properties": {
+          "auto_send": {
+            "type": "boolean"
+          },
+          "keep_sent_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "allow_edit_sent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ListForm": {
+        "type": "object",
+        "description": "ListForm is a form that uses a list: reads it, writes to it, or both.",
+        "required": [
+          "id",
+          "name",
+          "reads",
+          "writes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reads": {
+            "type": "boolean"
+          },
+          "writes": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ListImportChange": {
+        "type": "object",
+        "description": "ListImportChange is a value before and after; long ones are cut.",
+        "required": [
+          "property",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "property": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "ListImportColumn": {
+        "type": "object",
+        "description": "ListImportColumn is a column of the file and what it is used for; use is empty when it is not.",
+        "required": [
+          "index",
+          "name",
+          "use"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          }
+        }
+      },
+      "ListImportOut": {
+        "type": "object",
+        "description": "ListImportOut is what an import did, or in a dry run would do. `problems` describes the first rows that were refused, and `preview`, in a dry run, the first that make or change a row.",
+        "required": [
+          "applied",
+          "rows",
+          "created",
+          "updated",
+          "unchanged",
+          "refused",
+          "columns",
+          "problems",
+          "preview"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListImportColumn"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListImportProblem"
+            }
+          },
+          "preview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListImportRow"
+            }
+          }
+        }
+      },
+      "ListImportProblem": {
+        "type": "object",
+        "description": "ListImportProblem is a row of the file that was refused.",
+        "required": [
+          "line",
+          "code",
+          "column"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "ListImportRow": {
+        "type": "object",
+        "description": "ListImportRow is what a row of the file would do. The label is named \"label\" among the changes.",
+        "required": [
+          "line",
+          "new",
+          "label",
+          "changes"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListImportChange"
+            }
+          }
+        }
+      },
+      "ListOut": {
+        "type": "object",
+        "description": "ListOut is a shared list. The counts are null for people whose role is limited to some rows.",
+        "required": [
+          "id",
+          "project",
+          "name",
+          "title",
+          "properties",
+          "settings",
+          "created_at",
+          "rows",
+          "conflicts",
+          "held",
+          "due",
+          "forms",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ListSettings"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rows": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "conflicts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "held": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "due": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`due` are the changes among those held that waited too long, so that a person has to decide."
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListForm"
+            },
+            "description": "`forms` are those that use the list. Filled only when a single list is asked for, by someone who may see forms."
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "ListRow": {
+        "type": "object",
+        "description": "ListRow is a row of a list. Properties without a value are left out.",
+        "required": [
+          "id",
+          "label",
+          "version",
+          "data",
+          "conflict",
+          "owner",
+          "owner_name",
+          "created_at",
+          "updated_at",
+          "deleted_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "conflict": {
+            "type": "boolean"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ListRowIn": {
+        "type": "object",
+        "description": "ListRowIn changes what it names of a row; everything else stays. `version` is the version the person was looking at.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListRowNew": {
+        "type": "object",
+        "description": "ListRowNew makes a row.",
+        "required": [
+          "label",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListRows": {
+        "type": "object",
+        "description": "ListRows is a page of rows. `next` is given as \"after\" to get the page that follows; it is empty on the last page.",
+        "required": [
+          "rows",
+          "next"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListRow"
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        }
+      },
+      "ListSettings": {
+        "type": "object",
+        "description": "ListSettings are a list's own settings.",
+        "required": [
+          "access",
+          "property",
+          "person_property",
+          "approval",
+          "conflicts"
+        ],
+        "properties": {
+          "access": {
+            "type": "string",
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+          },
+          "property": {
+            "type": "string",
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+          },
+          "person_property": {
+            "type": "string",
+            "description": "`access` says which rows people get who fill in forms but may not read lists: \"all\", \"owner\" (rows assigned to them) or \"match\" (rows whose `property` equals the person's `person_property`)."
+          },
+          "approval": {
+            "type": "boolean",
+            "description": "`approval` makes the new rows of a record wait until the record is approved."
+          },
+          "conflicts": {
+            "type": "string",
+            "description": "`conflicts` says which value counts when two people changed the same property without seeing each other's change: \"newest\" (the one that arrived last) or \"review\" (the stored one, until a person decides). The row is marked in both cases."
+          }
+        }
+      },
+      "NumberBin": {
+        "type": "object",
+        "description": "NumberBin counts the numbers from `from` up to, but not including, `to`; the last bin includes `to`.",
+        "required": [
+          "from",
+          "to",
+          "count"
+        ],
+        "properties": {
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NumberSummary": {
+        "type": "object",
+        "description": "NumberSummary describes the numbers given as answers.",
+        "required": [
+          "min",
+          "max",
+          "mean",
+          "median",
+          "approximate",
+          "bins"
+        ],
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "mean": {
+            "type": "number"
+          },
+          "median": {
+            "type": "number"
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "`approximate` is set when there were too many different numbers to keep them all; median and bins are then very close, not exact."
+          },
+          "bins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NumberBin"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem is an error answer (RFC 9457). The website shows the wording it has for `code`; `detail` is for logs and developers and never holds secrets or answers.",
+        "required": [
+          "status",
+          "code"
+        ],
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string",
+            "description": "`code` is a word for what went wrong. It keeps its meaning; new ones are added."
+          },
+          "detail": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "`fields` has the codes of the parts that were wrong, by their names, when `code` is \"invalid\"."
+          }
+        }
+      },
+      "ProjectOut": {
+        "type": "object",
+        "description": "ProjectOut is a project as the signed-in person sees it.",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "colour",
+          "status",
+          "created_at",
+          "forms",
+          "submissions",
+          "last_at",
+          "can",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "colour": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "forms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "submissions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`submissions` counts the records of all its forms and `last_at` says when the last one came, without what was deleted or put aside. They are null for someone who may not see totals, or only those of some rows."
+          },
+          "last_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`submissions` counts the records of all its forms and `last_at` says when the last one came, without what was deleted or put aside. They are null for someone who may not see totals, or only those of some rows."
+          },
+          "can": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`can` lists what the person may do in this project."
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "QuestionSummary": {
+        "type": "object",
+        "description": "QuestionSummary sums up the answers to one question. For a question in a repeat every instance counts.",
+        "required": [
+          "path",
+          "kind",
+          "answered",
+          "empty",
+          "choices",
+          "other",
+          "numbers",
+          "first",
+          "last"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`kind` is choices, numbers, dates or answers (only how many)."
+          },
+          "answered": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "empty": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceCount"
+            },
+            "description": "`choices` are in the order of the form, or the most frequent first when the form does not have them. `other` counts answers that are not listed."
+          },
+          "other": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`choices` are in the order of the form, or the most frequent first when the form does not have them. `other` counts answers that are not listed."
+          },
+          "numbers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumberSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first": {
+            "type": "string",
+            "description": "`first` and `last` are the earliest and latest date."
+          },
+          "last": {
+            "type": "string",
+            "description": "`first` and `last` are the earliest and latest date."
+          }
+        }
+      },
+      "RecordBulk": {
+        "type": "object",
+        "description": "RecordBulk says what became of a change to many records. `skipped` ones were not there, not visible to the person, or not in a state that allows the change.",
+        "required": [
+          "changed",
+          "skipped"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RecordDetail": {
+        "type": "object",
+        "description": "RecordDetail is everything about one record. `data` is null when the server cannot read it.",
+        "required": [
+          "record",
+          "form",
+          "project",
+          "data",
+          "flags",
+          "made_with",
+          "files",
+          "missing",
+          "revisions",
+          "events",
+          "same_instance"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/RecordOut"
+          },
+          "form": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "data": {},
+          "flags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          "made_with": {
+            "$ref": "#/components/schemas/RecordDevice",
+            "description": "`made_with` describes the device; it is empty for a record from a website."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordFile"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordRevision"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordEvent"
+            }
+          },
+          "same_instance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`same_instance` are the IDs of other records that came with the same instance ID, for a person to compare. They are the reason \"same_instance\" of a record that is held back."
+          }
+        }
+      },
+      "RecordDevice": {
+        "type": "object",
+        "description": "RecordDevice says what a record was collected with.",
+        "required": [
+          "model",
+          "os",
+          "app"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          }
+        }
+      },
+      "RecordDifference": {
+        "type": "object",
+        "description": "RecordDifference is one answer that changed. `from` or `to` is nil when there was or is none.",
+        "required": [
+          "path",
+          "at"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "`path` is the question; `at` is the same with the numbers of repeat instances: member[2]/age."
+          },
+          "at": {
+            "type": "string",
+            "description": "`path` is the question; `at` is the same with the numbers of repeat instances: member[2]/age."
+          },
+          "from": {},
+          "to": {}
+        }
+      },
+      "RecordEvent": {
+        "type": "object",
+        "description": "RecordEvent is something that happened to a record.",
+        "required": [
+          "kind",
+          "account",
+          "name",
+          "data",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "data": {},
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordFile": {
+        "type": "object",
+        "description": "RecordFile is a file of a record.",
+        "required": [
+          "name",
+          "type",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordFilter": {
+        "type": "object",
+        "description": "RecordFilter is a condition on records: either a group (all or any) or one comparison.",
+        "properties": {
+          "all": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordFilter"
+            }
+          },
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordFilter"
+            }
+          },
+          "field": {
+            "type": "string",
+            "description": "`field` is the path of a question, such as \"visit/age\", or a property of the record itself: @review, @account, @device, @link, @source, @version, @title, @received, @completed, @updated (milliseconds), @files, @files_missing, @conflict and @flags (only filled or empty)."
+          },
+          "op": {
+            "type": "string",
+            "description": "`op` is eq, ne, contains, lt, lte, gt, gte, in, filled or empty. For a question that can have several answers, eq means \"one of them is\"."
+          },
+          "value": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`values` is for in."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordForm": {
+        "type": "object",
+        "description": "RecordForm describes the answers that a form's records can hold, over all its versions.",
+        "required": [
+          "languages",
+          "default_language",
+          "fields",
+          "versions",
+          "plain"
+        ],
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_language": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordVersion"
+            }
+          },
+          "plain": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "`plain` has the questions that are a group or a repeat in other versions of the form, by path, with the IDs of the versions in which they are questions. Their paths, here and wherever answers are asked for or given, end with #: who# stands beside the group or repeat who."
+          }
+        }
+      },
+      "RecordKept": {
+        "type": "object",
+        "description": "RecordKept is a value that an edit of a record corrects in a row which the record had changed before. The row may have moved on since, so the list keeps what it has; whoever reviews the edit can correct it there. It is the same with a value in the revision that counts, where the list has the one of a revision that does not.",
+        "required": [
+          "list",
+          "name",
+          "row",
+          "label",
+          "property",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "`list` is the ID of the list and `name` its name. `label` is what the record called the row, empty if it did not say: whoever may read the record may not always read the list."
+          },
+          "name": {
+            "type": "string",
+            "description": "`list` is the ID of the list and `name` its name. `label` is what the record called the row, empty if it did not say: whoever may read the record may not always read the list."
+          },
+          "row": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "`list` is the ID of the list and `name` its name. `label` is what the record called the row, empty if it did not say: whoever may read the record may not always read the list."
+          },
+          "property": {
+            "type": "string",
+            "description": "`property` is \"label\" for the label. `from` is what the revision before had said, or the one that does not count, and `to` what this one says."
+          },
+          "from": {
+            "type": "string",
+            "description": "`property` is \"label\" for the label. `from` is what the revision before had said, or the one that does not count, and `to` what this one says."
+          },
+          "to": {
+            "type": "string",
+            "description": "`property` is \"label\" for the label. `from` is what the revision before had said, or the one that does not count, and `to` what this one says."
+          }
+        }
+      },
+      "RecordOut": {
+        "type": "object",
+        "description": "RecordOut is one record. `values` holds the answers that a list asked for, by path; in lists long text is shortened, and a repeat gives its number of instances.",
+        "required": [
+          "id",
+          "title",
+          "instance",
+          "revision",
+          "version",
+          "account",
+          "collector",
+          "device",
+          "link",
+          "source",
+          "review",
+          "quarantine",
+          "conflict",
+          "sealed",
+          "files",
+          "files_missing",
+          "completed_at",
+          "received_at",
+          "updated_at",
+          "deleted_at",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "description": "`instance` is the `id` that the form gave to this state of the record. `id` stays the same through corrections."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "string",
+            "description": "`version` is the `id` of the version of the form."
+          },
+          "account": {
+            "type": "string",
+            "description": "`account` is the `id` of the person who sent it and `collector` their name, as far as that may be seen."
+          },
+          "collector": {
+            "type": "string",
+            "description": "`account` is the `id` of the person who sent it and `collector` their name, as far as that may be seen."
+          },
+          "device": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`source` is device, web, public, openrosa or import."
+          },
+          "review": {
+            "type": "string",
+            "description": "`review` is received, has_issues, approved or rejected."
+          },
+          "quarantine": {
+            "type": "string",
+            "description": "`quarantine` says why the record is held back until a person decides; empty for all others."
+          },
+          "conflict": {
+            "type": "boolean",
+            "description": "`conflict` means that two corrections were made without knowing of each other."
+          },
+          "sealed": {
+            "type": "boolean",
+            "description": "`sealed` means that the answers are end-to-end encrypted, so the server cannot read them."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files_missing": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        }
+      },
+      "RecordPage": {
+        "type": "object",
+        "description": "RecordPage is one page. `cursor` gets the next and is empty at the end. If more is set, there are more than total.",
+        "required": [
+          "rows",
+          "cursor",
+          "total",
+          "more"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordOut"
+            }
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecordPoint": {
+        "type": "object",
+        "description": "RecordPoint is a place in a record.",
+        "required": [
+          "id",
+          "title",
+          "review",
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        }
+      },
+      "RecordPoints": {
+        "type": "object",
+        "description": "RecordPoints are places for a map; more is set when there are too many to show.",
+        "required": [
+          "points",
+          "more"
+        ],
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPoint"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecordPointsIn": {
+        "type": "object",
+        "description": "RecordPointsIn asks for the places given as answers to one question.",
+        "required": [
+          "records",
+          "question"
+        ],
+        "properties": {
+          "records": {
+            "$ref": "#/components/schemas/RecordSelection"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordQueryIn": {
+        "type": "object",
+        "description": "RecordQueryIn asks for one page of a list.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "$ref": "#/components/schemas/RecordSelection"
+          },
+          "sort": {
+            "type": "string",
+            "description": "`sort` is the path of a question outside repeats, or @received (which is usual), @completed, @updated, @title, @review or @collector. `desc` turns the order round."
+          },
+          "desc": {
+            "type": "boolean",
+            "description": "`sort` is the path of a question outside repeats, or @received (which is usual), @completed, @updated, @title, @review or @collector. `desc` turns the order round."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "`cursor` is the one that came with the page before. The page is then of the same order."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`limit` is how many records there are at most, from 1 to 200; usually 50."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`fields` are the paths of the questions whose answers are wanted."
+          },
+          "count": {
+            "type": "boolean",
+            "description": "`count` also counts the records that fit; without it total is 0."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordReviewIn": {
+        "type": "object",
+        "description": "RecordReviewIn sets the review state of one record. `revision` is the one the person looked at.",
+        "required": [
+          "revision",
+          "state"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`state` is received, has_issues, approved or rejected."
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordReviewsIn": {
+        "type": "object",
+        "description": "RecordReviewsIn sets the review state of many records.",
+        "required": [
+          "ids",
+          "state"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "`state` is received, has_issues, approved or rejected."
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordRevision": {
+        "type": "object",
+        "description": "RecordRevision is one state of a record. `differences` are from revision `base`; `base` 0 means that there is none.",
+        "required": [
+          "revision",
+          "base",
+          "instance",
+          "version",
+          "source",
+          "account",
+          "name",
+          "note",
+          "conflict",
+          "at",
+          "differences",
+          "more",
+          "kept"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "base": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "conflict": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordDifference"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordKept"
+            },
+            "description": "`kept` are the corrections in this revision that shared lists have not taken over: the record had changed the row before, and the row may have moved on since. Who wants them corrects the row itself."
+          }
+        }
+      },
+      "RecordRevisionData": {
+        "type": "object",
+        "description": "RecordRevisionData is a revision with all its answers.",
+        "required": [
+          "revision",
+          "instance",
+          "version",
+          "data"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "data": {}
+        }
+      },
+      "RecordSelection": {
+        "type": "object",
+        "description": "RecordSelection says which records are meant. Everything left out means the records that lists normally show.",
+        "properties": {
+          "where": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "search": {
+            "type": "string",
+            "description": "`search` looks in the names of records and collectors, and finds a record by its ID."
+          },
+          "quarantined": {
+            "type": "string",
+            "description": "`quarantined` and `deleted` are \"\" (left out), \"with\" or \"only\"."
+          },
+          "deleted": {
+            "type": "string",
+            "description": "`quarantined` and `deleted` are \"\" (left out), \"with\" or \"only\"."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordSummary": {
+        "type": "object",
+        "description": "RecordSummary is what charts show.",
+        "required": [
+          "total",
+          "quarantined",
+          "conflicts",
+          "days",
+          "reviews",
+          "collectors",
+          "questions"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quarantined": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conflicts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            }
+          },
+          "reviews": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "collectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectorCount"
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionSummary"
+            }
+          }
+        }
+      },
+      "RecordSummaryIn": {
+        "type": "object",
+        "description": "RecordSummaryIn says what to sum up. Days begin at midnight in `time_zone`, for example Asia/Dhaka.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "records": {
+            "$ref": "#/components/schemas/RecordSelection"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "by_completion": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordVersion": {
+        "type": "object",
+        "description": "RecordVersion names a published version of a form.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

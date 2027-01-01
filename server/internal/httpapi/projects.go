@@ -24,8 +24,8 @@ type ProjectOut struct {
 	Status      string `json:"status"`
 	CreatedAt   int64  `json:"created_at"`
 	Forms       int64  `json:"forms"`
-	// Submissions and LastAt add up Records and LastAt of the project's forms. They are null for someone
-	// who may not see totals, or only those of some rows.
+	// Submissions counts the records of all its forms and LastAt says when the last one came, without what was
+	// deleted or put aside. They are null for someone who may not see totals, or only those of some rows.
 	Submissions *int64 `json:"submissions"`
 	LastAt      *int64 `json:"last_at"`
 	// Can lists what the person may do in this project.
@@ -70,7 +70,8 @@ func (in *ProjectIn) check() error {
 }
 
 func (a *API) projectRoutes() {
-	route(a, "GET /api/v1/projects", SignedIn().ForPrograms(), func(r *Req, _ None) (out []ProjectOut, err error) {
+	route(a, "GET /api/v1/projects", SignedIn().ForPrograms(Doc{Area: "projects", ID: "listProjects",
+		About: "The projects that the key may see."}), func(r *Req, _ None) (out []ProjectOut, err error) {
 		out = []ProjectOut{}
 		ids, all := authz.Projects(r.Who)
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
@@ -120,7 +121,8 @@ func (a *API) projectRoutes() {
 		r.Who = who
 		return a.oneProject(r, p.ID)
 	})
-	route(a, "GET /api/v1/projects/{project}", Project(authz.ProjectRead, InPath).ForPrograms(), func(r *Req, _ None) (ProjectOut, error) {
+	route(a, "GET /api/v1/projects/{project}", Project(authz.ProjectRead, InPath).ForPrograms(Doc{Area: "projects", ID: "getProject",
+		About: "One project."}), func(r *Req, _ None) (ProjectOut, error) {
 		return a.oneProject(r, r.Project)
 	})
 	route(a, "PUT /api/v1/projects/{project}", Project(authz.ProjectManage, InPath), func(r *Req, in ProjectIn) (ProjectOut, error) {

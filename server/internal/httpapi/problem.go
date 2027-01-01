@@ -21,9 +21,11 @@ import (
 // Problem is an error answer (RFC 9457). The website shows the wording it has for Code; Detail is
 // for logs and developers and never holds secrets or answers.
 type Problem struct {
-	Status int               `json:"status"`
-	Code   string            `json:"code"`
-	Detail string            `json:"detail,omitempty"`
+	Status int `json:"status"`
+	// Code is a word for what went wrong. It keeps its meaning; new ones are added.
+	Code   string `json:"code"`
+	Detail string `json:"detail,omitempty"`
+	// Fields has the codes of the parts that were wrong, by their names, when Code is "invalid".
 	Fields map[string]string `json:"fields,omitempty"`
 	// wait is after how many seconds it makes sense to ask again, where that is not the usual time.
 	wait int

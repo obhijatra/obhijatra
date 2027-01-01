@@ -6,7 +6,8 @@
 //
 // Every route is declared with route or raw, and must say who may use it. The TypeScript types in
 // web/src/lib/api/types.gen.ts are generated from the declared types: run
-// go test ./internal/httpapi -run TestTypeScript -update after changing them.
+// go test ./internal/httpapi -run TestTypeScript -update after changing them. What other programs may use is
+// described in contracts/api-v1.json, which TestOpenAPI writes in the same way.
 package httpapi
 
 import (
@@ -65,6 +66,8 @@ type API struct {
 	patience time.Duration
 	// look is how often the check runs again while a body arrives or an answer is sent; see guard.
 	look time.Duration
+	// reads is told by tests to watch which parameters of an address a route looks at.
+	reads func(route, parameter string)
 }
 
 // New sets up all routes.
@@ -108,10 +111,34 @@ type Req struct {
 	Origin  people.Origin
 
 	access Access
+	reads  func(route, parameter string)
 }
 
 // Path returns a path parameter.
 func (r *Req) Path(name string) string { return r.PathValue(name) }
+
+// query returns a parameter of the address, "" for one that is not there. A route for programs names those that
+// it reads in ForPrograms.
+func (r *Req) query(name string) string {
+	if r.reads != nil {
+		r.reads(r.Pattern, name)
+	}
+	return r.URL.Query().Get(name)
+}
+
+// queries returns the parameters whose names begin with prefix, by what comes after it.
+func (r *Req) queries(prefix string) map[string]string {
+	if r.reads != nil {
+		r.reads(r.Pattern, prefix)
+	}
+	out := map[string]string{}
+	for name, v := range r.URL.Query() {
+		if rest, ok := strings.CutPrefix(name, prefix); ok {
+			out[rest] = v[0]
+		}
+	}
+	return out
+}
 
 // atMost limits the body to n bytes. A body that says it is longer is refused before any of it is read.
 func (r *Req) atMost(n int64) error {
@@ -133,7 +160,8 @@ type Access struct {
 	confirm bool
 	early   bool
 	secret  bool
-	program bool
+	// program describes the route to programs; nil for one that is not for them.
+	program *Doc
 }
 
 // Public lets anyone in. The handler must do its own checks.
@@ -160,11 +188,6 @@ func (a Access) BeforeSecondStep() Access { a.early = true; return a }
 // NeverKept is for an answer that nobody but this person may ever have, such as a new code. It is not kept for
 // another try, as attempt.go says of the others: a page that got no answer asks for a new one.
 func (a Access) NeverKept() Access { a.secret = true; return a }
-
-// ForPrograms lets in programs with a key too, as far as the key and its owner go. These routes are described in
-// contracts/api-v1.json, and what they take and answer is added to but never renamed or taken away. All others
-// refuse a key, so the website can change them at any time.
-func (a Access) ForPrograms() Access { a.program = true; return a }
 
 // InPath finds the project in the {project} part of the address.
 func InPath(_ *store.Tx, r *http.Request) (string, error) { return r.PathValue("project"), nil }
@@ -218,7 +241,7 @@ func raw(a *API, pattern string, access Access, fn func(*Req) error) {
 }
 
 func (a *API) declare(r routeInfo) {
-	if r.access.program && (r.access.public || r.access.confirm || r.access.secret) {
+	if r.access.program != nil && (r.access.public || r.access.confirm || r.access.secret) {
 		// A program has no password to enter again, and is given no other credentials.
 		panic(r.pattern + " cannot be for programs")
 	}
@@ -314,7 +337,7 @@ func (a *API) wrap(access Access, fn func(*Req) error) http.HandlerFunc {
 			writeProblem(w, Problem{Status: 500, Code: "internal"})
 		}()
 		out := &answer{ResponseWriter: w}
-		r := &Req{Request: hr, W: out, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access}
+		r := &Req{Request: hr, W: out, Origin: people.Origin{IP: a.ip(hr), UserAgent: truncate(hr.UserAgent(), 300)}, access: access, reads: a.reads}
 		err := error(Problem{Status: http.StatusBadRequest, Code: "text_invalid"})
 		if goodAddress(hr.URL) {
 			err = a.check(r)

@@ -243,7 +243,7 @@ func (w *everything) listExamples(p string) {
 	w.examples["PUT /api/v1/lists/{list}"] = example{path: at, in: ListIn{Title: "Homes", Settings: store.ListSettings{Access: "all", Conflicts: "newest"}}}
 	w.examples["POST /api/v1/lists/{list}/properties"] = example{path: at + "/properties", in: ListPropertiesIn{[]string{"phone"}}}
 	w.examples["DELETE /api/v1/lists/{list}/properties/{property}"] = example{path: at + "/properties/size"}
-	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New"}}
+	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New", Data: map[string]string{"village": "Hat"}}}
 	w.examples["PATCH /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{}), in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["POST /api/v1/lists/{list}/rows/{row}/settle"] = example{path: at + "/rows/" + row(store.Entity{Conflict: true}) + "/settle", in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["DELETE /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{})}

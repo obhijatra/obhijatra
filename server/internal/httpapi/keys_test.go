@@ -206,7 +206,7 @@ func TestAKeyOpensOnlyWhatIsForPrograms(t *testing.T) {
 		unknown := w.withKey(people.KeyPrefix + strings.Repeat("A", 43))
 		programs := 0
 		w.each(mine, func(r routeInfo, method, path string, body any) {
-			if r.access.program {
+			if r.access.program != nil {
 				programs++
 				if got := everywhere.code(method, path, body); got == "not_for_programs" || got == "api_key_invalid" {
 					t.Errorf("%s: %q", r.pattern, got)
@@ -231,7 +231,7 @@ func TestAKeyDoesOnlyWhatItNames(t *testing.T) {
 		owner := w.as("Mina Roy", "project-manager", w.project)
 		names := map[authz.Cap][]string{}
 		for _, r := range w.api.routes {
-			if r.access.program && r.access.cap != "" {
+			if r.access.program != nil && r.access.cap != "" {
 				names[r.access.cap] = append(names[r.access.cap], r.pattern)
 			}
 		}
@@ -517,7 +517,7 @@ func TestAProgramChanges(t *testing.T) {
 		b.ok("GET", "/api/v1/projects", nil, nil) // notes the first use, which would wait for its turn below
 		var routes []string
 		for _, route := range w.inOrder() {
-			if w.access(route).program && route != "GET /api/v1/lists/{list}/export" {
+			if w.access(route).program != nil && route != "GET /api/v1/lists/{list}/export" {
 				routes = append(routes, route)
 			}
 		}

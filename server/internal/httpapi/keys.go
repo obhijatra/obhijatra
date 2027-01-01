@@ -92,7 +92,7 @@ func keyOut(k store.APIKey) KeyOut {
 func (a *API) programCaps() []authz.Cap {
 	caps := []authz.Cap{authz.TeamRead}
 	for _, r := range a.routes {
-		if r.access.program && r.access.cap != "" {
+		if r.access.program != nil && r.access.cap != "" {
 			caps = append(caps, r.access.cap)
 		}
 	}
@@ -131,7 +131,7 @@ const (
 
 // checkKey is the part of check for programs.
 func (a *API) checkKey(r *Req) error {
-	if !r.access.program {
+	if r.access.program == nil {
 		return Problem{Status: http.StatusForbidden, Code: "not_for_programs"}
 	}
 	if !a.limit.allow("key|"+r.Key.ID, keyBurst, keyPerSecond) {
