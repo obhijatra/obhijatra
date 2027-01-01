@@ -17,6 +17,7 @@
           <short_id/>
           <long_id/>
           <first_id/>
+          <apart/>
           <md5/>
           <sha1/>
           <sha384/>
@@ -27,6 +28,9 @@
           <half/>
           <cents/>
           <tens/>
+          <natural/>
+          <angles/>
+          <bangla/>
           <nothing/>
           <not_a_number/>
           <long_word/>
@@ -83,6 +87,7 @@
       <bind nodeset="/data/short_id" type="string" calculate="uuid(12)"/>
       <bind nodeset="/data/long_id" type="string" calculate="uuid()"/>
       <bind nodeset="/data/first_id" type="string" calculate="once(uuid())"/>
+      <bind nodeset="/data/apart" type="string" calculate="if(random() != random() and uuid() != uuid() and uuid(12) != uuid(12), 'apart', 'alike')"/>
       <bind nodeset="/data/md5" type="string" calculate="digest('abc', 'MD5', 'hex')"/>
       <bind nodeset="/data/sha1" type="string" calculate="digest('abc', 'SHA-1')"/>
       <bind nodeset="/data/sha384" type="string" calculate="digest('abc', 'SHA-384', 'hex')"/>
@@ -93,6 +98,9 @@
       <bind nodeset="/data/half" type="string" calculate="concat(round(2.5), ' ', round(-2.5), ' ', round(0.5 - 1), ' ', round(7))"/>
       <bind nodeset="/data/cents" type="string" calculate="concat(round(1.005, 2), ' ', round(-1.255, 2), ' ', round(12.344, 2), ' ', round(1234567.891, 1))"/>
       <bind nodeset="/data/tens" type="string" calculate="concat(round(1250, -2), ' ', round(19901234567890120))"/>
+      <bind nodeset="/data/natural" type="string" calculate="concat(round(exp(1), 3), ' ', round(log(10), 3), ' ', round(pi(), 5))"/>
+      <bind nodeset="/data/angles" type="string" calculate="concat(round(sin(1), 3), ' ', round(cos(1), 3), ' ', round(tan(1), 3), ' ', round(asin(0.5), 3), ' ', round(acos(0.5), 3), ' ', round(atan(2), 3), ' ', round(atan2(1, 2), 3))"/>
+      <bind nodeset="/data/bangla" type="string" calculate="base64-decode('4KaF4Kat4Ka/4Kav4Ka+4Kak4KeN4Kaw4Ka+')"/>
       <bind nodeset="/data/nothing" type="string" calculate="1 div 0"/>
       <bind nodeset="/data/not_a_number" type="string" calculate="number('x')"/>
       <bind nodeset="/data/long_word" type="string" calculate="if(string-length( /data/word ) &gt; 3, true(), '')"/>

@@ -298,6 +298,14 @@ func TestParseRefuses(t *testing.T) {
 			t.Errorf("%s: got %v, want %s", name, err, c.code)
 		}
 	}
+	// As much of a long path is shown in every script: a Bangla letter is three bytes long.
+	for _, letter := range []string{"a", "ক"} {
+		_, err := Parse([]byte(form(`<bind nodeset="/`+strings.Repeat(letter, 300)+`"/>`, f, "")))
+		var r *Refusal
+		if want := "/" + strings.Repeat(letter, 199) + "…"; !errors.As(err, &r) || r.Detail != want {
+			t.Errorf("300 times %s: %v", letter, err)
+		}
+	}
 	newer := strings.Replace(form("", f, ""), "<model>", `<model entities:entities-version="2026.1.0">`, 1)
 	if _, err := Parse([]byte(newer)); err == nil || !strings.Contains(err.Error(), "entities_version") {
 		t.Errorf("a newer entities version: %v", err)

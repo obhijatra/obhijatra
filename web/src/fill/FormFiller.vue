@@ -38,18 +38,20 @@ import {
     iconSave,
     iconToc,
     iconTranslate,
+    iconUndo,
 } from '@/ui/icons/icons';
 import type { MenuItem } from '@/ui/menu';
 import Menu from '@/ui/Menu.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import { scheme, setAppearance } from '@/ui/theme/theme';
 import { focusable } from '@/ui/use/focus';
-import { Fill, FILL, plainFault, withFault } from './context';
+import { Fill, FILL } from './context';
 import { useAutosave, useBackButton, useSwipe } from './device';
 import { languageName, speechOf } from './language';
 import type { TileSource } from './map/project';
 import ContentsSheet from './parts/ContentsSheet.vue';
 import EndOfForm from './parts/EndOfForm.vue';
+import { FaultLine } from './parts/FaultLine';
 import FillFrame from './parts/FillFrame.vue';
 import { FormText } from './parts/FormText';
 import MediaBlock from './parts/MediaBlock.vue';
@@ -103,6 +105,8 @@ const props = withDefaults(
         onFinalise?: ((record: Finished) => unknown) | undefined;
         /** Deletes the draft. Without it the form cannot be discarded. */
         onDiscard?: (() => unknown) | undefined;
+        /** Makes the draft what it was when it was opened, for one that was there before. */
+        onRevert?: (() => unknown) | undefined;
     }>(),
     { purpose: 'collect', progress: undefined, maxFileBytes: 100_000_000, tiles: null },
 );
@@ -121,6 +125,9 @@ const { form, session } = props;
 const languages = computed(() => form.languages.filter((l) => l.name !== ''));
 const speech = computed(() => speechOf(form.languages, session.language));
 
+const openedAt = Date.now();
+/** Something has been answered, changed or taken out since then. */
+const altered = ref(false);
 const fill = new Fill({
     form,
     session,
@@ -129,7 +136,10 @@ const fill = new Fill({
     maxFileBytes: props.maxFileBytes,
     tiles: props.tiles,
     goOn: () => void next(),
-    changed: () => save.soon(),
+    changed: () => {
+        altered.value = true;
+        save.soon();
+    },
 });
 provide(FILL, fill);
 
@@ -294,9 +304,7 @@ async function once(work: () => unknown) {
 const pageProblems = computed(() =>
     (page.value?.questions ?? []).flatMap((question) => {
         const fault = fill.faultOf(question);
-        return fault
-            ? [{ field: elementOf(question), text: withFault(nameOf(question), plainFault(fault)) }]
-            : [];
+        return fault ? [{ field: elementOf(question), text: nameOf(question), fault }] : [];
     }),
 );
 const adding = ref<Repeat | null>(null);
@@ -447,18 +455,39 @@ async function saveAndLeave() {
     await once(leave);
 }
 
-async function discard() {
+const discard = () =>
+    leaveBehind(
+        { title: t('discard_ask'), text: t('discard_text'), confirm: t('discard_yes') },
+        props.onDiscard,
+    );
+const revert = () =>
+    leaveBehind(
+        {
+            title: t('revert_ask'),
+            text: t('revert_text', { time: formatTime(openedAt) }),
+            confirm: t('revert_yes'),
+        },
+        props.onRevert,
+    );
+
+/** Leaves without keeping what is on the screen, when the person wants that and the work is done. */
+async function leaveBehind(
+    question: { title: string; text: string; confirm: string },
+    work?: () => unknown,
+): Promise<void> {
     const done = await confirm({
-        title: t('discard_ask'),
-        text: t('discard_text'),
-        confirm: t('discard_yes'),
+        ...question,
         danger: true,
         work: async () => {
             gone = true;
             try {
-                await props.onDiscard?.();
+                // Saves nothing more, but waits for what is being saved.
+                await save.now();
+                await work?.();
             } catch (e) {
+                // The form stays open after all, and so does whatever was not saved a moment ago.
                 gone = false;
+                save.soon();
                 throw e;
             }
         },
@@ -582,6 +611,9 @@ const menu = computed((): MenuItem[] => [
     },
     { id: 'help', label: common('help'), icon: iconHelp },
     { id: 'leave', label: t(leaveLabel.value), icon: iconSave, divider: true },
+    ...(props.onRevert
+        ? [{ id: 'revert', label: t('revert'), icon: iconUndo, disabled: !altered.value }]
+        : []),
     ...(props.onDiscard ? [{ id: 'discard', label: t('discard'), icon: iconDelete, danger: true }] : []),
     ...(savedLine.value ? [{ id: 'saved', label: savedLine.value, disabled: true, divider: true }] : []),
 ]);
@@ -596,6 +628,7 @@ async function choose(id: string) {
     else if (id === 'clear' && clearable.value) fill.clear(clearable.value);
     else if (id === 'leave') await saveAndLeave();
     else if (id === 'discard') await discard();
+    else if (id === 'revert') await revert();
 }
 
 function speak(name: string) {
@@ -620,6 +653,7 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
 <template>
     <FillFrame
         :embedded="embedded"
+        :turned="fill.turned.value"
         @touchstart.passive="swipe.onTouchstart"
         @touchend.passive="swipe.onTouchend"
     >
@@ -671,7 +705,11 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
                         <p v-if="position">{{ position }}</p>
                         <p v-if="around.length" v-bind="speech">{{ around.join(' › ') }}</p>
                     </div>
-                    <ErrorSummary v-if="refused && isShared" ref="summary" :problems="pageProblems" />
+                    <ErrorSummary v-if="refused && isShared" ref="summary" :problems="pageProblems">
+                        <template #problem="{ text, fault }"
+                            ><FaultLine :name="text" :fault="fault"
+                        /></template>
+                    </ErrorSummary>
                     <template v-if="page.kind === 'question'">
                         <QuestionBox
                             v-for="node in page.nodes as readonly Question[]"
@@ -689,12 +727,13 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
                     <template v-else>
                         <h2
                             :class="[
-                                'fill-label fill-overview-title',
+                                'fill-label fill-overview-title fill-title',
                                 { 'ui-visually-hidden': !pageLabel?.plain },
                             ]"
                             tabindex="-1"
                             data-fill-focus
                             v-bind="speech"
+                            :dir="fill.dirOf({ label: pageLabel ?? null })"
                         >
                             <FormText v-if="pageLabel?.plain" :text="pageLabel" />
                             <template v-else>{{
@@ -815,8 +854,12 @@ defineExpose({ goTo, finalise, saveAndLeave, keep });
     --fill-shift: -1;
 }
 
-[dir='rtl'] .fill-page {
+[dir='rtl'] .fill-page-forward {
     --fill-shift: -1;
+}
+
+[dir='rtl'] .fill-page-back {
+    --fill-shift: 1;
 }
 
 @keyframes fill-arrive {

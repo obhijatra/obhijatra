@@ -188,6 +188,11 @@ export class Offers {
         this.goneFrom = goneFrom;
     }
 
+    /** Whether a record is being opened that was there before. */
+    get isArriving(): boolean {
+        return this.goneFrom !== null;
+    }
+
     /** For the end of `take`, when the record that is opened has all its answers. */
     settle(): void {
         this.goneFrom = null;

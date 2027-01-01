@@ -90,7 +90,7 @@ const lists = useAsync((signal) =>
 - **Several people at once**: `parts/PeopleChoice.vue` has a box for each and a search when they are many.
 - **The keyboard's place**: when a button goes away because its work is done, or with its row, what stands nearest to its place takes the focus: the next row, the one before, the first row that "Show more" has added, or the group or heading that the button belonged to (`ui/use/keptFocus.ts`). Nothing has to be done for it; call `moveFocusTo` where there is a better place, as the filters do. Do not use `autofocus` outside a dialog: browsers heed it once for each page they load.
 - **Afterwards**: `showSnack(...)` says that something was done, `confirm(...)` asks before something that cannot be undone.
-- **Saving a file**: `saveFrom(address)` for one the server has, `fetchAndSave(address)` for one it makes on request and may refuse, `saveAs(content, name)` for one made on the page (`save.ts`).
+- **Saving a file**: `saveFrom(address)` for one of any size: it asks the server first and throws what stands in the way, so the page has to say it. A link to one gets `@click="saveLinked"`, which does say it. `fetchAndSave(address)` for a small one that the server makes on request, `saveAs(content, name)` for one made on the page (`save.ts`).
 - **Wording of another area** on one page of an area: `meta: { strings: k }` on a child route, as `/keys` does in `areas/forms/index.ts`.
 - **Every page says what it is for** in one sentence below its heading, and an empty one says what to do first.
 

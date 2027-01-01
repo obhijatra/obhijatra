@@ -76,6 +76,53 @@ test('lists that the forms use can be looked at without a connection', async ({ 
     await expect(page.getByRole('definition').filter({ hasText: /^4$/ })).toBeVisible();
 });
 
+test('the rows of a list come once for all its forms, and then only those that have changed', async ({
+    office,
+    phone,
+}) => {
+    const trees = await office.list('trees', ['height']);
+    const load = async (heightOf: (n: number) => number) => {
+        const lines = Array.from({ length: 300 }, (_, n) => `Tree ${n + 1000},${heightOf(n)}\n`).join('');
+        const sent = await office.fetch(
+            `POST /lists/${trees}/import?format=csv&key=label`,
+            `label,height\n${lines}`,
+        );
+        return (await sent.json()) as { created: number; updated: number };
+    };
+    expect(await load(() => 5)).toMatchObject({ created: 300 });
+    const files = [{ name: 'trees.csv', list: trees }];
+    const visit = conformanceForm('entity-change');
+    await office.form('Visit a tree', visit, files);
+    await office.form('Cut a tree', visit.replace('id="entity-change"', 'id="entity-cut"'), files);
+    const { url } = await office.collector('Rina Das');
+    const rina = phone();
+    const page = await rina.open('/collect/licences.txt');
+    const came: string[] = [];
+    page.on('response', async (answer) => {
+        if (new URL(answer.url()).pathname !== '/osp/v1/pull' || !answer.ok()) return;
+        const { items } = (await answer.json()) as { items: { kind: string; id: string }[] };
+        came.push(...items.filter((i) => i.kind === 'entity').map((i) => i.id));
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Join', exact: true }).click();
+    await rina.choosePin();
+    await page.getByRole('link', { name: 'Visit a tree' }).waitFor();
+    await page.getByRole('link', { name: 'Cut a tree' }).waitFor();
+    await expect.poll(() => [came.length, new Set(came).size]).toEqual([300, 300]);
+
+    // The office hands in the whole table again, in which one tree has grown.
+    came.length = 0;
+    expect(await load((n) => (n === 7 ? 6 : 5))).toMatchObject({ created: 0, updated: 1 });
+    await rina.sendAll();
+    await rina.go('More');
+    await page.getByRole('link', { name: 'Lists' }).click();
+    await page.getByRole('link', { name: /trees/ }).click();
+    await page.getByLabel('Search by name').fill('1007');
+    await page.getByRole('link', { name: 'Tree 1007' }).click();
+    await expect(page.getByRole('definition').filter({ hasText: /^6$/ })).toBeVisible();
+    expect(came).toHaveLength(1);
+});
+
 test('the pictures and tables of a form are there without a connection', async ({ office, phone }) => {
     const content = readFileSync(new URL('../../public/collect/icons/icon-192.png', import.meta.url));
     await office.form('Village visit', villageForm, [

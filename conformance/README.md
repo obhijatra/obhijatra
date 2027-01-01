@@ -7,7 +7,7 @@ Forms, and what must happen when they are filled in. The browser app and the And
 
 | Folder or file | What is in it |
 |---|---|
-| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml`, `full-paths.xml` and `untemplated.xml` are by hand, the way older converters wrote forms. |
+| `forms/` | XForms, most of them as pyxform writes them. `legacy.xml`, `full-paths.xml`, `fixed.xml` and `untemplated.xml` are by hand, the way older converters wrote forms. |
 | `forms/refused/` | Forms that must not open. One of them is damaged on purpose. |
 | `lists/` | Files that come with a form: CSV, GeoJSON and XML. `damaged.xml` is damaged on purpose. |
 | `cases/` | The tests, in JSON: one file for each form. |
@@ -53,6 +53,7 @@ One object can hold several of these. They are carried out in this order, and th
 
 | Key | What happens |
 |---|---|
+| `now` | The clock jumps to this time, and stands still there (since 1 January 2027). |
 | `set` | Gives answers: *path*: *answer*. `null` takes the answer out. |
 | `refuse` | Tries to give answers that must not be taken; the earlier answer must stay. |
 | `file` | Answers with a small file of this media type; `null` takes it out. |
@@ -76,7 +77,7 @@ One object can hold several of these. They are carried out in this order, and th
 | `record` | *path*: text in the finished record. `@name` for an attribute, `null` when there is no such element, `""` when it is empty. |
 | `xml` | The whole finished record. Prefixes, comments and the order of attributes do not matter; `*` stands for any text without markup. |
 
-`expect` can hold `value`, `relevant`, `required`, `readonly`, `label`, `hint`, `guidance`, `choices` (values), `choiceLabels`, `gone` (those of the choices that are offered although they are no longer in the list; since 26 December 2026), `problem` (`required`, `constraint` or `null`), `message` (the form's words for the problem), `shown` (whether the person has been told), `image` (name of the file) and `entries` (of a repeat). Texts are compared without their formatting.
+`expect` can hold `value`, `relevant`, `required`, `readonly`, `label`, `hint`, `guidance`, `choices` (values), `mixed` (since 1 January 2027: the `choices` are there in an order of chance; `anew` is one that this case has not seen yet, `as before` is that of the last look), `choiceLabels`, `gone` (those of the choices that are offered although they are no longer in the list; since 26 December 2026), `problem` (`required`, `constraint` or `null`), `message` (the form's words for the problem), `shown` (whether the person has been told), `image`, `bigImage` (the larger picture), `audio` and `video` (names of files; all but the first since 1 January 2027) and `entries` (of a repeat). Texts are compared without their formatting.
 
 ### Paths and answers
 

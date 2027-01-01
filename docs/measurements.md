@@ -38,7 +38,7 @@ Measured on 31 December 2026 ([the run with all its messages](https://github.com
 
 ## What it means
 
-- **Memory is not what limits this server.** It needs about 100 MB with 100,000 records and about 200 MB with a million. With PostgreSQL it needs even less itself, and PostgreSQL needs memory of its own.
+- **Memory is not what limits this server.** It needs about 100 MB with 100,000 records and about 200 MB with a million. With PostgreSQL it needs even less itself, and PostgreSQL needs memory of its own. A test repeats a small part of this with every change: 30,000 records, and phones, a table and an export at the same moment. It fails when the server takes more than 150 MB.
 - **Phones are served quickly at every size.** A hundred phones that come back from the field at the same time have sent their day's work within some seconds.
 - **Up to some 100,000 records in one form, the built-in database is enough**, also on a small computer.
 - **For several hundred thousand records in one form, take PostgreSQL** if people filter and search a lot. With a million records that is three to twenty times as fast there.

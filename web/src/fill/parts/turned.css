@@ -1,0 +1,23 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* Our own words on a page that is turned round are still English or Bangla. Each text runs as its letters do,
+   so that a full stop stays at its end, but begins at the right. What names its own direction keeps it. */
+:is(html, .fill-frame, .fill-record)[dir='rtl'],
+:where([dir='rtl']) :is(input, textarea) {
+    text-align: right;
+}
+
+/* One question or title can run the other way than the page. */
+:is(.fill-words, .fill-error, .fill-title)[dir='rtl'] {
+    text-align: right;
+}
+
+:is(.fill-words, .fill-error, .fill-title)[dir='ltr'] {
+    text-align: left;
+}
+
+[dir='rtl']
+    :not([dir] [dir], [dir] [dir] *, .fill-words *, .fill-error *, .fill-table th *, select, select *) {
+    unicode-bidi: plaintext;
+}

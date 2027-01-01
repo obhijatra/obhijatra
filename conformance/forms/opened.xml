@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Visit</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="opened" version="1">
+          <visitor/>
+          <started/>
+          <opened/>
+          <times>0</times>
+          <clock/>
+          <clock_then/>
+          <lot/>
+          <ticket/>
+          <note/>
+          <lot_then/>
+          <ticket_then/>
+          <same_lot/>
+          <same_ticket/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/visitor" type="string"/>
+      <bind nodeset="/data/started" type="dateTime"/>
+      <setvalue ref="/data/started" event="odk-instance-first-load" value="now()"/>
+      <bind nodeset="/data/opened" type="dateTime"/>
+      <setvalue ref="/data/opened" event="odk-instance-load" value="now()"/>
+      <bind nodeset="/data/times" type="int"/>
+      <setvalue ref="/data/times" event="odk-instance-load" value=" /data/times  + 1"/>
+      <bind nodeset="/data/clock" type="string" calculate="string(now())"/>
+      <bind nodeset="/data/clock_then" type="string" calculate="if( /data/visitor  = '', '', string(now()))"/>
+      <bind nodeset="/data/lot" type="string" calculate="random()" relevant=" /data/visitor  != 'nobody'"/>
+      <bind nodeset="/data/ticket" type="string" calculate="if( /data/visitor  = '', '', uuid())"/>
+      <bind nodeset="/data/note" type="string"/>
+      <bind nodeset="/data/lot_then" type="string"/>
+      <bind nodeset="/data/ticket_then" type="string"/>
+      <bind nodeset="/data/same_lot" type="string" calculate="if( /data/lot  =  /data/lot_then , 'yes', 'no')"/>
+      <bind nodeset="/data/same_ticket" type="string" calculate="if( /data/ticket  =  /data/ticket_then , 'yes', 'no')"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/visitor">
+      <label>Who visits?</label>
+    </input>
+    <input ref="/data/started">
+      <label>Begun</label>
+    </input>
+    <input ref="/data/opened">
+      <label>Opened</label>
+    </input>
+    <input ref="/data/times">
+      <label>Times opened</label>
+    </input>
+    <input ref="/data/note">
+      <label>Write down the numbers</label>
+      <setvalue ref="/data/lot_then" event="xforms-value-changed" value=" /data/lot "/>
+      <setvalue ref="/data/ticket_then" event="xforms-value-changed" value=" /data/ticket "/>
+    </input>
+  </h:body>
+</h:html>

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>star</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="star" version="1">
+          <person>
+            <name/>
+            <before/>
+          </person>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/person/name" type="string"/>
+      <bind nodeset="/data/person/before" type="string" calculate="count(../*)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/person">
+      <label>Person</label>
+      <repeat nodeset="/data/person">
+        <input ref="/data/person/name">
+          <label>Name</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

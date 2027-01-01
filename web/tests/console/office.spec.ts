@@ -3,8 +3,14 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { X509Certificate } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
+import { Phone } from '../collect/app';
+import { visitForm } from '../collect/forms';
 import { Event } from '../live/event';
+import { publish } from './phone';
 import { expect, freePort, OWNER, Server, SIZES, Someone, test as base } from './site';
 
 // A server in an office without internet. A device that has installed its certificate is one here that accepts every
@@ -39,6 +45,9 @@ async function device(browser: Browser, more: BrowserContextOptions = {}): Promi
     page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
     return page;
 }
+
+/** The browser of a device that has installed the certificate. */
+const KNOWN = { ignoreHTTPSErrors: true };
 
 const ANDROID =
     'Mozilla/5.0 (Linux; Android 13; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36';
@@ -136,6 +145,50 @@ test('A device that has the certificate goes straight on to the encrypted websit
     await page.waitForURL(`${office.server.url}/collect/**`);
     expect(new URL(office.server.url).protocol).toBe('https:');
     await page.context().close();
+});
+
+test('A phone that has the certificate keeps the app, and sends its records to the server in the office', async ({
+    office,
+    browser,
+    browserName,
+}) => {
+    test.setTimeout(120_000);
+    await office.server.setUp();
+    const owner = await Someone.enter(office.server, OWNER.email, OWNER.password);
+    const { id: project } = await owner.project('Flood survey');
+    const form = await publish(owner, project, 'Home visit', visitForm);
+    const roles = [{ role: 'collector', rows: { kind: 'all' as const } }];
+    const { id: person } = await owner.person({ name: 'Rina Das', roles }, project);
+    const { url } = await owner.call('POST /api/v1/projects/{project}/team/{person}/enrolment', {
+        path: { project, person },
+        body: { hours: 24 },
+    });
+    expect(url).toContain(`${office.server.url}/collect/`);
+
+    const folder = mkdtempSync(join(tmpdir(), 'obhijatra-phone-'));
+    const rina = new Phone(
+        browser.browserType(),
+        folder,
+        { road: office.server },
+        {},
+        {
+            ...KNOWN,
+            // Chromium asks once more for the certificate when it puts the app on the device.
+            ...(browserName === 'chromium' && { args: ['--ignore-certificate-errors'] }),
+        },
+    );
+    await rina.join(url);
+    await rina.keepsApp();
+    await rina.visit({ name: 'Rahima Khatun', age: '41', photo: true });
+    await rina.sendAll();
+    await rina.close();
+    rmSync(folder, { recursive: true, force: true });
+
+    const { rows } = await owner.call('POST /api/v1/forms/{form}/submissions/query', {
+        path: { form },
+        body: { records: {}, limit: 10 },
+    });
+    expect(rows).toMatchObject([{ title: 'Rahima Khatun', files: 1, files_missing: 0 }]);
 });
 
 test('The operator prints a notice with the fingerprint of the certificate', async ({ office }, info) => {

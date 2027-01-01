@@ -19,6 +19,8 @@
           </work>
           <country>Bangladesh</country>
           <asked/>
+          <helper/>
+          <helper_phone/>
           <shown/>
           <locked>none</locked>
           <code/>
@@ -52,6 +54,8 @@
       <bind nodeset="/data/country" type="string"/>
       <bind nodeset="/data/asked" type="date"/>
       <setvalue ref="/data/asked" event="odk-instance-first-load" value="today()"/>
+      <bind nodeset="/data/helper" type="string" required=" /data/age  &gt;= 70" jr:requiredMsg="From 70 on we ask who helps."/>
+      <bind nodeset="/data/helper_phone" type="string" relevant=" /data/helper "/>
       <bind nodeset="/data/shown" type="string" readonly="true()" calculate="concat('Age ',  /data/age )"/>
       <bind nodeset="/data/locked" type="string" readonly=" /data/age  &gt; 60"/>
       <bind nodeset="/data/code" type="string" constraint="regex(., '^[A-Z]{2}[0-9]{3}$')" jr:constraintMsg="Two capitals and three digits, such as AB123."/>
@@ -97,6 +101,13 @@
     </input>
     <input ref="/data/asked">
       <label>Day of the visit</label>
+    </input>
+    <input ref="/data/helper">
+      <label>Who helps you at home?</label>
+      <hint>Somebody who lives in <output value=" /data/country "/>.</hint>
+    </input>
+    <input ref="/data/helper_phone">
+      <label>Telephone number of <output value=" /data/helper "/></label>
     </input>
     <input ref="/data/shown">
       <label>Your age in words of the form</label>

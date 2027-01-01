@@ -27,7 +27,8 @@ import { Trust, forgetTrust } from './trust';
 
 /** How long locking waits for a form to save its last answer. */
 const saveBeforeLockMs = 5000;
-const day = 24 * 3_600_000;
+const hour = 3_600_000;
+const day = 24 * hour;
 
 /** All tabs of the app share this line. */
 export const channelName = 'obhijatra';
@@ -206,6 +207,16 @@ export class Vault implements Context {
         await this.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'wifiOnly', on));
         // Files that were waiting may go now.
         this.changed('settings', 'outbox');
+    }
+
+    /** How often the app looks for news by itself, in milliseconds; also while the store is locked. */
+    async newsEvery(): Promise<number> {
+        return (await this.db.read(['meta'], (tx) => getMeta(tx.objectStore('meta'), 'newsEvery'))) ?? hour;
+    }
+
+    async setNewsEvery(ms: number): Promise<void> {
+        await this.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'newsEvery', ms));
+        this.changed('settings');
     }
 
     // ---- Changes ----

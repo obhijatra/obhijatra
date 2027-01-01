@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: a repeat to which nobody can add, with the entries that the form has in it, and
+     one with a number of entries that no answer changes. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>Three rooms</h:title>
+    <model>
+      <instance>
+        <data id="fixed">
+          <consent/>
+          <home>
+            <room>
+              <name>Kitchen</name>
+              <length/>
+            </room>
+            <room>
+              <name>Bedroom</name>
+              <length/>
+            </room>
+            <room>
+              <name>Store</name>
+              <length/>
+            </room>
+            <yard>
+              <tree>
+                <kind/>
+              </tree>
+            </yard>
+          </home>
+          <remark/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/consent" type="string"/>
+      <bind nodeset="/data/home" relevant="/data/consent = 'yes'"/>
+      <bind nodeset="/data/home/room/name" type="string"/>
+      <bind nodeset="/data/home/room/length" type="int"/>
+      <bind nodeset="/data/home/yard/tree/kind" type="string"/>
+      <bind nodeset="/data/remark" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/consent">
+      <label>May we come in?</label>
+      <item><label>Yes</label><value>yes</value></item>
+      <item><label>No</label><value>no</value></item>
+    </select1>
+    <group ref="/data/home">
+      <label>Home</label>
+      <group ref="/data/home/room">
+        <label><output value="/data/home/room/name"/></label>
+        <repeat nodeset="/data/home/room" jr:noAddRemove="true()">
+          <input ref="/data/home/room/length"><label>How many steps long is the room?</label></input>
+        </repeat>
+      </group>
+      <group ref="/data/home/yard" appearance="field-list">
+        <label>The two trees in the yard</label>
+        <group ref="/data/home/yard/tree">
+          <label>Tree</label>
+          <repeat nodeset="/data/home/yard/tree" jr:count="2">
+            <input ref="/data/home/yard/tree/kind"><label>What kind of tree is it?</label></input>
+          </repeat>
+        </group>
+      </group>
+    </group>
+    <input ref="/data/remark"><label>Anything else?</label></input>
+  </h:body>
+</h:html>

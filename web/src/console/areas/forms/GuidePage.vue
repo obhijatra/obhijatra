@@ -178,6 +178,11 @@ const inReadersLanguage = ({ form, session }: OpenedForm) =>
             :rows="[['text', 'respondent', 'What is your name?', 'আপনার নাম কী?']]"
         />
     </PageSection>
+    <PageSection :heading="g('scripts')" :text="g('scripts_text')">
+        <p>{{ g('scripts_old') }}</p>
+        <p>{{ g('scripts_other') }}</p>
+        <p>{{ g('scripts_turned') }}</p>
+    </PageSection>
 </template>
 
 <style>

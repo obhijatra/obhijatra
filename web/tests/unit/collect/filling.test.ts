@@ -143,6 +143,97 @@ describe('saving', () => {
     });
 });
 
+describe('a draft that is opened again', () => {
+    const other = { ...photo, name: 'house.jpg' };
+
+    /** A draft with the photo of a child, in which this photo has been changed for one of the house. */
+    async function changed() {
+        const f = await Field.ready();
+        const first = await Page.open(f);
+        await first.save();
+        first.filling.letGo();
+        const page = await Page.open(f, { draft: first.filling.plan.record });
+        const xml = first.draft.xml.replace('child.jpg', 'house.jpg').replace('Rina', 'Karim');
+        const change = () => f.do(() => page.filling.save({ ...page.draft, xml, files: [other] }));
+        await change();
+        return { f, first, page, xml, change };
+    }
+    const closed = async (f: Field, page: Page) => {
+        page.filling.letGo();
+        await f.world.quiet();
+        return page.stored();
+    };
+
+    it('can become again what it was, with the photo that was taken out', async () => {
+        const { f, first, page, xml, change } = await changed();
+        expect((await page.stored()).xml).toBe(xml);
+        await change();
+        await f.do(() => page.filling.revert());
+        expect(await closed(f, page)).toEqual({
+            xml: first.draft.xml,
+            state: 'draft',
+            files: ['child.jpg'],
+        });
+        const again = await Page.open(f, { draft: page.filling.plan.record });
+        const file = again.filling.plan.options.draft!.files![0]!;
+        expect(await f.do(async () => (await file.blob()).text())).toBe('child');
+    });
+
+    it('loses the photo that was taken out once it is closed with the changes', async () => {
+        const { f, page, xml } = await changed();
+        expect(await closed(f, page)).toEqual({ xml, state: 'draft', files: ['house.jpg'] });
+    });
+
+    it('keeps the photo whose removal could not be stored, for the answers that are left name it', async () => {
+        const f = await Field.ready();
+        const first = await Page.open(f);
+        await first.save();
+        first.filling.letGo();
+        const page = await Page.open(f, { draft: first.filling.plan.record });
+        const without = { ...page.draft, xml: first.draft.xml.replace('child.jpg', ''), files: [] };
+        f.tab.full = (store) => store === 'bodies';
+        await expect(f.do(() => page.filling.save(without))).rejects.toMatchObject({ code: 'storage_full' });
+        // The app is locked now, and nothing can be stored any more.
+        f.tab.full = () => false;
+        const left = { xml: first.draft.xml, state: 'draft', files: ['child.jpg'] };
+        expect(await closed(f, page)).toEqual(left);
+        // Opened once more, the photo can be removed for good.
+        const next = await Page.open(f, { draft: first.filling.plan.record });
+        await f.do(() => next.filling.save(without));
+        expect(await closed(f, next)).toEqual({ xml: without.xml, state: 'draft', files: [] });
+    });
+
+    it('keeps the photo that is brought back when the draft is closed while that is stored', async () => {
+        const f = await Field.ready();
+        const first = await Page.open(f);
+        await first.save();
+        first.filling.letGo();
+        const page = await Page.open(f, { draft: first.filling.plan.record });
+        const without = { ...page.draft, xml: first.draft.xml.replace('child.jpg', ''), files: [] };
+        await f.do(() => page.filling.save(without));
+        const { records } = f.vault;
+        const save = records.save.bind(records);
+        vi.spyOn(records, 'save').mockImplementationOnce((...answers) => {
+            const saved = save(...answers);
+            page.filling.letGo();
+            return saved;
+        });
+        await f.do(() => page.filling.save(first.draft));
+        expect(await closed(f, page)).toEqual({ xml: first.draft.xml, state: 'draft', files: ['child.jpg'] });
+    });
+
+    it('loses it also when the browser was closed in the middle, and does not take it for its own', async () => {
+        const { f, page, xml } = await changed();
+        const { record } = page.filling.plan;
+        await f.reopen({ unlock: true });
+        expect((await page.stored()).files).toEqual(['child.jpg', 'house.jpg']);
+        const next = await Page.open(f, { draft: record });
+        expect(next.filling.plan.before!.files).toHaveLength(1);
+        await f.do(() => next.filling.save({ ...next.draft, xml, files: [other] }));
+        expect((await page.stored()).files).toEqual(['house.jpg']);
+    });
+});
+
 describe('the first answers, when the browser loses its storage while they are being stored,', () => {
     /** The first write that makes a record is stored or not, and the app does not hear which. */
     function loseAnswer(f: Field, stored: boolean): void {

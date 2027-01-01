@@ -46,7 +46,7 @@ internal class ActionReader(private val form: FormParts, private val rules: Rule
         generateSequence(element.parent as? Element) { it.parent as? Element }
 
     private fun action(element: Element): FormAction? {
-        val ref = FormParts.refOf(element)?.takeIf(form::has) ?: return null
+        val ref = form.targetOf(element)?.takeIf(form::has) ?: return null
         val events = eventsOf(element)
         val isCalculated = form.bindOf(ref).setting("calculate") != null
         val moments = Moment.entries

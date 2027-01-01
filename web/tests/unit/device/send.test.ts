@@ -262,6 +262,47 @@ describe('finishing a record', () => {
     }, 20_000);
 });
 
+describe('a form that works out the ID of its records', () => {
+    const named = (id: string, before = '') =>
+        `<data><name>Asha</name><meta><instanceID>${id}</instanceID>${before && `<deprecatedID>${before}</deprecatedID>`}</meta></data>`;
+
+    it('sends them under the ID that they have at the end', async () => {
+        const f = await Field.ready();
+        const finish = async (xml: string, more: Parameters<Field['draft']>[0] = {}) => {
+            const { id } = await f.draft({ ...more, xml: named('uuid:at-first') });
+            await f.do(() => f.engine.finalise(id, { answers: { xml, title: 'Asha' } }));
+            await f.sync();
+            return id;
+        };
+        const first = await finish(named('uuid:asha'));
+        const second = await finish(named('uuid:asha-2', 'uuid:asha'), { corrects: first });
+        expect(f.server.stored).toEqual(['uuid:asha', 'uuid:asha-2']);
+        const { summary } = await f.do(() => f.vault.records.open(second));
+        expect(summary).toMatchObject({ replaces: 'uuid:asha', state: 'sent', reason: '' });
+        // The office names it so when it asks for a correction.
+        f.server.review('uuid:asha-2', 'has_issues', { note: 'Which Asha?', may_edit: true });
+        await f.sync();
+        const asked = await f.do(() => f.vault.records.list('sent'));
+        expect(asked.find((r) => r.id === second)).toMatchObject({ note: 'Which Asha?', mayCorrect: true });
+    });
+
+    it('takes a correction for that of its own record when two have the same ID', async () => {
+        const f = await Field.ready();
+        const finish = async (more: Parameters<Field['draft']>[0] = {}, id = 'uuid:asha') => {
+            const made = await f.record({ ...more, xml: named(id, more.corrects && 'uuid:asha') });
+            await f.sync();
+            return made.id;
+        };
+        const first = await finish();
+        const other = await finish();
+        await finish({ corrects: first }, 'uuid:asha-2');
+        const { records } = f.vault;
+        const all = await f.do(() => records.list('final', 'sent'));
+        const corrected = (id: string) => all.find((r) => r.id === id)?.corrected;
+        expect([corrected(first), corrected(other)]).toEqual([true, false]);
+    });
+});
+
 describe('the time of finishing', () => {
     const told = (f: Field) =>
         [...f.server.packages.values()].map(({ payload }) => ({ of: payload.instance, iat: payload.iat }));
@@ -1104,6 +1145,84 @@ describe('keeping and checking in', () => {
         expect(f.server.records.has(instance)).toBe(true);
         expect(await f.states()).toEqual([]);
         expect(f.state).toMatchObject({ unsent: 0, error: null });
+    });
+
+    it('deletes by hand only copies that the server has and nobody needs here', async () => {
+        const f = await Field.ready();
+        const [sent, asked, lost] = [
+            await f.record({ files: { 'photo.jpg': photo } }),
+            await f.record(),
+            await f.record(),
+        ];
+        await f.sync();
+        f.server.review(asked.instance, 'has_issues', { may_edit: true });
+        f.server.records.delete(lost.instance);
+        f.server.delete('submission', f.server.itemOf(lost.instance));
+        await f.sync();
+        f.world.network = noNetwork;
+        const [waiting, draft] = [await f.record(), await f.draft({ files: { 'photo.jpg': photo } })];
+        const list = () => f.do(() => f.vault.records.list('draft', 'final', 'sent'));
+        const ids = async () => (await list()).map((r) => r.id).sort();
+        const all = await ids();
+        expect(all).toHaveLength(5);
+        expect((await list()).filter((r) => r.mayForget).map((r) => r.id)).toEqual([sent.id]);
+
+        // While a form is open, a record of it may be about to be corrected.
+        const letGo = await f.do(() => f.vault.library.hold('form-1-v1'));
+        await expect(f.do(() => f.vault.records.forget(all))).rejects.toMatchObject({
+            code: 'copies_in_use',
+        });
+        expect(await ids()).toEqual(all);
+        letGo();
+        await f.do(() => f.vault.records.forget(all));
+        expect(await ids()).toEqual([asked.id, lost.id, waiting.id, draft.id].sort());
+        expect(await f.do(() => f.vault.files.list(sent.id))).toEqual([]);
+        expect(f.server.records.has(sent.instance)).toBe(true);
+        f.direct();
+        await f.sync();
+        expect(f.server.records.has(waiting.instance)).toBe(true);
+    });
+
+    it('deletes a record by hand with its corrections, and only once they are sent', async () => {
+        const f = await Field.ready();
+        const may = async () =>
+            (await f.do(() => f.vault.records.list('final', 'sent'))).map((r) => r.mayForget);
+        const remove = (id: string) => f.do(() => f.vault.records.forget([id]));
+        const [first, other] = [await f.record({ files: { 'a.jpg': photo } }), await f.record()];
+        await f.sync();
+        expect(await may()).toEqual([true, true]);
+        f.world.network = noNetwork;
+        const second = await f.draft({ corrects: first.id });
+        const states = async () => (await f.states()).toSorted();
+        // If she gives the correction up, she goes on with the copy from before.
+        expect((await may()).filter(Boolean)).toHaveLength(1);
+        await remove(first.id);
+        expect(await states()).toEqual(['draft', 'sent', 'sent']);
+        await f.do(() => f.engine.finalise(second.id));
+        await remove(first.id);
+        expect(await states()).toEqual(['sent', 'sent', 'waiting']);
+        f.direct();
+        await f.sync();
+        // The office wants the newer one corrected: then the older one stays with it.
+        f.server.review(second.instance, 'has_issues', { may_edit: true });
+        await f.sync();
+        await remove(first.id);
+        expect(await states()).toEqual(['sent', 'sent', 'sent']);
+        f.server.review(second.instance, 'approved');
+        await f.sync();
+        expect(await may()).toEqual([true, true, true]);
+        await remove(second.id);
+        expect((await f.do(() => f.vault.records.list('sent'))).map((r) => r.id)).toEqual([other.id]);
+        expect(await f.do(() => f.vault.files.list(first.id))).toEqual([]);
+    });
+
+    it('deletes copies also when nothing else can be stored', async () => {
+        const f = await Field.ready();
+        const { id } = await f.record({ files: { 'photo.jpg': photo } });
+        await f.sync();
+        f.tab.full = (store) => store === 'past';
+        await f.do(() => f.vault.records.forget([id]));
+        expect(await f.states()).toEqual([]);
     });
 
     it('tells the administrators what is still unsent', async () => {

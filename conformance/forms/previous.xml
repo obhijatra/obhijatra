@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>House after house</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="previous" version="1">
+          <house jr:template="">
+            <owner/>
+            <road/>
+            <next_to/>
+          </house>
+          <house>
+            <owner/>
+            <road/>
+            <next_to/>
+          </house>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/house/owner" type="string"/>
+      <bind nodeset="/data/house/road" type="string"/>
+      <setvalue ref="/data/house/road" event="odk-instance-first-load" value=" /data/house [position() = position(current()/..) - 1]/road"/>
+      <bind nodeset="/data/house/next_to" type="string" calculate=" /data/house [position() = position(current()/..) - 1]/owner"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/house">
+      <label>House</label>
+      <repeat nodeset="/data/house">
+        <input ref="/data/house/owner">
+          <label>Who lives here?</label>
+        </input>
+        <input ref="/data/house/road">
+          <label>Which road?</label>
+        </input>
+        <setvalue ref="/data/house/road" event="odk-new-repeat" value=" /data/house [position() = position(current()/..) - 1]/road"/>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

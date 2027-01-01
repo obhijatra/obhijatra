@@ -11,6 +11,7 @@ import io.github.obhijatra.app.core.crypto.signedHash
 import io.github.obhijatra.app.core.crypto.utf8
 import io.github.obhijatra.app.core.crypto.verify
 import io.github.obhijatra.app.sync.device.DeviceError.Code
+import io.github.obhijatra.app.sync.device.vault.Answers
 import io.github.obhijatra.app.sync.device.vault.PackageRow
 import io.github.obhijatra.app.sync.device.vault.Tables
 import io.github.obhijatra.app.sync.device.vault.assertFails
@@ -76,6 +77,25 @@ class PackingTest {
         assertEquals(listOf("sent"), states())
         assertEquals(0, outbox().size)
         assertEquals(0, vault.db.read { Tables.sealed.files(it) }.size)
+    }
+
+    private fun named(id: String, before: String = ""): String {
+        val older = if (before.isEmpty()) "" else "<deprecatedID>$before</deprecatedID>"
+        return "<data><name>Asha</name><meta><instanceID>$id</instanceID>$older</meta></data>"
+    }
+
+    @Test
+    fun `sends a record under the ID that it has at the end, which a form can work out`() = atWork {
+        val first = draft { named("uuid:at-first") }
+        engine.finalise(first.id, answers = Answers(named("uuid:asha"), "Asha"))
+        sync()
+        val second = draft(corrects = first.id) { named("uuid:at-first", "uuid:asha") }
+        engine.finalise(second.id, answers = Answers(named("uuid:asha-2", "uuid:asha"), "Asha"))
+        sync()
+        assertEquals(listOf("uuid:asha", "uuid:asha-2"), server.packages.stored)
+        assertEquals(listOf("sent", "sent"), states())
+        val summary = summary(second.id)
+        assertEquals(listOf("uuid:asha", ""), listOf(summary.replaces, summary.reason))
     }
 
     @Test

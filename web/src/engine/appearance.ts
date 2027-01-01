@@ -68,6 +68,11 @@ function listPart(has: (token: string) => boolean): Appearance['list'] {
     return has('label') ? 'labels' : null;
 }
 
+function keypad(has: (token: string) => boolean): Appearance['keypad'] {
+    if (has('numbers-phone')) return 'phone';
+    return has('numbers-decimal') ? 'decimal' : null;
+}
+
 function mapStyle(has: (token: string) => boolean): Appearance['map'] {
     if (has('placement-map')) return 'place';
     return has('maps') || has('map') ? 'show' : null;
@@ -116,6 +121,7 @@ export function parseAppearance(text: string): Appearance {
         map: mapStyle(has),
         multiline: has('multiline'),
         numbers: has('numbers'),
+        keypad: keypad(has),
         url: has('url'),
         thousandsSeparator: has('thousands-sep') || has('thousand-sep'),
         masked: has('masked'),

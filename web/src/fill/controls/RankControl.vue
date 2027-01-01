@@ -10,6 +10,7 @@ import IconButton from '@/ui/IconButton.vue';
 import { iconArrowDownward, iconArrowUpward, iconCheck, iconDragIndicator } from '@/ui/icons/icons';
 import Select from '@/ui/Select.vue';
 import { useFill } from '../context';
+import ChoiceMedia from '../parts/ChoiceMedia.vue';
 import FormImage from '../parts/FormImage.vue';
 import { FormText } from '../parts/FormText';
 import { t } from '../wording';
@@ -138,12 +139,13 @@ const keep = () =>
                     :model-value="i"
                     @update:model-value="move(i, $event ?? i)"
                 />
-                <span class="fill-rank-label">
+                <span class="fill-rank-label" :dir="fill.dir">
                     <FormImage v-if="c.media.image" :name="c.media.image" alt="" />
                     <FormText v-if="c.label.plain" :text="c.label" /><template v-else>{{ c.value }}</template>
                     <span v-if="c.gone" class="ui-caption ui-muted fill-rank-gone">{{
                         t('choice_gone')
                     }}</span>
+                    <ChoiceMedia :choice="c" />
                 </span>
                 <span class="fill-rank-steps">
                     <IconButton

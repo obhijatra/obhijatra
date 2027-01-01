@@ -107,6 +107,8 @@ func writeProblem(w http.ResponseWriter, p Problem) {
 		w.Header().Del(about) // of the file that is not sent after all
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	// The answer to HEAD has no body, and a page that asks so before a download must still say what is wrong.
+	w.Header().Set("X-Obhijatra-Problem", p.Code)
 	switch p.Status {
 	case http.StatusTooManyRequests:
 		w.Header().Set("Retry-After", "30")

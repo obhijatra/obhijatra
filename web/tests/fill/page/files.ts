@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-/** The files that the test forms name: lists as text, drawn pictures and short sounds. All invented. */
+import { FILM_BYTES } from './film';
+
+/** The files that the test forms name: lists as text, drawn pictures, short sounds and a film. All invented. */
 
 const HOUSE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" onload="document.title='bad'">
 <script>document.title = 'bad'</script>
@@ -82,6 +84,10 @@ export function sound(seconds = 1): Blob {
     return new Blob([view.buffer], { type: 'audio/wav' });
 }
 
+/** Less than a second of green. */
+export const film = (): Blob =>
+    new Blob([Uint8Array.from(atob(FILM_BYTES), (c) => c.charCodeAt(0))], { type: 'video/webm' });
+
 const cases = import.meta.glob<string>('../../../../conformance/lists/*', {
     query: '?raw',
     import: 'default',
@@ -103,7 +109,8 @@ export const filesOf = (form: string) => async (name: string) => {
 
 async function files(name: string): Promise<Blob | string | null> {
     if (name in LISTS) return LISTS[name]!;
-    if (/\.(png|jpe?g)$/.test(name)) return picture(name);
+    if (/\.(png|jpe?g)$/.test(name)) return /large/.test(name) ? picture(name, 960, 640) : picture(name);
     if (/\.(mp3|wav)$/.test(name)) return sound();
+    if (/\.(mp4|webm)$/.test(name)) return film();
     return null;
 }

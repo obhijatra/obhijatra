@@ -240,6 +240,33 @@ test('what is new and how it went are said aloud, and the keyboard is enough', a
     await page.keyboard.type('hope');
     await page.keyboard.press('Enter');
     await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+
+    const ask = await e.add('questions', 'Your questions for the doctor', {
+        length: 60,
+        asking: true,
+        voting: true,
+    });
+    await e.do('start', ask);
+    await expect(said(page)).toHaveText('You can ask questions now: Your questions for the doctor');
+    const [other] = await e.guests(1);
+    await other!.write(ask, 'Who tests the wells?');
+    await expect(page.getByText('Who tests the wells?')).toBeVisible();
+    await page.getByRole('textbox').focus();
+    await page.keyboard.type('Is the vaccine free?');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Ask', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Is the vaccine free?' })).toContainText(
+        'Yours',
+    );
+    const vote = page.getByRole('button', { name: 'Vote for this, 0 votes', disabled: false });
+    for (let i = 0; i < 12 && !(await vote.evaluate((el) => el === document.activeElement)); i++)
+        await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Vote for this, 1 vote' })).toBeFocused();
+    await expect
+        .poll(async () => Object.fromEntries((await e.items(ask, 'shown')).map((i) => [i.text, i.up ?? 0])))
+        .toEqual({ 'Who tests the wells?': 1, 'Is the vaccine free?': 0 });
 });
 
 test('a quiz: the first answer counts, and one that comes too late does not', async ({
@@ -380,9 +407,12 @@ test('leaving forgets the session on this device, and the menu changes name and 
         names: 'optional',
         links: [{ text: 'Programme of the day', url: 'https://example.org/programme' }],
     });
+    const poll = await e.add('choice', WATER, water());
     await e.do('open');
+    await e.do('start', poll);
     const page = await open(null, e.link);
     await join(page);
+    await page.getByRole('radio', { name: 'A nearer clinic' }).check();
     await page.getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByRole('link', { name: /Programme of the day/ })).toHaveAttribute(
         'href',
@@ -391,6 +421,22 @@ test('leaving forgets the session on this device, and the menu changes name and 
     await page.getByLabel('Your name').fill('Jahid');
     await page.getByRole('button', { name: 'Save name' }).click();
     await expect(page.getByText('Your name is kept with your answers')).toBeVisible();
+
+    // The words of the page change under an open poll; the answer, and what the host wrote, stay.
+    await page.getByRole('radio', { name: 'বাংলা' }).check();
+    await expect(page.getByRole('dialog', { name: 'মেনু' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: WATER })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'A nearer clinic' })).toBeChecked();
+    await expect(page.getByRole('button', { name: 'পাঠান' })).toBeVisible();
+    await expect(page.getByText('Send')).toHaveCount(0);
+    await page.getByRole('button', { name: 'পাঠান' }).click();
+    await expect.poll(() => votes(e, poll)).toEqual({ people: 1, votes: [0, 1, 0] });
+    await page.reload();
+    await page.getByRole('button', { name: 'মেনু' }).click();
+    await page.getByRole('radio', { name: 'English' }).check();
+
     await page.getByRole('button', { name: 'Leave the session' }).click();
     await page
         .getByRole('alertdialog')
@@ -401,4 +447,20 @@ test('leaving forgets the session on this device, and the menu changes name and 
     expect(
         await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('obhijatra.live'))),
     ).toEqual([]);
+});
+
+test('a session in Bangla is in Bangla for everybody who has not chosen a language', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host, { language: 'bn' });
+    await e.do('open');
+    // This person has chosen English before.
+    const page = await open(null, e.link);
+    await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('obhijatra.language'));
+    await page.reload();
+    await page.getByRole('button', { name: 'যোগ দিন', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'মেনু' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'bn-BD');
 });

@@ -36,8 +36,27 @@ func TestSetupAndSignIn(t *testing.T) {
 		in := SetupIn{Code: "AAAAAAAAAA", Organisation: "Test Trust", Name: "Rina Das", Email: "Rina@Example.org", Password: goodPassword, Language: "bn"}
 		b.fails("POST", "/api/v1/setup", in, "code_invalid")
 		in.Code = strings.ToLower(code[:5]) + " " + code[5:]
-		in.Password = "password12"
-		b.fails("POST", "/api/v1/setup", in, "password:password_common")
+		for password, want := range map[string]string{
+			"four cows":               "password_short",  // one letter too few
+			"password12":              "password_common", // what comes to everybody's mind
+			"--Qwerty2026":            "password_common",
+			"31.12.2026":              "password_common", // a date
+			"zzzzzzzzzzzz":            "password_common",
+			"Rina Das 1":              "password_common", // the person's own name,
+			"1test trust2":            "password_common", // and the organisation's
+			strings.Repeat("দশ", 600): "password_common", // no server should have to work on a book
+			"পাঁচ গরু":                "password_short",
+			"১২৩৪৫৬৭৮৯০":              "password_common",
+			"শিরিন আক্তার১২": "password_common",
+		} {
+			c.Add(time.Minute) // nobody may try this many at once
+			in := in
+			in.Password = password
+			if strings.HasPrefix(password, "শি") {
+				in.Name = "শিরিন আক্তার"
+			}
+			b.fails("POST", "/api/v1/setup", in, "password:"+want)
+		}
 		in.Password = goodPassword
 		var me Me
 		b.ok("POST", "/api/v1/setup", in, &me)
@@ -52,6 +71,12 @@ func TestSetupAndSignIn(t *testing.T) {
 		b2.ok("POST", "/api/v1/login", LoginIn{Email: " RINA@example.org ", Password: goodPassword}, &me)
 		b2.ok("POST", "/api/v1/logout", nil, nil)
 		b2.fails("GET", "/api/v1/me", nil, "sign_in")
+
+		// A password does not run out, and one from before may come back (docs/decisions/0016-passwords.md).
+		c.Add(3 * 365 * 24 * time.Hour)
+		b2.ok("POST", "/api/v1/login", LoginIn{Email: "rina@example.org", Password: goodPassword}, nil)
+		b2.ok("POST", "/api/v1/me/password", PasswordIn{Current: goodPassword, Password: "eight green coconuts"}, nil)
+		b2.ok("POST", "/api/v1/me/password", PasswordIn{Current: "eight green coconuts", Password: goodPassword}, nil)
 	})
 }
 
@@ -178,6 +203,7 @@ func TestPeopleAndRoles(t *testing.T) {
 			t.Fatalf("%+v %+v", inv, link)
 		}
 		karim.fails("POST", "/api/v1/invitation/accept", AcceptIn{token, "short"}, "password:password_short")
+		karim.fails("POST", "/api/v1/invitation/accept", AcceptIn{token, "Karim 2026"}, "password:password_common") // from his address
 		karim.ok("POST", "/api/v1/invitation/accept", AcceptIn{token, goodPassword}, nil)
 		w.browser().fails("POST", "/api/v1/invitation/accept", AcceptIn{token, goodPassword}, "code_invalid")
 		var ps []ProjectOut

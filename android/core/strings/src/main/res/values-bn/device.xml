@@ -18,6 +18,7 @@
     <string name="device_wiped" formatted="false">অফিসের নির্দেশে আপনার আগের খসড়া ও রেকর্ড এই ডিভাইস থেকে মুছে ফেলা হয়েছে, তাই সেগুলো আর এখানে আনা যাবে না। কিছু আবার পূরণ করতে হবে কি না সুপারভাইজারকে জিজ্ঞাসা করুন।</string>
     <string name="device_wiped_still_sent" formatted="false">অফিসের নির্দেশে আপনার আগের খসড়াগুলো এই ডিভাইস থেকে মুছে ফেলা হয়েছে। শেষ করা যেসব রেকর্ড এখনো পাঠানো হয়নি, সেগুলো নিজে থেকেই পাঠানো হবে, তাই সেগুলো আবার পূরণ করবেন না।</string>
     <string name="device_open_elsewhere" formatted="false">এই রেকর্ডটি আগে থেকেই খোলা আছে। আগে সেখানে বন্ধ করুন।</string>
+    <string name="device_copies_in_use" formatted="false">যা মুছতে চাইছেন তার একটি ফর্ম অন্য ট্যাব বা উইন্ডোতে খোলা আছে। সেখানে ফর্মটি বন্ধ করে আবার চেষ্টা করুন।</string>
     <string name="device_no_connection" formatted="false">এখন সার্ভারে পৌঁছানো যাচ্ছে না। কিছুই হারায়নি: সংযোগ এলেই রেকর্ড পাঠানো হবে।</string>
     <string name="device_server_error" formatted="false">সার্ভারে সমস্যা হয়েছে। অ্যাপ নিজেই আবার চেষ্টা করবে।</string>
     <string name="device_busy" formatted="false">সার্ভার এখন ব্যস্ত। অ্যাপ একটু পরে নিজেই আবার চেষ্টা করবে।</string>

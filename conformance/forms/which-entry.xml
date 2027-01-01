@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: the many ways in which a rule can say the number of an entry. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>Which entry</h:title>
+    <model>
+      <instance>
+        <data id="which-entry">
+          <n/>
+          <r jr:template=""><k/></r>
+          <r><k/></r>
+          <most/>
+          <again/>
+          <by_again/>
+          <by_most/>
+          <by_number/>
+          <by_branch/>
+          <by_empty/>
+          <by_coalesce/>
+          <by_abs/>
+          <by_pow/>
+          <by_length/>
+          <by_choices/>
+          <by_count/>
+          <there/>
+          <rows/>
+          <meta><instanceID/></meta>
+        </data>
+      </instance>
+      <instance id="list">
+        <root>
+          <item><name>seeds</name></item>
+          <item><name>school</name></item>
+          <item><name>boat</name></item>
+        </root>
+      </instance>
+      <bind nodeset="/data/n" type="int"/>
+      <bind nodeset="/data/r/k" type="string"/>
+      <bind nodeset="/data/most" type="string" calculate="count( ../r )"/>
+      <bind nodeset="/data/again" type="string" calculate="current()/../n"/>
+      <bind nodeset="/data/by_again" type="string" calculate="join(' ', ../r[if( ../n  &gt; 1,  ../again , 1)]/k)"/>
+      <bind nodeset="/data/by_most" type="string" calculate="join(' ', ../r[if( ../n  &gt; 1,  ../most , 1)]/k)"/>
+      <bind nodeset="/data/by_number" type="string" calculate="join(' ', ../r[2]/k)"/>
+      <bind nodeset="/data/by_branch" type="string" calculate="join(' ', ../r[if( ../n  &gt; 1,  ../n , 1)]/k)"/>
+      <bind nodeset="/data/by_empty" type="string" calculate="join(' ', ../r[if( ../n  = '', 1,  ../n )]/k)"/>
+      <bind nodeset="/data/by_coalesce" type="string" calculate="join(' ', ../r[coalesce( ../n , 1)]/k)"/>
+      <bind nodeset="/data/by_abs" type="string" calculate="join(' ', ../r[abs(-2)]/k)"/>
+      <bind nodeset="/data/by_pow" type="string" calculate="join(' ', ../r[pow(2, 1)]/k)"/>
+      <bind nodeset="/data/by_length" type="string" calculate="join(' ', ../r[string-length('ab')]/k)"/>
+      <bind nodeset="/data/by_choices" type="string" calculate="join(' ', ../r[count-selected('a b')]/k)"/>
+      <bind nodeset="/data/by_count" type="string" calculate="join(' ', ../r[if( ../n  &gt; 1, count( ../r ), 1)]/k)"/>
+      <bind nodeset="/data/there" type="string" calculate="join(' ', ../r[k]/k)"/>
+      <bind nodeset="/data/rows" type="string" calculate="count(instance('list')/root/*)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/n"><label>Which one?</label></input>
+    <group ref="/data/r">
+      <label>Entry</label>
+      <repeat nodeset="/data/r">
+        <input ref="/data/r/k"><label>Name</label></input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

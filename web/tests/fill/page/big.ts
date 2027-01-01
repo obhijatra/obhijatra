@@ -47,7 +47,7 @@ export function bigForm(questions = 500): string {
                     `type="decimal" calculate="coalesce(/data/${b}/age, 0) + coalesce(/data/${b}/income, 0)"`,
                 ),
             ].join('');
-        })}<bind nodeset="/data/total" type="decimal" calculate="sum(/data/*/sum)"/>`,
+        })}<bind nodeset="/data/total" type="decimal" calculate="${blocks.map((b) => `/data/${b}/sum`).join(' + ')}"/>`,
         body: blocks
             .map((b, i) => {
                 const label = (kind: string) =>

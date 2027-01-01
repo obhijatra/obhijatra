@@ -3,6 +3,7 @@
 
 import { ApiError } from '@/lib/api/client';
 import { errorText, fieldErrors } from '@/lib/i18n';
+import { errors } from '@/lib/i18n/errors';
 import { BringError } from './bring';
 import { converted, f } from './words';
 
@@ -22,5 +23,7 @@ export function problemText(e: unknown): string {
 function refusedForm(code: string, detail: string): string {
     const key = `xform_${code}`;
     const about = detail === 'invalid' ? '' : detail;
-    return f.has(key) ? f(key, { detail: about }) : f('xform_other', { detail: about || code });
+    if (f.has(key)) return f(key, { detail: about });
+    if (!errors.has(code)) return f('xform_other', { detail: about || code });
+    return about ? f('xform_found', { problem: errors(code), detail: about }) : errors(code);
 }

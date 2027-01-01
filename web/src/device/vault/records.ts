@@ -6,13 +6,22 @@ import type { Bytes } from '../crypto/encoding';
 import { uuid } from '../crypto/random';
 import { unlessDamaged } from '../each';
 import { takeLock } from '../env';
-import { DeviceError } from '../errors';
+import { DeviceError, ifRoom, isCode } from '../errors';
 import type { FormItem, ProjectItem, SubmissionItem } from '../sync/messages';
-import { type Changes, isGone } from './changes';
+import { type Changes, heardOf, isGone } from './changes';
 import { type Context, getMeta, place, writeLock } from './context';
+import type { Transaction } from './database';
 import type { Files } from './files';
 import type { Known, Library } from './library';
-import { type PackageRow, type RecordRow, type RecordState, under } from './schema';
+import {
+    type PackageRow,
+    type PastRow,
+    type RecordRow,
+    type RecordState,
+    type VaultSchema,
+    type VaultStore,
+    under,
+} from './schema';
 
 /** What a list of records shows. */
 export interface RecordSummary {
@@ -33,6 +42,8 @@ export interface RecordSummary {
     instance: string;
     /** The instance that this record corrects, or "". */
     replaces: string;
+    /** The same for a record and its corrections: to the server they are one. */
+    group: string;
     createdAt: number;
     updatedAt: number;
     finalAt: number;
@@ -50,12 +61,27 @@ export interface RecordSummary {
     lists: string;
     /** The newest record on this device that corrects this one, finished or not; "" if there is none. */
     correctedBy: string;
+    /** A correction of it was finished here. Its copy may be gone: then correctedBy does not name it. */
+    corrected: boolean;
     /** The person has sent a newer revision of it from another device. */
     elsewhere: boolean;
     /** The server does not have it any more: it was deleted, or lost with a backup. */
     gone: boolean;
     /** True if the person may begin a correction now. */
     mayCorrect: boolean;
+    /** True if forget() deletes it from this device, with all others of its group. */
+    mayForget: boolean;
+}
+
+/** A record that the office asks to correct and whose newest revision has no copy on this device. */
+export interface FarRequest {
+    /** The server's ID of the record. */
+    id: string;
+    form: string;
+    /** What to correct, or "". */
+    note: string;
+    /** When this device sent it; 0 if it came from another one. */
+    sentAt: number;
 }
 
 /** What the form pages put in and get back. */
@@ -100,8 +126,16 @@ interface Around {
     corrections: Map<string, RecordRow[]>;
     /** By record: what the server says about it. */
     items: Map<string, Told>;
+    /** What the server says about all records of the person, also those that are not here. */
+    told: Item[];
+    /** Copies that were deleted here. */
+    past: PastRow[];
+    /** Of these, by group, those that count as corrections. */
+    notes: Map<string, PastRow[]>;
     /** By the first of a row of corrections: how many of them the server has from this device. */
     sent: Map<string, number>;
+    /** By the same: those of which something is still needed here. */
+    needed: Set<string>;
     forms: Map<string, FormItem>;
     /** Projects in which the person may correct any record. */
     editor: Set<string>;
@@ -122,7 +156,8 @@ interface Told {
  * Finds the item of each record. It names one revision, and it tells about all of them: revisions
  * that corrected each other here are one record on the server.
  */
-function tell(rows: RecordRow[], items: Item[]): Map<string, Told> {
+function tell(rows: RecordRow[], items: Item[], past: PastRow[]): Map<string, Told> {
+    const wasHere = new Set(past.map((p) => p.instance));
     const byInstance = new Map(items.map((i) => [i.instance, i]));
     const byId = new Map(items.map((i) => [i.id, i]));
     const groups = new Map<string, RecordRow[]>();
@@ -134,7 +169,7 @@ function tell(rows: RecordRow[], items: Item[]): Map<string, Told> {
         for (const row of group) {
             const item = byInstance.get(row.instance) ?? byId.get(row.item) ?? ofGroup;
             if (!item) continue;
-            const elsewhere = !group.some((r) => r.instance === item.instance);
+            const elsewhere = !wasHere.has(item.instance) && !group.some((r) => r.instance === item.instance);
             const about = item.instance === row.instance || (elsewhere && row === newest);
             out.set(row.id, { item, about, elsewhere: elsewhere && about });
         }
@@ -144,6 +179,17 @@ function tell(rows: RecordRow[], items: Item[]): Map<string, Told> {
 
 /** The review state in which a person has something to correct. */
 const toCorrect = 'has_issues';
+
+/** The server has this revision, and nobody has to correct it here. */
+const isSpare = (r: RecordRow): boolean => r.state === 'sent' && !r.gone && r.review !== toCorrect;
+
+/**
+ * The records of which something is still needed here, by their group. An older copy stays as long as its
+ * correction is not sent: if that is given up, or the server puts it aside, the older one is what the person
+ * goes on with.
+ */
+const neededOf = (rows: RecordRow[]): Set<string> =>
+    new Set(rows.filter((r) => !isSpare(r)).map((r) => r.group));
 
 /** Compares versions such as 0.10.2, number by number. */
 export function isOlder(version: string, least: string): boolean {
@@ -285,7 +331,7 @@ export class Records {
             .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1));
     }
 
-    /** Deletes a draft with its files. Finished records cannot be deleted by hand. */
+    /** Deletes a draft with its files. Of finished records only the copies of sent ones can go; see forget(). */
     async discard(id: string): Promise<void> {
         await this.c.db.write(['records', 'bodies', 'files', 'chunks'], async (tx) => {
             const row = await tx.objectStore('records').get(id);
@@ -318,26 +364,39 @@ export class Records {
      */
     async noteReviews(): Promise<void> {
         const items = await this.library.all<SubmissionItem>('submission');
-        await this.c.db.write(['meta', 'records', 'changes'], async (tx) => {
+        await this.c.db.write(['meta', 'records', 'changes', 'past'], async (tx) => {
             const pull = await getMeta(tx.objectStore('meta'), 'pull');
             if (!pull || pull.open) return;
             const records = tx.objectStore('records');
             const rows = await records.getAll();
-            const told = tell(rows, items);
+            const past = await tx.objectStore('past').getAll();
+            const told = tell(rows, items, past);
+            const byInstance = new Map(items.map((i) => [i.instance, i.id]));
             const groups = new Map<string, string>();
+            for (const { group, instance } of past) {
+                if (byInstance.has(instance)) groups.set(group, byInstance.get(instance)!);
+            }
             for (const row of rows.filter((r) => r.state !== 'draft')) {
-                const { item, about } = told.get(row.id) ?? {};
+                const { item, about, elsewhere } = told.get(row.id) ?? {};
                 if (item) groups.set(row.group, item.id);
                 const news = {
-                    review: about ? (item?.state ?? '') : '',
+                    // What another device has sent can be corrected only there.
+                    review: about && !elsewhere ? (item?.state ?? '') : '',
                     item: item?.id ?? row.item,
                     gone: !item && row.state === 'sent' && isGone(row, pull),
                 };
                 const known = { review: row.review, item: row.item, gone: row.gone };
                 if (JSON.stringify(news) !== JSON.stringify(known)) await records.put({ ...row, ...news });
             }
+            const known = new Set(items.map((i) => i.id));
+            for (const row of past) {
+                const item = groups.get(row.group) ?? row.item;
+                // Nothing will be said about a record that the server does not have any more.
+                if (!known.has(item) && isGone({ ...row, item }, pull))
+                    await tx.objectStore('past').delete(row.instance);
+                else if (item !== row.item) await tx.objectStore('past').put({ ...row, item });
+            }
             // A record may be deleted here before its changes have been dealt with.
-            const byInstance = new Map(items.map((i) => [i.instance, i.id]));
             for (const row of await tx.objectStore('changes').getAll()) {
                 const named = [row.instance, ...(row.later ?? [])].find((i) => byInstance.has(i)) ?? '';
                 const item = byInstance.get(named) ?? groups.get(row.group) ?? row.item;
@@ -356,12 +415,73 @@ export class Records {
         const sent = await this.c.db.read(['records'], (tx) =>
             tx.objectStore('records').index('state').getAll('sent'),
         );
-        const due = sent.filter((r) => r.purgeAt <= now && r.review !== toCorrect);
-        for (const version of new Set(due.map((r) => r.version))) {
-            const ids = due.filter((r) => r.version === version).map((r) => r.id);
-            await this.library.unlessHeld(version, () => this.drop(ids));
+        const isOver = (r: RecordRow) => r.purgeAt <= now && r.review !== toCorrect;
+        await this.dropCopies(sent.filter(isOver), (rows) => rows.filter(isOver));
+    }
+
+    /**
+     * Deletes the copies of sent records before their time, because the person wants that. A record goes
+     * with all its corrections, or not at all: an older copy alone would have to say what it does not know.
+     * What the server does not have, or has lost, stays in any case, and so does what the person still has to
+     * correct. Throws 'copies_in_use' when a form is open that one of them was filled in with; the others are
+     * gone by then.
+     */
+    async forget(ids: string[]): Promise<void> {
+        const rows = await this.c.db.read(['records'], (tx) => tx.objectStore('records').getAll());
+        const groups = new Set(rows.filter((r) => ids.includes(r.id)).map((r) => r.group));
+        const copies = rows.filter((r) => groups.has(r.group));
+        const spare = (now: RecordRow[]) => {
+            const needed = neededOf(now);
+            return now.filter((r) => !needed.has(r.group));
+        };
+        if (!(await this.dropCopies(copies, spare))) throw new DeviceError('copies_in_use');
+    }
+
+    /**
+     * Deletes copies of sent records, of these only those that `may` picks from all records in this moment.
+     * False when some had to stay because a form is open.
+     */
+    private async dropCopies(rows: RecordRow[], may: (all: RecordRow[]) => RecordRow[]): Promise<boolean> {
+        let all = true;
+        for (const version of new Set(rows.map((r) => r.version))) {
+            const ids = new Set(rows.filter((r) => r.version === version).map((r) => r.id));
+            const drop = (note: boolean) =>
+                this.c.db.write([...ofRecords, 'past'], async (tx) => {
+                    const copies = may(await tx.objectStore('records').getAll()).filter((r) => ids.has(r.id));
+                    for (const row of copies) {
+                        if (note) await tx.objectStore('past').put(pastOf(row));
+                        await dropOne(tx, row.id);
+                    }
+                    return copies;
+                });
+            const work = async () => {
+                try {
+                    await drop(true);
+                } catch (e) {
+                    if (!isCode(e, 'storage_full')) throw e;
+                    // This is what makes room, also for the notes.
+                    const gone = (await drop(false)).map(pastOf);
+                    await ifRoom(
+                        this.c.db.write(['past'], async (tx) => {
+                            for (const row of gone) await tx.objectStore('past').put(row);
+                        }),
+                    );
+                }
+            };
+            if (!(await this.library.unlessHeld(version, work))) all = false;
         }
-        if (due.length > 0) this.c.changed('records');
+        if (rows.length > 0) this.c.changed('records');
+        return all;
+    }
+
+    /** Takes over the notes of another store of the same person about copies that were deleted there. */
+    async takePast(from: Records, change: Partial<PastRow>): Promise<void> {
+        const all = await from.c.db.read(['past'], (tx) => tx.objectStore('past').getAll());
+        if (all.length === 0) return;
+        await this.c.db.write(['past'], async (tx) => {
+            for (const row of all) await tx.objectStore('past').put({ ...row, ...change });
+        });
+        await from.c.db.write(['past'], (tx) => tx.objectStore('past').clear());
     }
 
     /**
@@ -393,19 +513,8 @@ export class Records {
 
     /** Deletes records with everything that belongs to them, but for packages that wait to be sent. */
     async drop(ids: string[]): Promise<void> {
-        await this.c.db.write(['records', 'bodies', 'files', 'chunks', 'kept', 'sealed'], async (tx) => {
-            for (const id of ids) {
-                for (const p of await tx.objectStore('kept').index('record').getAll(id)) {
-                    await tx.objectStore('kept').delete(p.id);
-                    await tx.objectStore('sealed').delete(under(p.bytes));
-                }
-                for (const file of await tx.objectStore('files').index('owner').getAllKeys(id)) {
-                    await tx.objectStore('files').delete(file);
-                    await tx.objectStore('chunks').delete(under(file));
-                }
-                await tx.objectStore('bodies').delete(id);
-                await tx.objectStore('records').delete(id);
-            }
+        await this.c.db.write([...ofRecords], async (tx) => {
+            for (const id of ids) await dropOne(tx, id);
         });
     }
 
@@ -430,9 +539,34 @@ export class Records {
         return openJson(this.c.keys().data, place(this.c, 'records', row.id), row.box);
     }
 
+    /** Records that the office asks to correct and that cannot be corrected here for want of a copy. */
+    async farRequests(): Promise<FarRequest[]> {
+        const a = await this.around();
+        const here = new Set([...a.items.values()].filter((t) => t.about).map((t) => t.item.id));
+        const past = new Map(a.past.map((p) => [p.instance, p]));
+        const out: FarRequest[] = [];
+        for (const { id, instance, state, form, note } of a.told) {
+            if (state !== toCorrect || here.has(id)) continue;
+            const was = past.get(instance);
+            // It is being corrected already, or the correction is on its way.
+            const made = was
+                ? madeOf(a, was)
+                : a.records.flatMap((r) => (r.head?.replaces === instance ? r.row : []));
+            if (made.some(counts)) continue;
+            out.push({ id, form, note, sentAt: was?.sentAt ?? 0 });
+        }
+        return out.sort((x, y) => y.sentAt - x.sentAt);
+    }
+
     /** What has to be known besides a record itself to say how it stands. */
     private async around(): Promise<Around> {
-        const rows = await this.c.db.read(['records'], (tx) => tx.objectStore('records').getAll());
+        const [rows, past, pull] = await this.c.db.read(['records', 'past', 'meta'], (tx) =>
+            Promise.all([
+                tx.objectStore('records').getAll(),
+                tx.objectStore('past').getAll(),
+                getMeta(tx.objectStore('meta'), 'pull'),
+            ]),
+        );
         const records = await Promise.all(
             rows.map(async (row) => ({ row, head: await unlessDamaged(this.head(row)) })),
         );
@@ -442,19 +576,34 @@ export class Records {
             this.library.all<ProjectItem>('project'),
         ]);
         const sent = new Map<string, number>();
-        for (const { group, state } of rows) {
-            if (state === 'sent') sent.set(group, (sent.get(group) ?? 0) + 1);
+        for (const { group } of [...rows.filter((r) => r.state === 'sent'), ...past]) {
+            sent.set(group, (sent.get(group) ?? 0) + 1);
+        }
+        // The server has heard of it and names another one of the same record: this one does not count (any more).
+        const groupOf = new Map([...rows, ...past].map((x) => [x.instance, x.group]));
+        const named = new Map(reviews.map((i) => [groupOf.get(i.instance), i.instance]));
+        const notes = new Map<string, PastRow[]>();
+        for (const p of past) {
+            const other = named.get(p.group);
+            if (p.status !== 'quarantined' && other && other !== p.instance && pull && heardOf(p, pull))
+                continue;
+            notes.set(p.group, [...(notes.get(p.group) ?? []), p]);
         }
         const corrections = new Map<string, RecordRow[]>();
         for (const { row, head } of [...records].sort((x, y) => x.row.createdAt - y.row.createdAt)) {
             if (!head?.replaces) continue;
-            corrections.set(head.replaces, [...(corrections.get(head.replaces) ?? []), row]);
+            const of = nameOf(row.group, head.replaces);
+            corrections.set(of, [...(corrections.get(of) ?? []), row]);
         }
         return {
             records,
             corrections,
-            items: tell(rows, reviews),
+            items: tell(rows, reviews, past),
+            told: reviews,
+            past,
+            notes,
             sent,
+            needed: neededOf(rows),
             forms: new Map(forms.map((f) => [f.id, f])),
             editor: new Set(
                 projects.filter((p) => p.capabilities?.includes('submission.edit')).map((p) => p.id),
@@ -472,6 +621,42 @@ export class Records {
     }
 }
 
+/** Where everything lies that belongs to a record here. */
+const ofRecords = ['records', 'bodies', 'files', 'chunks', 'kept', 'sealed'] as const;
+
+async function dropOne(tx: Transaction<VaultSchema, VaultStore, 'readwrite'>, id: string): Promise<void> {
+    for (const p of await tx.objectStore('kept').index('record').getAll(id)) {
+        await tx.objectStore('kept').delete(p.id);
+        await tx.objectStore('sealed').delete(under(p.bytes));
+    }
+    for (const file of await tx.objectStore('files').index('owner').getAllKeys(id)) {
+        await tx.objectStore('files').delete(file);
+        await tx.objectStore('chunks').delete(under(file));
+    }
+    await tx.objectStore('bodies').delete(id);
+    await tx.objectStore('records').delete(id);
+}
+
+const pastOf = (row: RecordRow): PastRow => {
+    const { instance, group, item, finalAt, sentAt, status, receivedIn } = row;
+    return { instance, group, item, finalAt, sentAt, status, receivedIn };
+};
+
+/**
+ * The corrections of a record that were made here, oldest first, and then those whose copy is gone. Of these
+ * nobody can read any more what they replaced, but they were finished later and belong to the same record.
+ */
+const madeOf = (a: Around, r: Pick<RecordRow, 'instance' | 'group' | 'finalAt'>): (RecordRow | PastRow)[] => [
+    ...(a.corrections.get(nameOf(r.group, r.instance)) ?? []),
+    ...(a.notes.get(r.group) ?? []).filter((p) => p.finalAt > r.finalAt),
+];
+
+/** A form that makes the ID of a record from an answer can give two records the same one. */
+const nameOf = (group: string, instance: string): string => `${group} ${instance}`;
+
+/** A correction that the server put aside has changed nothing. */
+const counts = (c: Pick<RecordRow, 'status'>): boolean => c.status !== 'quarantined';
+
 function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined, a: Around): RecordSummary {
     const { title, replaces } = head ?? { title: '', replaces: '' };
     const parts = p?.parts ?? [];
@@ -479,9 +664,10 @@ function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined,
     const told = a.items.get(row.id);
     const review = told?.about ? told.item : undefined;
     const form = a.forms.get(row.form);
-    const corrections = a.corrections.get(row.instance) ?? [];
-    // One that the server put aside changed nothing, so the office may ask for another.
-    const open = corrections.some((c) => c.status !== 'quarantined' || review?.may_edit !== true);
+    const newest = a.corrections.get(nameOf(row.group, row.instance))?.at(-1);
+    const made = madeOf(a, row);
+    // After one that was put aside the office may ask for another.
+    const open = made.some((c) => counts(c) || review?.may_edit !== true);
     // The rules by which the server takes a correction or puts it aside. What it has more than this
     // device has sent is somebody else's, and nobody should correct what they cannot see.
     const editor = form !== undefined && a.editor.has(form.project);
@@ -500,6 +686,7 @@ function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined,
         version: row.version,
         instance: row.instance,
         replaces,
+        group: row.group,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         finalAt: row.finalAt,
@@ -510,9 +697,11 @@ function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined,
         review: review?.state ?? '',
         note: review?.note ?? '',
         lists: told?.item.lists ?? '',
-        correctedBy: corrections.at(-1)?.id ?? '',
+        correctedBy: newest?.id ?? '',
+        corrected: made.length > 0 && newest?.state !== 'draft',
         elsewhere,
         gone: lost,
         mayCorrect: allowed && !open && !elsewhere && !lost && (state === 'waiting' || state === 'sent'),
+        mayForget: !a.needed.has(row.group),
     };
 }

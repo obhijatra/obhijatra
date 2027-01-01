@@ -1,0 +1,98 @@
+{
+  "form": "which-entry.xml",
+  "cases": [
+    {
+      "name": "a field, a count or a length can say which entry",
+      "steps": [
+        {
+          "set": {
+            "/data/r[1]/k": "one"
+          }
+        },
+        {
+          "add": "/data/r"
+        },
+        {
+          "set": {
+            "/data/r[2]/k": "two"
+          }
+        },
+        {
+          "add": "/data/r"
+        },
+        {
+          "set": {
+            "/data/r[3]/k": "three"
+          }
+        },
+        {
+          "set": {
+            "/data/n": 2
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/by_number": "two",
+            "/data/by_abs": "two",
+            "/data/by_pow": "two",
+            "/data/by_length": "two",
+            "/data/by_choices": "two",
+            "/data/there": "one two three",
+            "/data/rows": "3",
+            "/data/by_branch": "two",
+            "/data/by_empty": "two",
+            "/data/by_coalesce": "two",
+            "/data/by_count": "three",
+            "/data/by_most": "three",
+            "/data/by_again": "two"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the first one is meant when the field that says it is empty",
+      "steps": [
+        {
+          "set": {
+            "/data/r[1]/k": "one"
+          }
+        },
+        {
+          "add": "/data/r"
+        },
+        {
+          "set": {
+            "/data/r[2]/k": "two"
+          }
+        },
+        {
+          "add": "/data/r"
+        },
+        {
+          "set": {
+            "/data/r[3]/k": "three"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/by_number": "two",
+            "/data/by_abs": "two",
+            "/data/by_pow": "two",
+            "/data/by_length": "two",
+            "/data/by_choices": "two",
+            "/data/there": "one two three",
+            "/data/rows": "3",
+            "/data/by_branch": "one",
+            "/data/by_empty": "one",
+            "/data/by_coalesce": "one",
+            "/data/by_count": "one",
+            "/data/by_most": "one",
+            "/data/by_again": "one"
+          }
+        }
+      ]
+    }
+  ]
+}

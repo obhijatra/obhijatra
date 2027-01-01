@@ -114,8 +114,19 @@ export async function unlock(pin: string): Promise<void> {
 
 /** Takes a person and everything of theirs off this device. Throws 'unsent_records'. */
 export async function remove(id: string): Promise<void> {
+    const last = localStorage.getItem(LAST);
+    // Before it happens: whoever looks in the middle would say that the office has emptied the store.
     localStorage.removeItem(LAST);
-    await device().remove(id);
+    try {
+        await device().remove(id);
+    } catch (e) {
+        const still = await device()
+            .people()
+            .catch(() => []);
+        if (last !== null && (last !== id || still.some((p) => p.id === id)))
+            localStorage.setItem(LAST, last);
+        throw e;
+    }
     await readPeople();
 }
 

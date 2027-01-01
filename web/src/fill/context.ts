@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { inject, type InjectionKey, type Ref, shallowReactive, shallowRef } from 'vue';
+import { computed, inject, type InjectionKey, type Ref, shallowReactive, shallowRef } from 'vue';
 import { FormError } from '@/engine/errors';
 import type {
     AnswerInput,
@@ -14,7 +14,7 @@ import type {
     Text,
 } from '@/engine/types';
 import { formatNumber } from '@/lib/i18n/format';
-import type { Speech } from './language';
+import { type Speech, turns, turnsIn } from './language';
 import type { TileSource } from './map/project';
 import { type FillKey, t } from './wording';
 
@@ -61,6 +61,8 @@ export class Fill implements FillParts {
     readonly form: FormDefinition;
     readonly session: FormSession;
     readonly speech: Readonly<Ref<Speech>>;
+    /** Whether the page runs from right to left. */
+    readonly turned: Readonly<Ref<boolean>>;
     readonly maxFileBytes: number;
     readonly tiles: TileSource | null;
     readonly files: FillParts['files'];
@@ -82,6 +84,7 @@ export class Fill implements FillParts {
         this.form = parts.form;
         this.session = parts.session;
         this.speech = parts.speech;
+        this.turned = computed(() => turns(parts.speech.value, parts.session));
         this.files = parts.files;
         this.maxFileBytes = parts.maxFileBytes;
         this.tiles = parts.tiles;
@@ -90,6 +93,24 @@ export class Fill implements FillParts {
         addEventListener('pointerdown', this.pressed, true);
         addEventListener('pointerup', this.released, true);
         addEventListener('pointercancel', this.released, true);
+    }
+
+    /**
+     * The direction of a box that holds words of the form and ours. "auto" would not do: it passes over words that
+     * name their own direction, as those of the form do.
+     */
+    get dir(): 'ltr' | 'rtl' {
+        return this.turned.value ? 'rtl' : 'ltr';
+    }
+
+    /**
+     * The direction of a question, a note or a title: its own where the form names no language, such as Urdu after an
+     * English first page.
+     */
+    dirOf(node: { readonly label: Text | null; readonly hint?: Text | null }): 'ltr' | 'rtl' {
+        const words = node.label?.plain || node.hint?.plain || '';
+        const turned = turnsIn(this.speech.value, words) ?? this.turned.value;
+        return turned ? 'rtl' : 'ltr';
     }
 
     close(): void {
@@ -241,12 +262,8 @@ export function faultText(question: Question, problem: Problem): Fault {
     };
 }
 
-export const plainFault = ({ text, more }: Fault): string =>
-    [typeof text === 'string' ? text : text.plain, more].filter(Boolean).join(' ');
-
-/** "House number: Answer this." and "How old are you? Answer this." */
-export const withFault = (name: string, fault: string) =>
-    `${name}${/[?!।:.]$/.test(name) ? '' : ':'} ${fault}`;
+/** The question before what is wrong with it: "House number: Answer this." and "How old are you? Answer this." */
+export const beforeFault = (name: string) => (/[?!।:.؟۔]$/.test(name) ? name : `${name}:`);
 
 export const FILL: InjectionKey<Fill> = Symbol('fill');
 

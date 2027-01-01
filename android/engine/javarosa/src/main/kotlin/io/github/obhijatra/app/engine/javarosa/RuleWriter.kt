@@ -19,7 +19,8 @@ internal class FormFacts(
     val version: String
 )
 
-internal enum class Content { TEXT, NUMBER, CALCULATED, YES_OR_NO }
+/** What is calculated is [CALCULATED], unless the rule says more: that it is a number ([COUNTED]) or a yes or no. */
+internal enum class Content { TEXT, NUMBER, CALCULATED, COUNTED, YES_OR_NO }
 
 /**
  * Puts the rules about one field of a form in words that the form engine knows. Most need no change. These do:
@@ -47,7 +48,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     fun rewrite(rule: Expression, decides: Boolean, fillsDate: Boolean, missing: MutableSet<String>): Expression {
         val standard = XPath.map(rule) { if (it is Call) standard(it) ?: it else it }
         missing.addAll(unknownIn(standard))
-        val numbered = XPath.map(standard) { if (it is Path) positional(withoutDot(it)) else named(it) }
+        val numbered = XPath.map(standard) { if (it is Path) withoutDot(it) else named(it) }
         val read = read(numbered, decides, Place(ref, isInPredicate = false))
         val counted = XPath.map(read) { if (it is Call && it.name == "date") byCalendar(it.args) ?: it else it }
         val dated = if (fillsDate) byCalendar(listOf(counted)) ?: counted else counted
@@ -131,18 +132,30 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     }
 
     /** `person[2]` is the second one. The engine would find none, because `2` is neither yes nor no. */
-    private fun positional(path: Path): Path = path.copy(
-        steps = path.steps.map { step ->
-            if (step !is Step.Predicate || !isNumber(step.rule)) return@map step
-            Step.Predicate(Binary("=", Call("position", emptyList()), Brackets(step.rule)))
-        }
-    )
+    private fun whichOne(rule: Expression, place: Place): Expression =
+        if (isNumber(rule, place)) Binary("=", Call("position", emptyList()), Brackets(rule)) else rule
+
+    /** A field on its own gives no number of an entry: `person[income]` asks whether something is there. */
+    private fun isNumber(e: Expression, place: Place): Boolean = when (e) {
+        is Constant -> XPath.literal(e) == null
+        is Minus -> true
+        is Brackets -> isNumber(e.inside, place)
+        is Binary -> e.operator in ARITHMETIC
+        is Call -> e.name in NUMBERS || givenOn(e).let { it.isNotEmpty() && it.all { a -> holdsNumber(a, place) } }
+        is Path -> false
+    }
+
+    private fun holdsNumber(e: Expression, place: Place): Boolean =
+        isNumber(e, place) || contentOf(e, place).let { it == Content.NUMBER || it == Content.COUNTED }
 
     /** `jr:choice-name` takes the path of a question as a text. */
     private fun named(part: Expression): Expression {
         if (part !is Call || part.name != "jr:choice-name") return part
         val path = XPath.literal(part.args.getOrNull(1))?.let(XPath::readOrNull) as? Path ?: return part
-        return part.copy(args = listOf(part.args[0], Constant(XPath.quote(XPath.write(positional(path))))))
+        val steps = path.steps.map { step ->
+            if (step is Step.Predicate) Step.Predicate(whichOne(step.rule, Place(null, isInPredicate = true))) else step
+        }
+        return part.copy(args = listOf(part.args[0], Constant(XPath.quote(XPath.write(path.copy(steps = steps))))))
     }
 
     private fun read(e: Expression, decides: Boolean, place: Place): Expression = when (e) {
@@ -184,7 +197,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
                 is Step.Predicate -> {
                     val at = if (e.head == null) pathFrom(place.at, plain.toString()) else null
-                    val rule = read(step.rule, decides = true, Place(at, isInPredicate = true))
+                    val inside = Place(at, isInPredicate = true)
+                    val rule = read(whichOne(step.rule, inside), decides = true, inside)
                     // To the engine an answer there is neither yes nor no, and a `2` the second entry.
                     Step.Predicate(if (isYesOrNo(rule)) rule else Binary("and", rule, Constant("1")))
                 }
@@ -195,7 +209,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         return when {
             !decides -> path
             leadsToSeveral(e, place) -> if (place.isOfAll) path else anyOf(path, e, place)
-            contentOf(e, place).let { it == Content.CALCULATED || it == Content.YES_OR_NO } -> filledIn(path)
+            contentOf(e, place) in WORKED_OUT -> filledIn(path)
             else -> path
         }
     }
@@ -249,14 +263,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         return start.copy(steps = start.steps + e.steps.dropWhile { it is Step.Word })
     }
 
-    private fun isFromField(e: Path) = (e.head as? Call)?.name == "current"
-
-    /** The path as [XPath.plainPath] has it, also behind `current()`. */
-    private fun plainPath(e: Path): String? = XPath.plainPath(if (isFromField(e)) Path(null, e.steps.drop(1)) else e)
-
     /** The form's field that a path leads to, whatever conditions it has on the way; null in other lists. */
-    private fun fieldOf(e: Path, place: Place): String? = plainPath(e.copy(steps = e.steps.filter { it is Step.Word }))
-        ?.let { pathFrom(if (isFromField(e)) ref else place.at, it) }
+    private fun fieldOf(e: Path, place: Place): String? = fieldFrom(if (isFromField(e)) ref else place.at, e)
 
     private fun contentOf(e: Expression, place: Place): Content? =
         (e as? Path)?.let { fieldOf(it, place) }?.let { facts.fields[it] }
@@ -291,10 +299,15 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
             "is-selected", "not", "regex", "selected", "starts-with", "true", "weighted-checklist"
         )
 
+        private val WORKED_OUT = setOf(Content.CALCULATED, Content.COUNTED, Content.YES_OR_NO)
+
         private val ARITHMETIC = setOf("+", "-", "*", "div", "mod")
 
-        /** Those that somebody might use to say which entry. */
-        private val NUMBERS = setOf("count", "int", "max", "min", "number", "position", "round", "sum")
+        private val NUMBERS = """
+            abs acos area asin atan atan2 cos count count-if count-items count-non-empty count-selected
+            decimal-date-time decimal-time distance distance-between enclosed-area exp exp10 index int item-present
+            log log10 max max-if min min-if number pi position pow random round sin sqrt string-length sum sum-if tan
+        """.trim().split(Regex("""\s+""")).toSet()
 
         /** Functions that take all entries that a path leads to, by the number of what they are given. */
         private val OF_ALL = """
@@ -318,13 +331,22 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
             else -> false
         }
 
-        private fun isNumber(e: Expression): Boolean = when (e) {
+        /** What a function gives on as it is. */
+        private fun givenOn(call: Call): List<Expression> = when (call.name) {
+            "if" -> call.args.drop(1)
+            "coalesce", "once" -> call.args
+            "indexed-repeat" -> call.args.take(1)
+            else -> emptyList()
+        }
+
+        /** Whether an expression at the field [ref] can come to a number, perhaps in one branch of `if()` only. */
+        fun canGiveNumber(e: Expression, ref: String, isNumber: (String) -> Boolean): Boolean = when (e) {
             is Constant -> XPath.literal(e) == null
             is Minus -> true
-            is Brackets -> isNumber(e.inside)
+            is Brackets -> canGiveNumber(e.inside, ref, isNumber)
             is Binary -> e.operator in ARITHMETIC
-            is Call -> e.name in NUMBERS
-            is Path -> false
+            is Call -> e.name in NUMBERS || givenOn(e).any { canGiveNumber(it, ref, isNumber) }
+            is Path -> fieldFrom(ref, e)?.let(isNumber) == true
         }
 
         /** Functions, and the operator `|`, that would come to nothing. */
@@ -345,6 +367,15 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         }
 
         /** The form's field that a path leads to; null when it starts within another list. */
+        private fun fieldFrom(at: String?, e: Path): String? =
+            plainPath(e.copy(steps = e.steps.filter { it is Step.Word }))?.let { pathFrom(at, it) }
+
+        private fun isFromField(e: Path) = (e.head as? Call)?.name == "current"
+
+        /** The path as [XPath.plainPath] has it, also behind `current()`. */
+        private fun plainPath(e: Path): String? =
+            XPath.plainPath(if (isFromField(e)) Path(null, e.steps.drop(1)) else e)
+
         private fun pathFrom(at: String?, path: String): String? =
             if (at == null && !path.startsWith('/')) null else XPath.resolve(at.orEmpty(), path)
 

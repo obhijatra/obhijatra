@@ -58,6 +58,8 @@
     <string name="collect_send_mobile" formatted="false">এবার মোবাইল ডেটায় বড় ফাইল পাঠান</string>
     <string name="collect_send_mobile_hint" formatted="false">এগুলো সাধারণত ওয়াই-ফাইয়ের জন্য অপেক্ষা করে। মোবাইল ডেটার খরচ হতে পারে।</string>
     <string name="collect_to_correct" formatted="false">অফিস সংশোধন করতে বলেছে</string>
+    <string name="collect_copy_none" formatted="false">এই ডিভাইসে এর কপি নেই</string>
+    <string name="collect_to_correct_far" formatted="false">যে রেকর্ডের কপি এখানে নেই, তার সঠিক উত্তর অফিসকে জানান। আপনার অন্য কোনো ডিভাইসে কপি থাকলে সেখানে সংশোধন করতে পারবেন।</string>
     <string name="collect_go_on" formatted="false">যা শুরু করেছেন</string>
     <string name="collect_all_drafts" formatted="false">{n, plural, other {সব (#টি) খসড়া দেখুন}}</string>
     <string name="collect_forms_search" formatted="false">ফর্ম খুঁজুন</string>
@@ -100,6 +102,14 @@
     <string name="collect_outbox_none_text" formatted="false">কোনো রেকর্ড শেষ করলে তা এখানে আসে আর নিজে থেকেই পাঠানো হয়।</string>
     <string name="collect_sent" formatted="false">পাঠানো হয়েছে</string>
     <string name="collect_sent_text" formatted="false">এগুলোর প্রতিটি পাওয়ার কথা সার্ভার নিশ্চিত করেছে।</string>
+    <string name="collect_copy_delete" formatted="false">এই ডিভাইসের কপি মুছুন</string>
+    <string name="collect_copies_delete" formatted="false">এই কপিগুলো মুছুন</string>
+    <string name="collect_copy_delete_ask" formatted="false">{n, plural, one {এই ডিভাইসের কপিটি মুছবেন?} other {এই ডিভাইস থেকে #টি কপি মুছবেন?}}</string>
+    <string name="collect_copy_delete_text" formatted="false">{n, plural, one {রেকর্ডটি অফিসের কাছে থাকবে। এখানে আপনি এটি আর দেখতে বা সংশোধন করতে পারবেন না।} other {রেকর্ডগুলো অফিসের কাছে থাকবে। এখানে আপনি এগুলো আর দেখতে বা সংশোধন করতে পারবেন না।}}</string>
+    <string name="collect_copy_delete_corrected" formatted="false">সংশোধনের আগের কপিও মুছে যাবে।</string>
+    <string name="collect_copy_delete_stay" formatted="false">{n, plural, one {#টি কপি থাকবে} other {#টি কপি থাকবে}}: এখনো কিছু সংশোধন করার বা পাঠানোর আছে, অথবা রেকর্ডটি সার্ভার থেকে হারিয়ে গেছে।</string>
+    <string name="collect_copy_delete_yes" formatted="false">{n, plural, one {কপি মুছুন} other {কপিগুলো মুছুন}}</string>
+    <string name="collect_copy_deleted" formatted="false">{n, plural, one {কপি মুছে ফেলা হয়েছে} other {#টি কপি মুছে ফেলা হয়েছে}}</string>
     <string name="collect_records_more" formatted="false">{n, plural, other {আরও #টি দেখুন}}</string>
     <string name="collect_record_sent" formatted="false">{form}, পাঠানো হয়েছে {when}</string>
     <string name="collect_record_finished" formatted="false">{form}, শেষ হয়েছে {when}</string>
@@ -219,6 +229,11 @@
     <string name="collect_wifi_hint" formatted="false">উত্তর ও ১ MB পর্যন্ত ফাইল সব সময়ই যায়, মোবাইল ডেটাতেও। সব ফাইল পৌঁছালে অফিস রেকর্ডটি দেখতে পায়।</string>
     <string name="collect_wifi_forced" formatted="false">এটি আপনার সংস্থার সিদ্ধান্ত। উত্তর ও ১ MB পর্যন্ত ফাইল মোবাইল ডেটাতেও যায়।</string>
     <string name="collect_wifi_unknown" formatted="false">ওয়াই-ফাই আছে কি না এই ব্রাউজার জানায় না, তাই বড় ফাইল যেকোনো সংযোগেই যায়।</string>
+    <string name="collect_news_every" formatted="false">নতুন কিছু এসেছে কি না দেখা</string>
+    <string name="collect_news_every_hint" formatted="false">নতুন ফর্ম, বার্তা, আর আপনার রেকর্ড নিয়ে অফিস যা বলেছে। অ্যাপ খুললে, পিন দিয়ে ঢুকলে, রেকর্ড পাঠানোর সময় এবং “এখনই পাঠান” চাপলেও অ্যাপ দেখে নেয়।</string>
+    <string name="collect_news_minutes" formatted="false">{n, plural, other {প্রতি # মিনিটে}}</string>
+    <string name="collect_news_hours" formatted="false">{n, plural, one {প্রতি ঘণ্টায়} other {প্রতি # ঘণ্টায়}}</string>
+    <string name="collect_news_day" formatted="false">দিনে একবার</string>
     <string name="collect_pin" formatted="false">পিন</string>
     <string name="collect_lock_after" formatted="false">{n, plural, other {# মিনিট ব্যবহার না করলে অ্যাপ নিজেই লক হয়।}}</string>
     <string name="collect_storage" formatted="false">জায়গা</string>
@@ -371,6 +386,8 @@
     <string name="collect_old_browser_text" formatted="false">এটি হালনাগাদ করুন, অথবা নতুন ক্রোম, ফায়ারফক্স, এজ বা সাফারিতে পাতাটি খুলুন।</string>
     <string name="collect_storage_blocked" formatted="false">ব্রাউজার অ্যাপটিকে কিছু রাখতে দিচ্ছে না</string>
     <string name="collect_storage_blocked_text" formatted="false">প্রাইভেট উইন্ডোতে, কুকি বন্ধ থাকলে, বা ডিভাইসে জায়গা না থাকলে এমন হয়। সাধারণ উইন্ডোতে অ্যাপ খুলুন, এই পাতার জন্য কুকি চালু করুন, অথবা জায়গা খালি করুন। তারপর আবার চেষ্টা করুন।</string>
+    <string name="collect_page_late" formatted="false">এখনো কিছু দেখা যাচ্ছে না? সংযোগ ধীর, অথবা এই ব্রাউজার অভিযাত্রার জন্য বেশি পুরোনো। পাতাটি আবার লোড করুন। তাতে কাজ না হলে ব্রাউজার হালনাগাদ করুন, অথবা নতুন ক্রোম, ফায়ারফক্স, এজ বা সাফারিতে পাতাটি খুলুন।</string>
+    <string name="collect_page_no_script" formatted="false">অভিযাত্রার জন্য জাভাস্ক্রিপ্ট দরকার। ব্রাউজারের সেটিংসে সেটি চালু করুন।</string>
     <string name="collect_page_missing" formatted="false">অ্যাপের এই অংশ এখনো ডিভাইসে নেই। ইন্টারনেটে যুক্ত হয়ে আবার চেষ্টা করুন।</string>
     <string name="collect_moved" formatted="false">আপনার সার্ভারের ঠিকানা বদলেছে</string>
     <string name="collect_moved_text" formatted="false">এখন থেকে ঠিকানা {address}। এই ডিভাইসে যা আছে তা সঙ্গে নেওয়া যায় না: আগে খসড়াগুলো শেষ করুন আর সবকিছু এখান থেকে পাঠান। তারপর নতুন কোড চেয়ে নিয়ে সেখানে যুক্ত হোন।</string>
@@ -408,6 +425,7 @@
     <string name="collect_gone_text" formatted="false">অফিসে এটি মুছে ফেলা হয়েছে, অথবা সার্ভার নতুন করে চালু করার সময় হারিয়ে গেছে। কী করতে হবে তা সুপারভাইজারকে জিজ্ঞাসা করুন। আপনার কপিটি এখানে আছে।</string>
     <string name="collect_newer_elsewhere" formatted="false">আপনি অন্য ডিভাইসে এই রেকর্ডটি সংশোধন করেছেন</string>
     <string name="collect_newer_elsewhere_text" formatted="false">অফিসের কাছে নতুন উত্তরগুলো আছে। এখানে এই ডিভাইসের আগের উত্তরগুলো আছে।</string>
+    <string name="collect_correct_there" formatted="false">যে ডিভাইসে নতুন উত্তরগুলো আছে, সেখানে এটি সংশোধন করুন।</string>
     <string name="collect_lists_waiting" formatted="false">এই রেকর্ড তালিকায় যা বদলায় তা অফিসে এখনো দেখা হচ্ছে</string>
     <string name="collect_unseen" formatted="false">{n, plural, one {আগের #টি শেষ করা রেকর্ডও পাঠানো হচ্ছে। এটি এই ডিভাইসে আর খোলা যায় না।} other {আগের #টি শেষ করা রেকর্ডও পাঠানো হচ্ছে। এগুলো এই ডিভাইসে আর খোলা যায় না।}}</string>
     <string name="collect_emptied" formatted="false">অফিস এই ডিভাইস থেকে একজনকে সরিয়ে দিয়েছে</string>

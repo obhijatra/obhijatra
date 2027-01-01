@@ -14,13 +14,24 @@ export async function obstacle(): Promise<Obstacle | null> {
         'BroadcastChannel' in globalThis &&
         'WebAssembly' in globalThis &&
         crypto.subtle !== undefined &&
-        navigator.locks !== undefined;
+        navigator.locks !== undefined &&
+        'findLast' in Array.prototype &&
+        looksBehind();
     if (!needed) return 'old_browser';
     try {
         await tryToStore();
         return null;
     } catch {
         return 'storage_blocked';
+    }
+}
+
+/** The form engine is full of such expressions. Safari before 16.4 does not even load it, so no form would open. */
+function looksBehind(): boolean {
+    try {
+        return new RegExp('(?<=a)b').test('ab');
+    } catch {
+        return false;
     }
 }
 

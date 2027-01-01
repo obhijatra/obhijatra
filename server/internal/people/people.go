@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/audit"
 	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/crypto"
@@ -110,10 +112,11 @@ func cleanName(n string) (string, error) {
 }
 
 func checkPassword(p string, about ...string) error {
-	if utf8.RuneCountInString(p) < PasswordMin {
+	// Characters are counted and never bytes: a Bangla letter or digit has three of those.
+	switch n := utf8.RuneCountInString(p); {
+	case n < PasswordMin:
 		return ErrPasswordShort
-	}
-	if len(p) > 1024 {
+	case n > 1024:
 		return ErrPasswordWeak
 	}
 	l := strings.ToLower(p)
@@ -121,13 +124,18 @@ func checkPassword(p string, about ...string) error {
 	if strings.Trim(l, string(first)) == "" || common(l) {
 		return ErrPasswordWeak
 	}
+	// The same letter can be typed in two ways that look alike. Fold also writes signs out at length, such as
+	// three characters for a half, and an accent after the name melts into it: so p counts as it is, too.
+	plain := func(s string) string { return strings.ToLower(norm.NFD.String(s)) }
 	for _, a := range about {
-		a = strings.ToLower(a)
 		if at := strings.IndexByte(a, '@'); at > 0 {
 			a = a[:at]
 		}
-		if len(a) >= 4 && len(l)-len(a) < 6 && strings.Contains(l, a) {
-			return ErrPasswordWeak
+		for _, read := range []func(string) string{store.Fold, plain} {
+			l, a := read(p), read(a)
+			if n := utf8.RuneCountInString(a); n >= 4 && utf8.RuneCountInString(l)-n < 6 && strings.Contains(l, a) {
+				return ErrPasswordWeak
+			}
 		}
 	}
 	return nil
@@ -165,7 +173,7 @@ func (s Service) Setup(ctx context.Context, code, organisation, name, email, pas
 	if a.Email, err = CleanEmail(email); err != nil {
 		return err
 	}
-	if err := checkPassword(password, email, organisation); err != nil {
+	if err := checkPassword(password, email, name, organisation); err != nil {
 		return err
 	}
 	if organisation, err = cleanName(organisation); err != nil {
@@ -509,25 +517,26 @@ func (s Service) Add(ctx context.Context, who authz.Principal, name, email, lang
 			return a, err
 		}
 	}
-	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error {
-		if err := t.CreateAccount(a); err != nil {
-			return taken(err)
-		}
-		created := audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}
-		if len(roles) > 0 && !slices.ContainsFunc(roles, func(g RoleGift) bool { return g.Project != roles[0].Project }) {
-			created.Project = roles[0].Project // whoever manages only that project sees it in their log
-		}
-		err := audit.Append(t, a.CreatedAt, who, created)
-		if err != nil {
+	return a, s.Site.DB.Write(ctx, func(t *store.Tx) error { return s.add(t, who, a, roles, from) })
+}
+
+func (s Service) add(t *store.Tx, who authz.Principal, a store.Account, roles []RoleGift, from Origin) error {
+	if err := t.CreateAccount(a); err != nil {
+		return taken(err)
+	}
+	created := audit.Event{Action: "account.created", ObjectKind: "account", ObjectID: a.ID, IP: from.IP}
+	if len(roles) > 0 && !slices.ContainsFunc(roles, func(g RoleGift) bool { return g.Project != roles[0].Project }) {
+		created.Project = roles[0].Project // whoever manages only that project sees it in their log
+	}
+	if err := audit.Append(t, a.CreatedAt, who, created); err != nil {
+		return err
+	}
+	for _, g := range roles {
+		if _, err := s.give(t, who, a.ID, g, from); err != nil {
 			return err
 		}
-		for _, g := range roles {
-			if _, err := s.give(t, who, a.ID, g, from); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // Give gives a person a role.
@@ -909,6 +918,32 @@ func (s Service) ResetLink(ctx context.Context, email string, dropStep bool) (to
 		return s.stopSecondStep(t, authz.System, a.ID, Origin{})
 	})
 	return token, expires, asks, err
+}
+
+// AddHere gives the person with this address a role for the whole server and makes a link for a password,
+// for whoever runs the server, on its own machine. If nobody has the address, it adds them first, for
+// which it needs their name.
+func (s Service) AddHere(ctx context.Context, name, email, role string) (a store.Account, token string, expires int64, err error) {
+	if email, err = CleanEmail(email); err != nil {
+		return a, "", 0, err
+	}
+	gift := RoleGift{Role: role, Rows: authz.AllRows}
+	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
+		a, err = t.AccountByEmail(email)
+		if errors.Is(err, store.ErrNotFound) {
+			a = store.Account{ID: id.New(), Email: email, Language: s.Site.Settings().Languages[0], Status: "active", CreatedAt: s.Site.Clock.Ms()}
+			if a.Name, err = cleanName(name); err == nil {
+				err = s.add(t, authz.System, a, []RoleGift{gift}, Origin{})
+			}
+		} else if err == nil {
+			_, err = s.give(t, authz.System, a.ID, gift, Origin{})
+		}
+		if err == nil {
+			token, _, expires, err = s.invite(t, authz.System, a, Origin{})
+		}
+		return err
+	})
+	return a, token, expires, err
 }
 
 // Invitation tells the holder of a link whose account it is for.

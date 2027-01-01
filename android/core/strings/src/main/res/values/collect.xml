@@ -58,6 +58,8 @@
     <string name="collect_send_mobile" formatted="false">Send large files over mobile data this time</string>
     <string name="collect_send_mobile_hint" formatted="false">They usually wait for Wi-Fi. Your operator may charge you for the data.</string>
     <string name="collect_to_correct" formatted="false">The office asks you to correct</string>
+    <string name="collect_copy_none" formatted="false">There is no copy of it on this device</string>
+    <string name="collect_to_correct_far" formatted="false">Tell the office the right answers for a record without a copy here. If another device of yours still has the copy, you can correct it there.</string>
     <string name="collect_go_on" formatted="false">Go on with</string>
     <string name="collect_all_drafts" formatted="false">{n, plural, one {Show # draft} other {Show all # drafts}}</string>
     <string name="collect_forms_search" formatted="false">Search the forms</string>
@@ -100,6 +102,14 @@
     <string name="collect_outbox_none_text" formatted="false">A record that you finish appears here and is sent by itself.</string>
     <string name="collect_sent" formatted="false">Sent</string>
     <string name="collect_sent_text" formatted="false">The server has confirmed each of these.</string>
+    <string name="collect_copy_delete" formatted="false">Delete the copy on this device</string>
+    <string name="collect_copies_delete" formatted="false">Delete these copies</string>
+    <string name="collect_copy_delete_ask" formatted="false">{n, plural, one {Delete the copy on this device?} other {Delete # copies from this device?}}</string>
+    <string name="collect_copy_delete_text" formatted="false">{n, plural, one {The office keeps the record. You can no longer look at it or correct it here.} other {The office keeps the records. You can no longer look at them or correct them here.}}</string>
+    <string name="collect_copy_delete_corrected" formatted="false">Copies from before a correction are deleted too.</string>
+    <string name="collect_copy_delete_stay" formatted="false">{n, plural, one {# copy stays} other {# copies stay}}: there is still something to correct or to send, or the server has lost the record.</string>
+    <string name="collect_copy_delete_yes" formatted="false">{n, plural, one {Delete copy} other {Delete copies}}</string>
+    <string name="collect_copy_deleted" formatted="false">{n, plural, one {Copy deleted} other {# copies deleted}}</string>
     <string name="collect_records_more" formatted="false">{n, plural, one {Show # more} other {Show # more}}</string>
     <string name="collect_record_sent" formatted="false">{form}, sent {when}</string>
     <string name="collect_record_finished" formatted="false">{form}, finished {when}</string>
@@ -219,6 +229,11 @@
     <string name="collect_wifi_hint" formatted="false">Answers and files up to 1 MB are always sent, also over mobile data. The office sees a record when all its files have arrived.</string>
     <string name="collect_wifi_forced" formatted="false">Your organisation has decided this. Answers and files up to 1 MB are sent over mobile data too.</string>
     <string name="collect_wifi_unknown" formatted="false">This browser does not say whether there is Wi-Fi, so large files are sent over any connection.</string>
+    <string name="collect_news_every" formatted="false">Look for news</string>
+    <string name="collect_news_every_hint" formatted="false">New forms, messages, and what the office says about your records. The app also looks when you open or unlock it, when it sends records, and when you press “Send now”.</string>
+    <string name="collect_news_minutes" formatted="false">{n, plural, one {Every # minute} other {Every # minutes}}</string>
+    <string name="collect_news_hours" formatted="false">{n, plural, one {Every hour} other {Every # hours}}</string>
+    <string name="collect_news_day" formatted="false">Once a day</string>
     <string name="collect_pin" formatted="false">PIN</string>
     <string name="collect_lock_after" formatted="false">{n, plural, one {The app locks by itself after # minute without use.} other {The app locks by itself after # minutes without use.}}</string>
     <string name="collect_storage" formatted="false">Storage</string>
@@ -371,6 +386,8 @@
     <string name="collect_old_browser_text" formatted="false">Update it, or open this page in a current Chrome, Firefox, Edge or Safari.</string>
     <string name="collect_storage_blocked" formatted="false">The browser does not let the app store anything</string>
     <string name="collect_storage_blocked_text" formatted="false">This happens in private windows, when cookies are blocked, and when the device is full. Open the app in an ordinary window, allow cookies for this page, or make room. Then try again.</string>
+    <string name="collect_page_late" formatted="false">Nothing here yet? The connection is slow, or this browser is too old for Obhijatra. Load the page again. If that does not help, update the browser, or open this page in a current Chrome, Firefox, Edge or Safari.</string>
+    <string name="collect_page_no_script" formatted="false">Obhijatra needs JavaScript. Switch it on in the settings of your browser.</string>
     <string name="collect_page_missing" formatted="false">This part of the app is not on the device yet. Connect to the internet and try again.</string>
     <string name="collect_moved" formatted="false">Your server has a new address</string>
     <string name="collect_moved_text" formatted="false">From now on it is {address}. What is on this device cannot be taken along: finish your drafts and send everything here first. Then ask for a new code and join there.</string>
@@ -408,6 +425,7 @@
     <string name="collect_gone_text" formatted="false">It was deleted at the office, or lost when the server was set up again. Ask your supervisor what to do. Your copy is still here.</string>
     <string name="collect_newer_elsewhere" formatted="false">You corrected this record on another device</string>
     <string name="collect_newer_elsewhere_text" formatted="false">The office has the newer answers. Those here are the ones from this device.</string>
+    <string name="collect_correct_there" formatted="false">Correct it on the device that has the newer answers.</string>
     <string name="collect_lists_waiting" formatted="false">What this record changes in a list is still being looked at in the office</string>
     <string name="collect_unseen" formatted="false">{n, plural, one {# finished record from before is being sent too. It can no longer be opened on this device.} other {# finished records from before are being sent too. They can no longer be opened on this device.}}</string>
     <string name="collect_emptied" formatted="false">The office has removed a person from this device</string>

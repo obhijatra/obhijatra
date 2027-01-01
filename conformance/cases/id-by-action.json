@@ -1,0 +1,63 @@
+{
+  "form": "id-by-action.xml",
+  "cases": [
+    {
+      "name": "each record has an ID",
+      "steps": [
+        {
+          "set": {
+            "/data/name": "Asha"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/instanceID": {
+              "matches": "uuid:pilot-.{36}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a correction has another one, and the correction of that one too",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"id-by-action\"><name>Asha</name><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "reopen": true
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/instanceID": {
+              "matches": "uuid:(?!1111).{36}"
+            },
+            "/data/meta/deprecatedID": "uuid:11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "edit": true
+        },
+        {
+          "set": {
+            "/data/name": "Babul"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/meta/instanceID": {
+              "matches": "uuid:(?!1111).{36}"
+            },
+            "/data/meta/deprecatedID": {
+              "matches": "uuid:(?!1111).{36}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

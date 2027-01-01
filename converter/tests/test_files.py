@@ -12,6 +12,7 @@ from typing import Any
 from unittest import mock
 
 from obhijatra_converter import api, limits
+from obhijatra_converter.convert import convert
 from obhijatra_converter.model import SCHEMA
 from obhijatra_converter.read import read_workbook
 from obhijatra_converter.report import ConverterError
@@ -104,6 +105,20 @@ class Reading(unittest.TestCase):
                     part = zipfile.ZipFile(io.BytesIO(good)).read(name).decode()
                     root = part.index("<", part.index("?>") if part.startswith("<?") else 0)
                     self.refused("file_damaged", _changed(good, name, part[root:], declaration + part[root:]))
+
+    def test_a_workbook_with_macros_gives_the_same_form(self) -> None:
+        plain = _bytes(_book())
+        kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+        with_macros = _changed(plain, "[Content_Types].xml", kind, "application/vnd.ms-excel.sheet.macroEnabled.main+xml")
+        with zipfile.ZipFile(io.BytesIO(with_macros)) as archive:
+            parts: dict[str, bytes | str] = {name: archive.read(name) for name in archive.namelist()}
+        with_macros = _zip({**parts, "xl/vbaProject.bin": _OLE + bytes(600)})
+        forms = [
+            convert(read_workbook(data, name), {"today": "2026-12-26"})
+            for data, name in ((plain, "visit.xlsx"), (with_macros, "visit.xlsm"))
+        ]
+        self.assertTrue(forms[0]["ok"])
+        self.assertEqual(forms[1], forms[0])
 
     def test_sizes(self) -> None:
         good = _bytes(_book())

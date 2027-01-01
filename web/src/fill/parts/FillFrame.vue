@@ -1,14 +1,30 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
+import { onBeforeUnmount, watchEffect } from 'vue';
 import CollectLayout from '@/ui/CollectLayout.vue';
+import './turned.css';
 
 // The frame of the screens: the whole window, or a box in another page, where the bars stay inside the box.
-defineProps<{ embedded: boolean }>();
+const props = defineProps<{
+    embedded: boolean;
+    /** Everything runs from right to left. */
+    turned: boolean;
+}>();
+
+/** Menus and dialogs hang outside this frame, so the whole page turns with it, until the form is left. */
+const turn = (on: boolean) => {
+    if (on) document.documentElement.dir = 'rtl';
+    else document.documentElement.removeAttribute('dir');
+};
+if (!props.embedded) {
+    watchEffect(() => turn(props.turned));
+    onBeforeUnmount(() => turn(false));
+}
 </script>
 
 <template>
-    <div v-if="embedded" class="fill-frame fill-sizes">
+    <div v-if="embedded" class="fill-frame fill-sizes" :dir="turned ? 'rtl' : undefined">
         <div class="fill-frame-scroll">
             <slot name="bar" />
             <div class="fill-frame-main"><slot /></div>

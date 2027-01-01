@@ -25,7 +25,9 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
         val words = if (saysYesOrNo) "if($written, 1, 0)" else written
         val within = around(ref)
         val seesOthers = within.isNotEmpty() && XPath.readOrNull(written)?.let { seesOthers(it, ref, within) } == true
-        return GuardedRule(expression(words, text, ref), kind, words, watch, dataType(type), within, seesOthers)
+        val givesRecordId = kind == RuleKind.CALCULATE && RECORD_ID.matches(ref)
+        val rule = expression(words, text, ref)
+        return GuardedRule(rule, kind, words, watch, dataType(type), within, seesOthers, givesRecordId)
     }
 
     /** The innermost repeat that the field is in, or is. */
@@ -74,7 +76,10 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
         }
         // The engine says best what is wrong with a rule that cannot be read.
         val rule = XPath.readOrNull(text)?.let(XPath::withoutPrefixes) ?: return text
-        XPath.visit(rule) { if (it is Expression.Call) look(it, ref) }
+        XPath.visit(rule) {
+            if (it is Expression.Call) look(it, ref)
+            if (it is Expression.Path && XPath.takesAll(it)) throw unreadable(text)
+        }
         return XPath.write(RuleWriter(facts, ref).rewrite(rule, decides, fillsDate, missing))
     }
 
@@ -95,23 +100,24 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
         }
     }
 
-    private fun expression(words: String, original: String, ref: String): XPathExpression {
-        fun unreadable(cause: Exception) =
-            FormException(FormErrorCode.FORM_EXPRESSION, mapOf("expression" to original.trim()), cause)
-        return try {
-            // Some of what the engine cannot do shows only when it looks for the fields in a rule.
-            XPathParseTool.parseXPath(words).also {
-                XPathConditional(it).getTriggers(if (ref.isEmpty()) TreeReference.rootRef() else Places.refOf(ref))
-            }
-        } catch (e: XPathSyntaxException) {
-            throw unreadable(e)
-        } catch (e: RuntimeException) {
-            // An XPathException, or any other when the engine trips over what somebody has written.
-            throw unreadable(e)
+    private fun expression(words: String, original: String, ref: String): XPathExpression = try {
+        // Some of what the engine cannot do shows only when it looks for the fields in a rule.
+        XPathParseTool.parseXPath(words).also {
+            XPathConditional(it).getTriggers(if (ref.isEmpty()) TreeReference.rootRef() else Places.refOf(ref))
         }
+    } catch (e: XPathSyntaxException) {
+        throw unreadable(original, e)
+    } catch (e: RuntimeException) {
+        // An XPathException, or any other when the engine trips over what somebody has written.
+        throw unreadable(original, e)
     }
 
+    private fun unreadable(original: String, cause: Exception? = null) =
+        FormException(FormErrorCode.FORM_EXPRESSION, mapOf("expression" to original.trim()), cause)
+
     companion object {
+        private val RECORD_ID = Regex("/[^/]+/meta/instanceID")
+
         /** The longest rule seen in a real form has a few thousand. */
         private const val MOST_CHARACTERS = 50_000
 

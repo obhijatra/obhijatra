@@ -22,7 +22,7 @@ export type { StoredFile } from './vault/files';
 export type { FormSummary, Sealing } from './vault/library';
 export type { Question as SealingQuestion } from './vault/trust';
 export { pinProblem } from './vault/pin';
-export type { Answers, NewDraft, RecordSummary } from './vault/records';
+export type { Answers, FarRequest, NewDraft, RecordSummary } from './vault/records';
 export type { ListView, Row } from './vault/rows';
 export { type StorageState, keepStorage, storageState } from './vault/storage';
 export type { Vault } from './vault/vault';

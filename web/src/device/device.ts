@@ -515,7 +515,7 @@ export class Device {
     private async rescueNow(): Promise<void> {
         const rows = await this.rows();
         // A record that is being moved is in two stores for a moment; the later one keeps it.
-        const latest = rows.toSorted((a, b) => b.order - a.order);
+        const latest = [...rows].sort((a, b) => b.order - a.order);
         const holderOf = async (record: string) => {
             for (const { id } of latest) {
                 const { vault } = await this.engine(id);

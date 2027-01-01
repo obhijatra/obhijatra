@@ -865,6 +865,41 @@ describe('a session', () => {
         expect(ids).toBe(12);
     });
 
+    it('gives a correction an ID of its own, and names the record before it once', async () => {
+        const xform = form({
+            data: '<name/><meta><instanceID/><deprecatedID/></meta>',
+            binds: '<bind nodeset="/data/meta/deprecatedID" type="string"/>',
+            body: input('name'),
+        });
+        const got = await inBrowser(async (xform) => {
+            const { engine } = globalThis.tools;
+            const definition = await engine.loadForm({ xform });
+            const finish = async (options: Parameters<typeof engine.createSession>[1]) => {
+                const session = await engine.createSession(definition, options);
+                const result = await session.finalise();
+                session.close();
+                return result.ok ? result.record : null;
+            };
+            const within = (xml = '', tag = '') =>
+                [...xml.matchAll(new RegExp(`<(?:orx:)?${tag}>([^<]*)<`, 'g'))].map((m) => m[1]);
+            const xml = '<data id="test"><name>A</name><meta><instanceID>uuid:1</instanceID></meta></data>';
+            const first = await finish({ mode: 'edit', record: { xml } });
+            const second = await finish({ mode: 'edit', record: { xml: first!.xml } });
+            // An earlier version of the app could write such a draft.
+            const old = xml.replace('</meta>', '<deprecatedID>uuid:1</deprecatedID></meta>');
+            const third = await finish({ mode: 'edit', draft: { xml: old } });
+            const records = [first, second, third];
+            return {
+                old: records.map((r) => within(r?.xml, 'deprecatedID')),
+                own: records.map((r) => within(r?.xml, 'instanceID')),
+                given: records.map((r) => r?.instanceId),
+            };
+        }, xform);
+        expect(got.old).toEqual([['uuid:1'], [got.given[0]], ['uuid:1']]);
+        expect(got.own).toEqual(got.given.map((id) => [id]));
+        expect(new Set([...got.given, 'uuid:1']).size).toBe(4);
+    });
+
     it('starts from the record that was last saved', async () => {
         const xform = readFileSync(
             new URL('../../../../conformance/forms/meta.xml', import.meta.url),
