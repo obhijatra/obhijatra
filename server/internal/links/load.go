@@ -172,8 +172,8 @@ func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []u
 	for e := u.order.Front(); e != nil && now-e.Value.(*unusedFile).at >= unusedFor.Milliseconds(); e = u.order.Front() {
 		u.drop(e)
 	}
-	if u.files[f.link+f.sha] != nil { // the same one again, because the answer was lost
-		if gone, ok = u.fit(f, f.size, r, false); ok {
+	if u.files[f.link+f.sha] != nil { // the same one again, because the answer was lost: it takes the place of the first
+		if gone, ok = u.fit(f, 0, r, false); ok {
 			u.sign(f, 0, 1)
 		}
 		return false, ok, gone

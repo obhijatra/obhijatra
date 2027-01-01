@@ -317,17 +317,17 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 		busy, late := "uuid:"+id.New(), "uuid:"+id.New()
 		left, first, whole := put("", "left behind", ""), put(busy, strings.Repeat("the first", 50_000), ""), put(late, "the whole", "")
 		c.Add(90 * time.Minute)
-		put(busy, "the second", "")
+		second := put(busy, "the second", "")
 		c.Add(90 * time.Minute)
 		v.mustOpen()
 
 		const keep = 1 << 30
-		gone := photo{} // the disk is nearly full until this one is gone
+		gone, free := photo{}, int64(2*keep-1) // the disk is nearly full until this one is gone
 		s.Config.KeepFree, s.Free = keep, func(string) (int64, error) {
 			if gone.name != "" && !s.Blobs.Has(hashOf(gone.plain)) {
 				return 3 * keep, nil
 			}
-			return 2*keep - 1, nil
+			return free, nil
 		}
 		there := func(want ...bool) {
 			t.Helper()
@@ -349,11 +349,23 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 			t.Error("nothing more can make way:", got)
 		}
 		there(false, true, true)
+		free++
+		if got := v.put(&second); got != "" {
+			t.Error("the same file once more, because its answer was lost:", got)
+		}
+		put("", "another", "disk_full")
 		gone = first
+		free--
 		put("", "another", "disk_full")
 		c.Add(30 * time.Minute)
 		put("", "another", "")
 		there(false, false, true)
+		// It is the disk that says whether there is room now.
+		c.Add(3 * time.Hour)
+		gone = photo{}
+		if got := v.send(v.fill("Asha")); got != "disk_full" || s.Blobs.Has(hashOf(second.plain)) {
+			t.Error("a file made way, and there is still no room:", got)
+		}
 	})
 }
 

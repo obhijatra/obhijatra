@@ -153,7 +153,8 @@ func (s *Service) roomFor(l limitsOut) room {
 	return room{disk: disk, record: sealedLimit(l.Record), largest: sealedLimit(max(s.Site.Settings().Policy.MaxFileBytes, maxRecord))}
 }
 
-// makeWay deletes files that had to make way. What cannot be deleted goes back on the account.
+// makeWay deletes files that had to make way, and looks whether that was enough: what was the same as another file
+// frees nothing. What cannot be deleted goes back on the account.
 func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 	for _, f := range old {
 		if err == nil {
@@ -162,6 +163,9 @@ func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 		if err != nil {
 			s.unused.back(f)
 		}
+	}
+	if err == nil && len(old) > 0 && s.roomFor(limitsOut{}).disk < 0 {
+		return errDisk
 	}
 	return err
 }
