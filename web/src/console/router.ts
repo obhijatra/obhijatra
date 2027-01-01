@@ -108,6 +108,9 @@ export function nextFrom(to: RouteLocationNormalized): string {
 const after = (to: RouteLocationNormalized) =>
     'next' in to.query ? { next: nextFrom(to) } : to.path === '/' ? {} : { next: to.fullPath };
 
+/** Pages that are of no use to somebody who is signed in. */
+const BEFORE = new Set<unknown>(['sign-in', 'forgotten', 'setup', 'second-step']);
+
 /** Where somebody is going, or went last. What goes wrong on an earlier way must not call them back. */
 let latest: RouteLocationNormalized | undefined;
 
@@ -125,7 +128,7 @@ router.beforeEach(async (to) => {
     if (me.value?.must_add_second_step) {
         if (to.name !== 'second-step') return { name: 'second-step', query: after(to) };
     } else if (me.value) {
-        if (to.name === 'sign-in' || to.name === 'setup' || to.name === 'second-step') return nextFrom(to);
+        if (BEFORE.has(to.name)) return nextFrom(to);
     } else if (status.value?.setup_needed) {
         if (to.name !== 'setup') return { name: 'setup' };
     } else if (to.name === 'setup' || !to.meta.open) {

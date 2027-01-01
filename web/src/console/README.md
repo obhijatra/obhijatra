@@ -92,6 +92,8 @@ const lists = useAsync((signal) =>
 - **Afterwards**: `showSnack(...)` says that something was done, `confirm(...)` asks before something that cannot be undone.
 - **Saving a file**: `saveFrom(address)` for one of any size: it asks the server first and throws what stands in the way, so the page has to say it. A link to one gets `@click="saveLinked"`, which does say it. `fetchAndSave(address)` for a small one that the server makes on request, `saveAs(content, name)` for one made on the page (`save.ts`).
 - **Wording of another area** on one page of an area: `meta: { strings: k }` on a child route, as `/keys` does in `areas/forms/index.ts`.
+- **Sending something by e-mail**: only while `person().site.mail` is true, for most servers send none; everything must work without. The server answers with `MailedOut`, also when the message did not go, and `parts/MailFailure.vue` says why.
+- **What only somebody with every right may change**, such as the address of the server and the mail server: ask `person().whole`, show the others what is set, and say in one sentence who can change it.
 - **Every page says what it is for** in one sentence below its heading, and an empty one says what to do first.
 
 ## Keys of end-to-end encrypted forms
@@ -117,6 +119,8 @@ test('A supervisor sees the lists but cannot add one', async ({ owner, open }) =
 `npm run e2e` builds everything first. To run one file again and again without building, set `OBHIJATRA_E2E_SERVER` to the path of a built server. Put a page of a new area into `tests/console/looks.spec.ts` as well: it checks every page in several sizes, languages and colours, and takes pictures to look at. They are put into `test-results/pictures`, or into the folder that `E2E_PICTURES` names. An area with many pages can have a file of its own, as `forms-looks.spec.ts`; the checks themselves are in `looks.ts`.
 
 `forms-kit.ts` puts forms and records onto the server for a test: `Desk` adds and publishes them, `collect` lets a device send records.
+
+`postbox.ts` is a made-up mail server for what the server sends by e-mail: `sendThrough(owner, box)` sets it up, and `await box.next()` gives the letter that arrives.
 
 Phones take part in these tests too: `collector.ts` gives collectors a real device that runs in Node, with a list of households and two forms. It sends when the test says so, and can be offline, have a wrong clock or hardly any space:
 

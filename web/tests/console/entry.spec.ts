@@ -88,7 +88,10 @@ test('After ten wrong passwords signing in is paused, and a new password ends th
         ),
     ).toBeVisible();
 
-    const link = await owner.call('POST /api/v1/people/{person}/link', { path: { person: shirin.me.id } });
+    const link = await owner.call('POST /api/v1/people/{person}/link', {
+        path: { person: shirin.me.id },
+        body: {},
+    });
     const hers = await open(null, link.url.replace(/^.*\/welcome/, '/welcome'));
     await hers.getByLabel('Choose a password').fill('seven brown jackfruits');
     await hers.getByRole('button', { name: 'Save the password and sign in' }).click();

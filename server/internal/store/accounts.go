@@ -12,33 +12,35 @@ import (
 
 // Account is a person.
 type Account struct {
-	ID            string
-	Name          string
-	Email         string
-	PasswordHash  string
-	TOTPSecret    []byte
-	TOTPConfirmed int64
-	TOTPLastStep  int64
-	Recovery      []string
-	Language      string
-	Status        string
-	Properties    map[string]string
-	PermVersion   int64
-	FailedLogins  int64
-	LockedUntil   int64
-	CreatedAt     int64
-	CreatedBy     string
-	LastLoginAt   int64
+	ID           string
+	Name         string
+	Email        string
+	PasswordHash string
+	// PasswordEndedAt is when somebody ended the password that this person had, until they have chosen another one.
+	PasswordEndedAt int64
+	TOTPSecret      []byte
+	TOTPConfirmed   int64
+	TOTPLastStep    int64
+	Recovery        []string
+	Language        string
+	Status          string
+	Properties      map[string]string
+	PermVersion     int64
+	FailedLogins    int64
+	LockedUntil     int64
+	CreatedAt       int64
+	CreatedBy       string
+	LastLoginAt     int64
 }
 
-const accountCols = `a.id, a.name, COALESCE(a.email, ''), COALESCE(a.password_hash, ''), a.totp_secret,
+const accountCols = `a.id, a.name, COALESCE(a.email, ''), COALESCE(a.password_hash, ''), COALESCE(a.password_ended_at, 0), a.totp_secret,
 	COALESCE(a.totp_confirmed_at, 0), a.totp_last_step, COALESCE(a.recovery_codes, '[]'), a.language, a.status, a.properties,
 	a.perm_version, a.failed_logins, COALESCE(a.locked_until, 0), a.created_at, COALESCE(a.created_by, ''), COALESCE(a.last_login_at, 0)`
 
 func scanAccount(scan func(...any) error) (Account, error) {
 	var a Account
 	var props, rec string
-	err := scan(&a.ID, &a.Name, &a.Email, &a.PasswordHash, &a.TOTPSecret, &a.TOTPConfirmed, &a.TOTPLastStep, &rec,
+	err := scan(&a.ID, &a.Name, &a.Email, &a.PasswordHash, &a.PasswordEndedAt, &a.TOTPSecret, &a.TOTPConfirmed, &a.TOTPLastStep, &rec,
 		&a.Language, &a.Status, &props, &a.PermVersion, &a.FailedLogins, &a.LockedUntil, &a.CreatedAt, &a.CreatedBy, &a.LastLoginAt)
 	if err != nil {
 		return a, wrap(err)
@@ -96,7 +98,12 @@ func (t *Tx) UpdateAccount(a Account) error {
 
 // SetPassword replaces the password hash and clears failed attempts.
 func (t *Tx) SetPassword(id, hash string) error {
-	return t.MustChange(`UPDATE accounts SET password_hash = ?, failed_logins = 0, locked_until = NULL WHERE id = ?`, hash, id)
+	return t.MustChange(`UPDATE accounts SET password_hash = ?, password_ended_at = NULL, failed_logins = 0, locked_until = NULL WHERE id = ?`, hash, id)
+}
+
+// EndPassword leaves a person without a password. Only a link lets them choose one again.
+func (t *Tx) EndPassword(id string, at int64) error {
+	return t.MustChange(`UPDATE accounts SET password_hash = NULL, password_ended_at = ?, failed_logins = 0, locked_until = NULL WHERE id = ?`, at, id)
 }
 
 // SetTOTP saves the state of the second sign-in step.
@@ -223,6 +230,11 @@ func (t *Tx) CreateCode(c Code) error {
 	if _, err := t.Exec(`DELETE FROM one_time_codes WHERE kind = ? AND COALESCE(account_id, '') = ? AND used_at IS NULL`, c.Kind, c.Account); err != nil {
 		return err
 	}
+	return t.AddCode(c)
+}
+
+// AddCode saves a code beside the earlier ones of its kind, which go on working until DeleteOlderCodes.
+func (t *Tx) AddCode(c Code) error {
 	_, err := t.Exec(`INSERT INTO one_time_codes (hash, kind, account_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		c.Hash, c.Kind, null(c.Account), null(c.CreatedBy), c.CreatedAt, c.ExpiresAt)
 	return err
@@ -246,9 +258,23 @@ func (t *Tx) PeekCode(hash, kind string, now int64) (Code, error) {
 	return c, err
 }
 
+// DeleteOlderCodes cancels the unused codes of the same kind for the same person that were made before this one, as
+// long as it can still be used itself.
+func (t *Tx) DeleteOlderCodes(hash string) error {
+	_, err := t.Exec(`DELETE FROM one_time_codes WHERE used_at IS NULL AND EXISTS (SELECT 1 FROM one_time_codes n WHERE n.hash = ? AND n.used_at IS NULL
+		AND n.kind = one_time_codes.kind AND n.account_id = one_time_codes.account_id AND n.created_at > one_time_codes.created_at)`, hash)
+	return err
+}
+
 // DeleteCodes cancels a person's unused codes and links of every kind.
 func (t *Tx) DeleteCodes(account string) error {
 	_, err := t.Exec(`DELETE FROM one_time_codes WHERE account_id = ? AND used_at IS NULL`, account)
+	return err
+}
+
+// DeleteLinks cancels a person's unused links for a password, and leaves codes for their devices.
+func (t *Tx) DeleteLinks(account string) error {
+	_, err := t.Exec(`DELETE FROM one_time_codes WHERE account_id = ? AND used_at IS NULL AND kind IN ('invite', 'reset', 'forgot')`, account)
 	return err
 }
 

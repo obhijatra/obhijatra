@@ -5,6 +5,28 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: e-mail from the server, for whoever wants it
+
+The server works without e-mail as before. Whoever has a mail server can now let the links for passwords go by e-mail.
+
+**New**
+
+- **E-mail, if you want it:** under *Settings*, *E-mail*, a server can be given a mail server. A trial message shows whether it works and says in plain words what is wrong: a wrong name or password, a mail server that wants a sign-in, or a certificate for another name, out of date, or from an authority this computer does not know. Everything works without e-mail, too.
+- **Only somebody with every right on the server**, such as an owner, chooses the mail server and the address of the server, because password links go through the one and begin with the other. Others who may change settings see both and can send the trial message.
+- **Invitations by e-mail:** the link with which somebody chooses a password can be sent in that person's language. It stays on the page to be copied, also when the mail server says no.
+- **Forgotten password:** people get a link by themselves, at most three messages an hour. The page never says who has an account, the second step stays on, and the old password works until a new one is chosen.
+- **Word of every changed password** goes to the person by e-mail.
+- **An old password can be ended at once** when a link for a new one is made. The person is signed out of the website everywhere; their devices stay connected. The letter says so, and the link works for 7 days.
+- Why it is as it is: [0020](decisions/0020-e-mail.md).
+
+**Open**
+
+- E-mail has been tried only with a made-up mail server in tests, not with a real provider.
+- The Bangla wording of the pages and letters is a draft.
+- Messages that wait for another try are lost when the server restarts, and the server does not notice a message that comes back later.
+- Links are sent to one person at a time.
+- Signing in at the mail server through a provider's web page (OAuth) is not offered.
+
 ## 1 January 2027: the core features of the browser app and the server, gone through one by one
 
 Each of the 176 core features that had no proof on the website, in the browser app or on the server was looked up in the code and its tests. Where it worked, a test now shows it; what was small and missing was built. What is large and missing stands at the end.
@@ -35,7 +57,7 @@ Each of the 176 core features that had no proof on the website, in the browser a
 - Two equal places are 0 metres apart, so a line with the same point twice keeps its length; the lines and areas of all entries of a repeat add up. On phones too.
 - A record with entries that the form fixes can be corrected, also when their group did not apply before.
 - Both apps refuse the same ways through a form with a clear message, instead of opening a form that would leave fields empty on the other.
-- 50 more small stories in `conformance/`, 331 in all, and four more forms that both apps must refuse.
+- 52 more small stories in `conformance/`, 333 in all, and four more forms that both apps must refuse.
 
 **New for the office**
 
@@ -58,7 +80,7 @@ Each of the 176 core features that had no proof on the website, in the browser a
 
 **Open**
 
-- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, e-mail from the server, work that starts from a row of a shared list, a view of a shared list with its columns, and limits for what a public link may see.
+- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, work that starts from a row of a shared list, a view of a shared list with its columns, and limits for what a public link may see.
 - Missing, and small: "everything only over Wi-Fi", settings for the end page of a form, other ways of updating the forms on a device, the operator `|` between two sets of fields, and a test whether a line crosses itself.
 - Nobody has tried a real screen reader, a real iPhone, a really old browser, a Raspberry Pi, or a phone with the certificate of an office server.
 - The form builder does not offer the two new kinds of number keys; choices shown as a table have no buttons for sound and video; and three or four columns on a phone leave so little room that long words break in the middle.

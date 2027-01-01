@@ -282,8 +282,23 @@ describe('a copy that was deleted', () => {
         f.server.review(first.instance, 'has_issues', { may_edit: true });
         await f.sync();
         expect(await requests(f)).toEqual([]);
+        // A record of another form can have the same ID, where forms make it from an answer.
+        const [device] = f.server.devices.values();
+        const other = {
+            instance: first.instance,
+            form: 'form-2',
+            state: 'has_issues',
+            note: '',
+            revision: 1,
+        };
+        f.server.put('submission', 'record-o', { ...other, may_edit: true, lists: 'done' }, device!.account);
+        await f.sync();
+        expect(await requests(f)).toMatchObject([{ id: 'record-o', form: 'form-2', sentAt: 0 }]);
+        // The same without the note about the copy: the correction itself says what it corrects.
+        await f.do(() => f.vault.db.write(['past'], (tx) => tx.objectStore('past').clear()));
+        expect(await requests(f)).toMatchObject([{ id: 'record-o', form: 'form-2', sentAt: 0 }]);
         await f.do(() => f.vault.records.discard(second.id));
-        expect(await requests(f)).toHaveLength(1);
+        expect(await requests(f)).toHaveLength(2);
     });
 
     it('leaves no note once the server does not have the record any more', async () => {

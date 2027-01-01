@@ -26,6 +26,8 @@ type Status struct {
 	Version     string   `json:"version"`
 	SetupNeeded bool     `json:"setup_needed"`
 	Languages   []string `json:"languages"`
+	// Mail says that this server sends e-mail, so a link for a forgotten password can be asked for.
+	Mail bool `json:"mail"`
 }
 
 // SetupIn sets up a new server.
@@ -56,8 +58,10 @@ type Me struct {
 	// MustAddSecondStep means the server's settings ask this person to switch it on.
 	MustAddSecondStep bool `json:"must_add_second_step"`
 	// Can lists what the person may do on the whole site.
-	Can  []authz.Cap `json:"can"`
-	Site MeSite      `json:"site"`
+	Can []authz.Cap `json:"can"`
+	// Whole means everything, for good, as authz.Whole says: only then may they change the address and the mail server.
+	Whole bool   `json:"whole"`
+	Site  MeSite `json:"site"`
 }
 
 // MeSite is what every signed-in person may know about the server.
@@ -76,6 +80,8 @@ type MeSite struct {
 	// CertificatePage is where phones and computers get the certificate of a server in an office without internet,
 	// or empty.
 	CertificatePage string `json:"certificate_page"`
+	// Mail says that this server sends e-mail, such as a link for a password to the person it is for.
+	Mail bool `json:"mail"`
 }
 
 // MeIn changes the person's own name or language, or both. What it leaves out stays.
@@ -142,8 +148,12 @@ type TokenIn struct {
 func (a *API) accountRoutes() {
 	route(a, "GET /api/v1/status", Public(), func(r *Req, _ None) (Status, error) {
 		need, err := a.People.SetupNeeded(r.Ctx())
+		if err != nil {
+			return Status{}, err
+		}
+		sends, err := a.sendsMail(r.Ctx())
 		s := a.Site.Settings()
-		return Status{s.Name, site.Version, need, s.Languages}, err
+		return Status{s.Name, site.Version, need, s.Languages, sends}, err
 	})
 	route(a, "POST /api/v1/setup", Public(), func(r *Req, in SetupIn) (Me, error) {
 		if !a.limit.allow("code|"+r.Origin.Network(), 5, 1.0/20) {
@@ -303,12 +313,16 @@ func (a *API) me(r *Req) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
+	sends, err := a.sendsMail(r.Ctx())
+	if err != nil {
+		return Me{}, err
+	}
 	st, page := a.Site.Settings(), ""
 	if a.Office != nil {
 		page = a.Office().Page
 	}
-	return Me{r.Account.ID, r.Account.Name, r.Account.Email, r.Account.Language, r.Account.TOTPConfirmed > 0, a.mustAddSecondStep(r), authz.Caps(r.Who, ""),
-		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), keys.Current.KID(), site.Version, st.Languages, st.LiveNames, st.LiveNamesFixed, a.Site.Spelled, page}}, nil
+	return Me{r.Account.ID, r.Account.Name, r.Account.Email, r.Account.Language, r.Account.TOTPConfirmed > 0, a.mustAddSecondStep(r), authz.Caps(r.Who, ""), authz.Whole(r.Who),
+		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), keys.Current.KID(), site.Version, st.Languages, st.LiveNames, st.LiveNamesFixed, a.Site.Spelled, page, sends}}, nil
 }
 
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who

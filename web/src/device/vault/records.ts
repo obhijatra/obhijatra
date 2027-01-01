@@ -543,15 +543,17 @@ export class Records {
     async farRequests(): Promise<FarRequest[]> {
         const a = await this.around();
         const here = new Set([...a.items.values()].filter((t) => t.about).map((t) => t.item.id));
-        const past = new Map(a.past.map((p) => [p.instance, p]));
         const out: FarRequest[] = [];
         for (const { id, instance, state, form, note } of a.told) {
             if (state !== toCorrect || here.has(id)) continue;
-            const was = past.get(instance);
+            // Two forms can give their records the same ID (nameOf, below).
+            const was = a.past.find((p) => p.instance === instance && (!p.item || p.item === id));
             // It is being corrected already, or the correction is on its way.
             const made = was
                 ? madeOf(a, was)
-                : a.records.flatMap((r) => (r.head?.replaces === instance ? r.row : []));
+                : a.records.flatMap((r) =>
+                      r.head?.replaces === instance && r.row.form === form ? r.row : [],
+                  );
             if (made.some(counts)) continue;
             out.push({ id, form, note, sentAt: was?.sentAt ?? 0 });
         }

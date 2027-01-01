@@ -298,7 +298,9 @@ func serve(ctx context.Context, args []string) (err error) {
 	if err := s.Announce(ctx, w.made...); err != nil {
 		return err
 	}
+	stopMail := func() {}
 	h := buildHandler(s, devices, audience, func(api *httpapi.API) {
+		stopMail = api.Mail.Stop
 		api.Backups, api.Chores, api.TrustProxy, api.Proxies = backups, chores, o.proxy, o.proxies
 		if w.office != nil {
 			api.Office = func() httpapi.OfficeOut {
@@ -311,6 +313,7 @@ func serve(ctx context.Context, args []string) (err error) {
 			api.Certificate = w.watched.about
 		}
 	})
+	defer stopMail()
 	if err := announceSetup(ctx, s); err != nil {
 		return err
 	}

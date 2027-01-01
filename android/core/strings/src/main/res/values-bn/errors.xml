@@ -100,6 +100,7 @@
     <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
     <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
     <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
+    <string name="errors_address_whole" formatted="false">শুধু এই সার্ভারে যাঁর সব অনুমতি আছে, যেমন মালিক, তিনিই এর ঠিকানা বদলাতে পারেন: পাসওয়ার্ডের লিংক এটি দিয়ে শুরু হয়।</string>
     <string name="errors_device_revoked" formatted="false">এই ডিভাইসের সংযোগ কেটে দেওয়া হয়েছে। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
     <string name="errors_unknown_device" formatted="false">সার্ভার এই ডিভাইস চেনে না। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
     <string name="errors_bad_signature" formatted="false">এটি আপনার ডিভাইস থেকে এসেছে কি না সার্ভার তা যাচাই করতে পারেনি। ডিভাইসের তারিখ ও সময় দেখে আবার চেষ্টা করুন।</string>
@@ -148,6 +149,29 @@
     <string name="errors_import_stopped" formatted="false">ইমপোর্ট মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো ইমপোর্ট করুন।</string>
     <string name="errors_role_already_given" formatted="false">এই ব্যক্তির এখানে এই ভূমিকা আগে থেকেই আছে। মেয়াদ বা সারির সীমা বদলাতে আগে ভূমিকাটি তুলে নিন, তারপর আবার দিন।</string>
     <string name="errors_person_needs_second_step" formatted="false">ডিভাইস যুক্ত করার আগে এই ব্যক্তির সাইন ইনে দ্বিতীয় ধাপ লাগবে। আগে ওয়েবসাইটে সাইন ইন করে একটি অথেনটিকেটর অ্যাপ যুক্ত করতে তাঁকে বলুন।</string>
+    <string name="errors_own_password" formatted="false">এটি আপনার নিজের অ্যাকাউন্ট। নতুন পাসওয়ার্ড ঠিক করতে আমার অ্যাকাউন্ট পাতাটি ব্যবহার করুন।</string>
+    <string name="errors_mail_off" formatted="false">এই সার্ভারে ই-মেইল চালু করা নেই। সার্ভার যিনি দেখাশোনা করেন, তিনি সেটিংসে তা করতে পারেন।</string>
+    <string name="errors_mail_no_address" formatted="false">সার্ভার এখনো নিজের ঠিকানা জানে না, তাই বার্তায় লিংক দিতে পারছে না। আগে সেটিংসে ঠিকানাটি লিখুন।</string>
+    <string name="errors_mail_host" formatted="false">শুধু মেইল সার্ভারের নাম লিখুন, যেমন mail.example.org, অথবা তার আইপি ঠিকানা।</string>
+    <string name="errors_mail_encrypt" formatted="false">এনক্রিপশন ছাড়া শুধু এই একই কম্পিউটারের মেইল সার্ভার ব্যবহার করা যায়: ‘127.0.0.1’ বা ‘::1’। অন্য যেকোনোটির জন্য TLS বা STARTTLS বেছে নিন।</string>
+    <string name="errors_mail_user_plain" formatted="false">নাম ও পাসওয়ার্ড শুধু এনক্রিপ্ট করা সংযোগে পাঠানো হয়। এটি খালি রাখুন, অথবা TLS বা STARTTLS বেছে নিন।</string>
+    <string name="errors_mail_password_again" formatted="false">এই মেইল সার্ভারের পাসওয়ার্ড লিখুন। সংরক্ষিত পাসওয়ার্ড কখনো অন্য মেইল সার্ভারে পাঠানো হয় না।</string>
+    <string name="errors_mail_no_host" formatted="false">মেইল সার্ভারটি পাওয়া যায়নি। নামটি ঠিক আছে কি না, আর এই সার্ভারে ইন্টারনেট আছে কি না দেখুন।</string>
+    <string name="errors_mail_refused" formatted="false">মেইল সার্ভারের এই পোর্টে কেউ সাড়া দিচ্ছে না। পোর্টটি দেখুন: সাধারণত TLS হলে ৪৬৫ আর STARTTLS হলে ৫৮৭।</string>
+    <string name="errors_mail_timeout" formatted="false">মেইল সার্ভার অনেক বেশি সময় নিয়েছে। পোর্ট ও এনক্রিপশনের ধরন দেখে আবার চেষ্টা করুন। দুটিই ঠিক থাকলে হয়তো কোনো ফায়ারওয়াল বাধা দিচ্ছে।</string>
+    <string name="errors_mail_encryption" formatted="false">মেইল সার্ভার এই পোর্টে এই ধরনের এনক্রিপশন দেয় না। অন্যটি দিয়ে চেষ্টা করুন: সাধারণত TLS-এর পোর্ট ৪৬৫, STARTTLS-এর ৫৮৭।</string>
+    <string name="errors_mail_certificate" formatted="false">মেইল সার্ভারের সার্টিফিকেট অন্য নামের, তাই কিছু পাঠানো হয়নি। ই-মেইল সেবাদাতা মেইল সার্ভারের যে নাম দিয়েছে, হুবহু সেটিই লিখুন।</string>
+    <string name="errors_mail_certificate_date" formatted="false">মেইল সার্ভারের সার্টিফিকেটের মেয়াদ শেষ হয়েছে বা এখনো শুরু হয়নি, তাই কিছু পাঠানো হয়নি। এই সার্ভারের কম্পিউটারে তারিখ ও ঘড়ি ঠিক আছে কি না দেখুন। ঠিক থাকলে মেইল সার্ভার যিনি দেখাশোনা করেন, তাঁকে জানান।</string>
+    <string name="errors_mail_certificate_authority" formatted="false">মেইল সার্ভারের সার্টিফিকেট কে দিয়েছে, এই সার্ভার তাকে চেনে না, তাই কিছু পাঠানো হয়নি। এই সার্ভারের কম্পিউটার যিনি দেখাশোনা করেন, তাঁকে বলুন সেই কর্তৃপক্ষকে কম্পিউটারের সার্টিফিকেটের তালিকায় যোগ করতে। কনটেইনারে চালালে তালিকাটি আলাদা করে দিতে হয়, ‘compose.yaml’ ফাইলে যেমন দেখানো আছে।</string>
+    <string name="errors_mail_login" formatted="false">মেইল সার্ভার নাম বা পাসওয়ার্ড মানছে না। কোনো কোনো সেবাদাতার ক্ষেত্রে শুধু প্রোগ্রামের জন্য তৈরি আলাদা পাসওয়ার্ড লাগে।</string>
+    <string name="errors_mail_no_login" formatted="false">মেইল সার্ভার যেভাবে নাম ও পাসওয়ার্ড নেয়, এই সার্ভার তা জানে না। ই-মেইল সেবাদাতার কাছে পাসওয়ার্ড দিয়ে SMTP ব্যবহারের উপায় জেনে নিন।</string>
+    <string name="errors_mail_wants_login" formatted="false">মেইল সার্ভার সাইন ইনের নাম ও পাসওয়ার্ড চায়, কিন্তু কোনোটিই সংরক্ষিত নেই। ই-মেইলের সেটিংসে এগুলো লিখুন।</string>
+    <string name="errors_mail_relay" formatted="false">এই মেইল সার্ভার এখান থেকে অন্যদের কাছে বার্তা পৌঁছে দেয় না। ই-মেইলের সেটিংসে ই-মেইল সেবাদাতার দেওয়া পাঠানোর (SMTP) মেইল সার্ভার, আর তার পোর্ট ও সাইন ইনের নাম লিখুন।</string>
+    <string name="errors_mail_sender" formatted="false">এই ঠিকানা থেকে পাঠাতে মেইল সার্ভার অনুমতি দিচ্ছে না। সেখানে যে নামে সাইন ইন করা হয়, তার নিজের ঠিকানা লিখুন।</string>
+    <string name="errors_mail_receiver" formatted="false">এই ব্যক্তির ঠিকানায় মেইল সার্ভার বার্তা নিচ্ছে না। ঠিকানাটি দেখে নিন।</string>
+    <string name="errors_mail_rejected" formatted="false">মেইল সার্ভার বার্তাটি নেয়নি। কারণ জানতে ই-মেইল সেবাদাতাকে জিজ্ঞাসা করুন।</string>
+    <string name="errors_mail_later" formatted="false">মেইল সার্ভার এখন বার্তাটি নিতে পারছে না। কয়েক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="errors_mail_cut_off" formatted="false">মেইল সার্ভার মাঝপথে সংযোগ কেটে দিয়েছে, তাই বার্তাটি সম্ভবত যায়নি। আবার চেষ্টা করুন।</string>
     <string name="errors_https_needed" formatted="false">এই ঠিকানাটি সুরক্ষিত নয়, তাই সার্ভার এখানে কাজ করে না। https:// দিয়ে শুরু হওয়া ঠিকানাটি খুলুন। তা-ই খুলে থাকলে আপনার অ্যাডমিনকে জানান।</string>
     <string name="errors_person_needed" formatted="false">আপনার ভূমিকায় শুধু কিছু ব্যক্তি পড়েন, তাই সবাইকে একসঙ্গে বার্তা পাঠানো যায় না। যাঁদের পাঠাবেন তাঁদের বেছে নিন।</string>
     <string name="errors_person_outside" formatted="false">এই ব্যক্তি আপনার ভূমিকার আওতায় পড়েন না। যাঁর রেকর্ড আপনি দেখতে পারেন এমন কাউকে বেছে নিন।</string>

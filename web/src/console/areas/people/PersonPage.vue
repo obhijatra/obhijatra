@@ -201,7 +201,7 @@ async function turn() {
             </form>
         </PageSection>
         <PageSection :heading="p('login')" :text="p('login_text')">
-            <SigningIn :person="person" :may="may" />
+            <SigningIn :person="person" :may="may" @ended="found.run()" />
             <template v-if="person.can_sign_in">
                 <p>{{ p(person.second_step ? 'step_on' : 'step_off') }}</p>
                 <div v-if="may && person.second_step">

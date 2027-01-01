@@ -63,6 +63,11 @@ func (w *world) wholes(b *browser) []whole {
 			return st
 		}
 	}
+	mail := func(port int, name string) func(string) any {
+		return func(r string) any {
+			return MailIn{Host: "127.0.0.1", Port: port, Encryption: "none", From: "server@example.org", Name: name, Revision: r}
+		}
+	}
 	var form, sealed FormOut
 	for i, f := range []*FormOut{&form, &sealed} {
 		text := strings.Replace(small("1", "int"), "a/b", []string{"first", "second"}[i], 1)
@@ -89,6 +94,7 @@ func (w *world) wholes(b *browser) []whole {
 		{"a role", "/api/v1/roles/" + role.ID, "/api/v1/roles", can(authz.ProjectRead), can(authz.FormRead, authz.ListRead)},
 		{"a list", "/api/v1/lists/" + list.ID, "", rules("Homes", true), rules("Households", false)},
 		{"the settings", "/api/v1/settings", "", settings(20, 6), settings(12, 8)},
+		{"the mail server", "/api/v1/settings/mail", "", mail(25, ""), mail(26, "Test Trust")},
 		{"a form", at(form), "", set("Visit", 0), set("Home visit", 3)},
 		{"people of a form", at(form) + "/people", "", listed(karim.ID), listed(mina.ID)},
 		{"key holders", at(sealed) + "/encryption", at(sealed), keys(first), keys(first, second)},

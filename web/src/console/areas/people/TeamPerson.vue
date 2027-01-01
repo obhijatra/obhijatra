@@ -152,7 +152,7 @@ const connect = () =>
                 </div>
             </PageSection>
             <PageSection :heading="p('login')" :text="p('login_text')">
-                <SigningIn :person="person" :may="may" :project="project.id" />
+                <SigningIn :person="person" :may="may" :project="project.id" @ended="found.run()" />
             </PageSection>
             <PageSection v-if="onSite('people.read')" :heading="p('account')" :text="p('account_text')">
                 <div>

@@ -120,7 +120,9 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	one := "/api/v1/people/" + karim
 	add("POST /api/v1/people", example{path: "/api/v1/people", in: PersonNew{Name: "Ghost"}})
 	add("PUT /api/v1/people/{person}", example{path: one, in: PersonIn{Name: "Karim", Email: "karim.ali@example.org", Status: "active"}})
-	add("POST /api/v1/people/{person}/link", example{path: one + "/link"})
+	add("POST /api/v1/people/{person}/link", example{path: one + "/link", in: LinkIn{}})
+	// E-mail is not set up here; mail_test.go has those that work.
+	add("POST /api/v1/people/{person}/link/mail", example{path: one + "/link/mail", in: TokenIn{"x"}, code: "mail_off"})
 	add("DELETE /api/v1/people/{person}/second-step", example{path: one + "/second-step"})
 	add("POST /api/v1/people/{person}/roles", example{path: one + "/roles", in: RoleIn{Role: "people-manager"}})
 	add("DELETE /api/v1/people/{person}/roles/{grant}", example{path: one + "/roles/" + w.holds(karim, "auditor", "", authz.AllRows, 0)})
@@ -129,7 +131,8 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("POST /api/v1/projects/{project}/team", example{path: p + "/team", in: PersonNew{Name: "Ghost", Roles: []RoleIn{{Role: "viewer"}}}})
 	add("POST /api/v1/projects/{project}/team/{person}/roles", example{path: team + "/roles", in: RoleIn{Role: "analyst"}})
 	add("DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}", example{path: team + "/roles/" + w.holds(w.rina.Account, "viewer", w.project, authz.AllRows, 0)})
-	add("POST /api/v1/projects/{project}/team/{person}/link", example{path: team + "/link"})
+	add("POST /api/v1/projects/{project}/team/{person}/link", example{path: team + "/link", in: LinkIn{}})
+	add("POST /api/v1/projects/{project}/team/{person}/link/mail", example{path: team + "/link/mail", in: TokenIn{"x"}, code: "mail_off"})
 	add("POST /api/v1/projects/{project}/team/{person}/enrolment", example{path: team + "/enrolment", in: EnrolIn{}})
 
 	add("DELETE /api/v1/devices/{device}", example{path: "/api/v1/devices/" + w.addDevice(karim, "A")})
@@ -150,6 +153,9 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	settings := Settings{Settings: s.Settings()}
 	settings.Name = "Ghost Trust"
 	add("PUT /api/v1/settings", example{path: "/api/v1/settings", in: settings})
+	add("PUT /api/v1/settings/mail", example{path: "/api/v1/settings/mail", in: MailIn{Host: "127.0.0.1", Port: 1, Encryption: "none", From: "server@example.org"}})
+	add("DELETE /api/v1/settings/mail", example{path: "/api/v1/settings/mail"})
+	add("POST /api/v1/settings/mail/trial", example{path: "/api/v1/settings/mail/trial", code: "mail_off"})
 	add("GET /api/v1/audit/export", example{path: "/api/v1/audit/export"}) // is noted before it is sent
 	add("POST /api/v1/projects/{project}/messages", example{path: p + "/messages", in: MessageNew{To: "everyone", Body: "Come at ten."}})
 	note := store.Message{ID: id.New(), Project: w.project, Audience: "everyone", Body: "Old news", CreatedBy: me.ID, CreatedAt: 1}

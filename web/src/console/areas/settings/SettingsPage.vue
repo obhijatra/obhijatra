@@ -7,6 +7,7 @@ import type { Settings } from '@/lib/api/types.gen';
 import { common, type Locale, LOCALES } from '@/lib/i18n';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
+import Button from '@/ui/Button.vue';
 import Checkbox from '@/ui/Checkbox.vue';
 import CodeText from '@/ui/CodeText.vue';
 import PageHeader from '@/ui/PageHeader.vue';
@@ -60,6 +61,7 @@ const whole = useWhole<Shown, Settings>({
     send: (values, { revision }) => call('PUT /api/v1/settings', { body: { ...values, revision } }),
 });
 useUnsaved(() => whole.dirty);
+const mail = useAsync((signal) => call('GET /api/v1/settings/mail', { signal }));
 
 const form = useSubmit(
     [
@@ -98,6 +100,8 @@ function speak(language: Locale, on: boolean) {
     s.languages = LOCALES.filter((l) => (l === language ? on : s.languages.includes(l)));
 }
 const site = person().site;
+/** Who may not do everything here must not decide where links for a password lead, nor through whom they go. */
+const may = person().whole;
 </script>
 
 <template>
@@ -111,8 +115,9 @@ const site = person().site;
                     type="url"
                     optional
                     spellcheck="false"
+                    :disabled="!may"
                     :label="p('address')"
-                    :hint="p('address_hint')"
+                    :hint="p(may ? 'address_hint' : 'address_fixed')"
                     :placeholder="site.url"
                     :error="form.errors['url']"
                 />
@@ -211,6 +216,16 @@ const site = person().site;
                     :error="form.errors['live_names']"
                 />
                 <Checkbox v-model="draft.live_names_fixed" :label="p('live_names_fixed')" />
+            </PageSection>
+            <PageSection :heading="p('mail')" :text="p('mail_text')">
+                <AsyncView v-slot="{ data }" :of="mail" :lines="1">
+                    <p>{{ data.set ? p('mail_is_on', { address: data.from }) : p('mail_is_off') }}</p>
+                </AsyncView>
+                <div>
+                    <Button to="/settings/mail">{{
+                        p(mail.data?.set || !may ? 'mail_open' : 'mail_set_up')
+                    }}</Button>
+                </div>
             </PageSection>
             <PageSection :heading="p('server')" :text="p('server_text')">
                 <div class="ui-stack-s">

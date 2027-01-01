@@ -194,7 +194,7 @@ func TestPeopleAndRoles(t *testing.T) {
 			t.Fatalf("%+v", kid)
 		}
 		var link LinkOut
-		manager.ok("POST", "/api/v1/projects/"+p1+"/team/"+kid.ID+"/link", nil, &link)
+		manager.ok("POST", "/api/v1/projects/"+p1+"/team/"+kid.ID+"/link", LinkIn{}, &link)
 		_, token, _ := strings.Cut(link.URL, "#")
 		karim := w.browser()
 		var inv InvitationOut
@@ -223,13 +223,13 @@ func TestPeopleAndRoles(t *testing.T) {
 		}
 
 		// Karim can read data, so someone who cannot must not be able to become Karim.
-		helper.fails("POST", "/api/v1/people/"+kid.ID+"/link", nil, "not_allowed")
+		helper.fails("POST", "/api/v1/people/"+kid.ID+"/link", LinkIn{}, "not_allowed")
 		helper.fails("POST", "/api/v1/people/"+kid.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		helper.fails("DELETE", "/api/v1/people/"+kid.ID+"/second-step", nil, "not_allowed")
 		// Karim also works elsewhere, which this manager cannot see.
 		owner.ok("POST", "/api/v1/projects/"+p2+"/team/"+kid.ID+"/roles", RoleIn{Role: "analyst"}, nil)
-		manager.fails("POST", "/api/v1/projects/"+p1+"/team/"+kid.ID+"/link", nil, "not_allowed")
-		owner.ok("POST", "/api/v1/people/"+kid.ID+"/link", nil, &link)
+		manager.fails("POST", "/api/v1/projects/"+p1+"/team/"+kid.ID+"/link", LinkIn{}, "not_allowed")
+		owner.ok("POST", "/api/v1/people/"+kid.ID+"/link", LinkIn{}, &link)
 		if link.Kind != "reset" {
 			t.Fatal(link.Kind)
 		}
@@ -252,7 +252,7 @@ func TestPeopleAndRoles(t *testing.T) {
 			t.Errorf("name %+q", typed.Name)
 		}
 		rina := find("Rina Das")
-		helper.fails("POST", "/api/v1/people/"+rina.ID+"/link", nil, "not_allowed")
+		helper.fails("POST", "/api/v1/people/"+rina.ID+"/link", LinkIn{}, "not_allowed")
 		helper.fails("PUT", "/api/v1/people/"+rina.ID, PersonIn{Name: "X", Status: "disabled"}, "not_allowed")
 		helper.fails("POST", "/api/v1/people/"+kid.ID+"/roles", RoleIn{Role: "administrator"}, "not_allowed")
 		helper.fails("POST", "/api/v1/people/"+find("Help Desk").ID+"/roles", RoleIn{Role: "people-manager"}, "own_grant")

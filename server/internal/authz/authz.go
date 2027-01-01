@@ -217,6 +217,12 @@ func Covers(p Principal, g Grant, properties map[string]string) error {
 	return nil
 }
 
+// Whole reports whether p may do everything on the whole server, and for good, as an owner does. Who may not must not
+// decide where links for a password lead or who carries them: whoever gets such a link is the person it is for.
+func Whole(p Principal) bool {
+	return HoldsEverything(Lasting(p, 0))
+}
+
 // holds reports whether p has c wherever g applies, for all of its records or under the same limit.
 // same says whether that limit means the same records for both people.
 func holds(p Principal, c Cap, g Grant, same func(Rows) bool) bool {

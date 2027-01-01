@@ -20,6 +20,11 @@ export default defineArea({
             meta: { needs: 'site.manage', title: () => t('site_settings') },
             component: () => import('./SettingsPage.vue'),
         },
+        {
+            path: 'settings/mail',
+            meta: { needs: 'site.manage', title: () => p('mail') },
+            component: () => import('./MailPage.vue'),
+        },
     ],
     place: {
         to: '/settings',

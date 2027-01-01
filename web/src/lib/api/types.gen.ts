@@ -341,6 +341,10 @@ export interface Flag {
   code: string;
 }
 
+export interface ForgottenIn {
+  email: string;
+}
+
 export interface FormDraftIn {
   base: number;
   from?: string;
@@ -491,6 +495,10 @@ export interface InvitationOut {
   name: string;
   email: string;
   site: string;
+}
+
+export interface LinkIn {
+  end_old?: boolean;
 }
 
 export interface LinkOut {
@@ -1097,6 +1105,40 @@ export interface LoginIn {
   code?: string;
 }
 
+export interface MailIn {
+  host: string;
+  port: number;
+  encryption: string;
+  user: string;
+  password: string;
+  from: string;
+  name: string;
+  revision: string;
+}
+
+export interface MailOut {
+  set: boolean;
+  host: string;
+  port: number;
+  encryption: string;
+  user: string;
+  has_password: boolean;
+  from: string;
+  name: string;
+  address: string;
+  sent_at: number;
+  failed_at: number;
+  failed: string;
+  waiting: number;
+  revision: string;
+}
+
+export interface MailedOut {
+  sent: boolean;
+  why: string;
+  said: string;
+}
+
 export interface Me {
   id: string;
   name: string;
@@ -1105,6 +1147,7 @@ export interface Me {
   second_step: boolean;
   must_add_second_step: boolean;
   can: Cap[];
+  whole: boolean;
   site: MeSite;
 }
 
@@ -1124,6 +1167,7 @@ export interface MeSite {
   live_names_fixed: boolean;
   spelled: boolean;
   certificate_page: string;
+  mail: boolean;
 }
 
 export interface MessageDetail {
@@ -1199,6 +1243,7 @@ export interface Person {
   language: string;
   status: string;
   can_sign_in: boolean;
+  password_ended: boolean;
   second_step: boolean;
   properties: Record<string, string>;
   roles: PersonRole[];
@@ -1630,6 +1675,7 @@ export interface Status {
   version: string;
   setup_needed: boolean;
   languages: string[];
+  mail: boolean;
 }
 
 export interface TokenIn {
@@ -1665,6 +1711,7 @@ export interface Routes {
   'DELETE /api/v1/projects/{project}/messages/{message}': { in: void; out: void };
   'DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/roles/{role}': { in: void; out: void };
+  'DELETE /api/v1/settings/mail': { in: void; out: void };
   'GET /api/v1/audit': { in: void; out: AuditPage };
   'GET /api/v1/backups': { in: void; out: BackupsOut };
   'GET /api/v1/devices': { in: void; out: DevicePage };
@@ -1705,6 +1752,7 @@ export interface Routes {
   'GET /api/v1/roles': { in: void; out: RolesOut };
   'GET /api/v1/server': { in: void; out: ServerOut };
   'GET /api/v1/settings': { in: void; out: Settings };
+  'GET /api/v1/settings/mail': { in: void; out: MailOut };
   'GET /api/v1/status': { in: void; out: Status };
   'GET /api/v1/submissions/{submission}': { in: void; out: RecordDetail };
   'GET /api/v1/submissions/{submission}/revisions/{revision}': { in: void; out: RecordRevisionData };
@@ -1717,6 +1765,7 @@ export interface Routes {
   'POST /api/v1/backups/code/kept': { in: BackupCodeKept; out: void };
   'POST /api/v1/backups/key': { in: BackupKeyIn; out: void };
   'POST /api/v1/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
+  'POST /api/v1/forgotten': { in: ForgottenIn; out: void };
   'POST /api/v1/forms/{form}/exports': { in: ExportIn; out: ExportOut };
   'POST /api/v1/forms/{form}/publish': { in: PublishIn; out: FormOut };
   'POST /api/v1/forms/{form}/submissions/delete': { in: RecordIDsIn; out: RecordBulk };
@@ -1753,7 +1802,8 @@ export interface Routes {
   'POST /api/v1/me/second-step/confirm': { in: CodeIn; out: RecoveryCodes };
   'POST /api/v1/people': { in: PersonNew; out: Person };
   'POST /api/v1/people/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
-  'POST /api/v1/people/{person}/link': { in: void; out: LinkOut };
+  'POST /api/v1/people/{person}/link': { in: LinkIn; out: LinkOut };
+  'POST /api/v1/people/{person}/link/mail': { in: TokenIn; out: MailedOut };
   'POST /api/v1/people/{person}/roles': { in: RoleIn; out: Person };
   'POST /api/v1/projects': { in: ProjectNew; out: ProjectOut };
   'POST /api/v1/projects/{project}/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
@@ -1763,9 +1813,11 @@ export interface Routes {
   'POST /api/v1/projects/{project}/messages': { in: MessageNew; out: MessageOut };
   'POST /api/v1/projects/{project}/team': { in: PersonNew; out: Person };
   'POST /api/v1/projects/{project}/team/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
-  'POST /api/v1/projects/{project}/team/{person}/link': { in: void; out: LinkOut };
+  'POST /api/v1/projects/{project}/team/{person}/link': { in: LinkIn; out: LinkOut };
+  'POST /api/v1/projects/{project}/team/{person}/link/mail': { in: TokenIn; out: MailedOut };
   'POST /api/v1/projects/{project}/team/{person}/roles': { in: RoleIn; out: Person };
   'POST /api/v1/roles': { in: RoleSave; out: RoleOut };
+  'POST /api/v1/settings/mail/trial': { in: void; out: MailedOut };
   'POST /api/v1/setup': { in: SetupIn; out: Me };
   'POST /api/v1/submissions/{submission}/comments': { in: RecordCommentIn; out: void };
   'POST /api/v1/submissions/{submission}/decision': { in: RecordDecisionIn; out: void };
@@ -1784,4 +1836,5 @@ export interface Routes {
   'PUT /api/v1/projects/{project}': { in: ProjectIn; out: ProjectOut };
   'PUT /api/v1/roles/{role}': { in: RoleSave; out: RoleOut };
   'PUT /api/v1/settings': { in: Settings; out: Settings };
+  'PUT /api/v1/settings/mail': { in: MailIn; out: MailOut };
 }

@@ -103,6 +103,10 @@ func (a *API) siteRoutes() {
 			if revisionOf(old) != in.Revision {
 				return old, errChanged
 			}
+			// Links for a password begin with it, and phones move to it.
+			if in.URL != old.URL && !authz.Whole(r.Who) {
+				return old, Invalid("url", "address_whole")
+			}
 			return in.Settings, audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "site.settings", ObjectKind: "site", ObjectID: a.Site.ID, IP: r.Origin.IP, Details: settingsChange(old, in.Settings)})
 		})
 		if err == nil {

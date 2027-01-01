@@ -46,6 +46,7 @@ var peopleProblems = map[error]Problem{
 	people.ErrRoleGiven:     {Status: 409, Code: "role_already_given"},
 	people.ErrDisabled:      {Status: 409, Code: "account_disabled"},
 	people.ErrSecondStep:    {Status: 409, Code: "person_needs_second_step", Detail: "this person must first add a second step"}, // "second_step_required" is about whoever is asking
+	people.ErrOwnPassword:   {Status: 409, Code: "own_password"},
 	people.ErrPasswordShort: Invalid("password", "password_short"),
 	people.ErrPasswordWeak:  Invalid("password", "password_common"),
 	people.ErrPasswordWrong: Invalid("current", "password_wrong"),

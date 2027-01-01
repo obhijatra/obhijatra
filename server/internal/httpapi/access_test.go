@@ -24,6 +24,7 @@ var publicRoutes = []string{
 	"POST /api/v1/login",
 	"POST /api/v1/invitation",
 	"POST /api/v1/invitation/accept",
+	"POST /api/v1/forgotten", // whoever asks cannot sign in
 }
 
 // Routes that need only a signed-in person, because they are about that person, or filter by rights.
@@ -68,6 +69,8 @@ var confirmedRoutes = []string{
 	"POST /api/v1/roles",
 	"PUT /api/v1/roles/{role}",
 	"PUT /api/v1/settings",
+	"PUT /api/v1/settings/mail",
+	"DELETE /api/v1/settings/mail",
 	"PUT /api/v1/forms/{form}/encryption",
 	"DELETE /api/v1/forms/{form}",
 	"DELETE /api/v1/lists/{list}",

@@ -81,6 +81,7 @@ func TestChangesAreCheckedInTheirTransaction(t *testing.T) {
 // where it is.
 var unchecked = map[string]int{
 	"people/people.go":   1, // that somebody tried a password goes into the audit log in any case
+	"people/links.go":    1, // that a message did not go, of which the audit log says that somebody has sent it
 	"site/files.go":      2, // files on the disk are noted, and removed when nothing refers to them
 	"entities/import.go": 1, // how far an import came that had to stop
 	"data/join.go":       1, // an edit that waited for a record joins it, whoever has sent or accepted that

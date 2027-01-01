@@ -64,7 +64,7 @@ func (w *world) signIn(a store.Account) *browser {
 func (b *browser) link(path string) string {
 	b.t.Helper()
 	var l LinkOut
-	b.ok("POST", path, nil, &l)
+	b.ok("POST", path, LinkIn{}, &l)
 	_, token, _ := strings.Cut(l.URL, "#")
 	return token
 }
@@ -92,12 +92,12 @@ func TestRowLimitsAreComparedWithValues(t *testing.T) {
 		sima, _ := testkit.Person(t, s, "Sima Sen", "", "")
 		w.lives(sima.ID, "Sylhet")
 		grant := w.holds(sima.ID, "analyst", p, byDistrict, 0)
-		manager.fails("POST", team+"/"+sima.ID+"/link", nil, "not_allowed")
+		manager.fails("POST", team+"/"+sima.ID+"/link", LinkIn{}, "not_allowed")
 		manager.fails("POST", team+"/"+sima.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		manager.fails("DELETE", team+"/"+sima.ID+"/roles/"+grant, nil, "not_allowed")
 		w.lives(mina.ID, "")
 		w.lives(sima.ID, "")
-		manager.fails("POST", team+"/"+sima.ID+"/link", nil, "not_allowed")
+		manager.fails("POST", team+"/"+sima.ID+"/link", LinkIn{}, "not_allowed")
 	})
 }
 
@@ -232,13 +232,13 @@ func TestTemporaryRolesStayTemporary(t *testing.T) {
 
 		// Nor by signing in as someone whose role stays. Their own device code would be the next step.
 		helped, _ := testkit.Person(t, s, "Sima Sen", "collector", p)
-		admin.fails("POST", team+"/"+helped.ID+"/link", nil, "not_allowed")
+		admin.fails("POST", team+"/"+helped.ID+"/link", LinkIn{}, "not_allowed")
 		admin.fails("POST", team+"/"+helped.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		boss, _ := testkit.Person(t, s, "Per Manent", "data-manager", p)
-		admin.fails("POST", "/api/v1/people/"+boss.ID+"/link", nil, "not_allowed")
+		admin.fails("POST", "/api/v1/people/"+boss.ID+"/link", LinkIn{}, "not_allowed")
 		admin.fails("POST", "/api/v1/people/"+boss.ID+"/enrolment", EnrolIn{}, "not_allowed")
 		vera, _ := testkit.Person(t, s, "Vera Sen", "viewer", p) // whose rights are not sensitive
-		admin.fails("POST", "/api/v1/people/"+vera.ID+"/link", nil, "not_allowed")
+		admin.fails("POST", "/api/v1/people/"+vera.ID+"/link", LinkIn{}, "not_allowed")
 		// Removing people still works.
 		var b Person
 		admin.ok("GET", "/api/v1/people/"+boss.ID, nil, &b)
@@ -310,10 +310,10 @@ func TestSharedCollectors(t *testing.T) {
 		supervisor.ok("POST", team+"/enrolment", EnrolIn{}, nil)
 		// People managers make accounts. A phone receives shared lists, which they may not read.
 		helper.fails("POST", people+"/enrolment", EnrolIn{}, "not_allowed")
-		helper.fails("POST", people+"/link", nil, "not_allowed")
+		helper.fails("POST", people+"/link", LinkIn{}, "not_allowed")
 
 		w.holds(karim.ID, "collector", secret, authz.AllRows, 0)
-		manager.fails("POST", team+"/link", nil, "not_allowed")
+		manager.fails("POST", team+"/link", LinkIn{}, "not_allowed")
 		manager.fails("POST", team+"/enrolment", EnrolIn{}, "not_allowed")
 		supervisor.fails("POST", team+"/enrolment", EnrolIn{}, "not_allowed")
 	})
@@ -337,7 +337,7 @@ func TestLinksAndDeviceCodesNeedTheRightToReadLists(t *testing.T) {
 		mina, _ := testkit.Person(t, s, "Mina Roy", phones.ID, p)
 		refused := func(b *browser, person string) {
 			t.Helper()
-			b.fails("POST", person+"/link", nil, "not_allowed")
+			b.fails("POST", person+"/link", LinkIn{}, "not_allowed")
 			b.fails("POST", person+"/enrolment", EnrolIn{}, "not_allowed")
 		}
 		b := w.signIn(mina)
@@ -585,7 +585,7 @@ func TestCodesEndWithThePasswordOrThePerson(t *testing.T) {
 			t.Errorf("%d codes survive switching the person off", n)
 		}
 		w.browser().fails("POST", "/api/v1/invitation/accept", AcceptIn{token, goodPassword}, "code_invalid")
-		owner.fails("POST", path+"/link", nil, "account_disabled")
+		owner.fails("POST", path+"/link", LinkIn{}, "account_disabled")
 		owner.fails("POST", path+"/enrolment", EnrolIn{}, "account_disabled")
 		owner.ok("PUT", path, on, nil)
 		w.browser().fails("POST", "/api/v1/login", LoginIn{Email: karim.Email, Password: goodPassword}, "login_failed")

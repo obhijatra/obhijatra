@@ -168,7 +168,10 @@ export class Someone {
         const email =
             person.email ?? `${person.name.toLowerCase().replace(/\W+/g, '.')}.${++visitors}@example.org`;
         const made = await this.person({ ...person, email }, project);
-        const link = await this.call('POST /api/v1/people/{person}/link', { path: { person: made.id } });
+        const link = await this.call('POST /api/v1/people/{person}/link', {
+            path: { person: made.id },
+            body: {},
+        });
         const http = await visitor(this.site);
         const me = await send(http, 'POST /api/v1/invitation/accept', {
             body: { token: link.url.split('#')[1]!, password: PASSWORD },

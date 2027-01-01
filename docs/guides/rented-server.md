@@ -103,6 +103,12 @@ These backups are on the rented computer itself. If the company closes, or someb
 
 Make a project, add a form and people, then open **Devices** and **Connect devices**, as in [step 8 of the other guide](small-office.md#8-connect-the-first-phone). Phones need no certificate here. They work without internet and send whenever they have some.
 
+## E-mail, if you want it
+
+The server can send invitations and links for forgotten passwords by e-mail. It works without, too. Follow [the three steps in the other guide](small-office.md#e-mail-if-you-want-it).
+
+If the trial message fails because the mail server takes too long, the company that rents out the computer may have closed the ports for e-mail. Some do that with every new server ([one example](https://docs.digitalocean.com/support/why-is-smtp-blocked/), read on 1 January 2027). Ask it to open port 465 or 587, or whether it offers another way.
+
 ## From now on
 
 - **Once a week** look at the overview on the website. It says when something needs you.

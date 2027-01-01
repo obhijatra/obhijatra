@@ -23,7 +23,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ done: [who: Me]; step: [step: 'password' | 'code'] }>();
 
-const email = ref(props.fixed ?? '');
+const email = defineModel<string>('email', { default: '' });
+if (props.fixed !== undefined) email.value = props.fixed;
 const password = ref('');
 const code = ref('');
 const step = ref<'password' | 'code'>('password');

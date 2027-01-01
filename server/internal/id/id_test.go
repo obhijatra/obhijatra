@@ -4,6 +4,8 @@
 package id
 
 import (
+	"encoding/base64"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -61,4 +63,19 @@ func TestIDsMadeAtOnceDiffer(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// A hyphen at the end of a link is left out by programs that find links in plain text, such as those for e-mail.
+func TestTokensEndInALetterOrADigit(t *testing.T) {
+	for _, n := range []int{6, 16, 24, 32} {
+		for range 5_000 {
+			token := Token(n)
+			if b, err := base64.RawURLEncoding.DecodeString(token); err != nil || len(b) != n {
+				t.Fatalf("%q: %d bytes, %v", token, len(b), err)
+			}
+			if strings.ContainsAny(token[len(token)-1:], "-_") {
+				t.Fatalf("a token of %d bytes ends in the wrong sign: %q", n, token)
+			}
+		}
+	}
 }
