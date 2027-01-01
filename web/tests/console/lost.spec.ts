@@ -308,6 +308,83 @@ test('An import does not double the list', async ({ open, owner }) => {
     expect(await rows()).toBe(5);
 });
 
+test('After a lost answer nothing can be imported before the page has looked again', async ({
+    open,
+    owner,
+}) => {
+    const project = await owner.project('Tube wells twice');
+    const { id } = await owner.call('POST /api/v1/projects/{project}/lists', {
+        path: { project: project.id },
+        body: {
+            name: 'wells',
+            title: 'Wells',
+            properties: ['village'],
+            settings: {
+                access: 'all',
+                property: '',
+                person_property: '',
+                approval: false,
+                conflicts: 'newest',
+            },
+        },
+    });
+    const page = await open(owner, `/projects/${project.id}/lists/${id}/import`);
+    const choose = page.locator('input[type=file]');
+    const ways = page.getByLabel('How to find rows that are there already');
+    const go = page.locator('.c-import-what .c-form-actions button');
+    const file = (text: string) => ({ name: 'wells.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+    await choose.setInputFiles(file('label,village\nWell 1,Boali\nWell 2,Haldia\n'));
+    await loseAnswer(page, /\/import\?.*dry_run=false/);
+    await button(page, 'Import 2 rows').click();
+    await noAnswer(page);
+
+    // The page asks for the list first, to see whether the rows are in it. That takes its time here.
+    const held: (() => void)[] = [];
+    await page.route(`**/api/v1/lists/${id}`, async (route) => {
+        await new Promise<void>((on) => held.push(on));
+        // One that the page has given up cannot be answered any more.
+        await route.fallback().catch(() => undefined);
+    });
+    const answer = async (count = 1) => {
+        await expect.poll(() => held.length).toBe(count);
+        for (const on of held.splice(0)) on();
+    };
+    // "Try again" belongs to what was chosen before, and the last of two quick changes counts.
+    const column = page.getByLabel('Goes into: village');
+    await expect(button(page, 'Try again')).toBeVisible();
+    await column.selectOption('Left out');
+    await expect.poll(() => held.length).toBe(1);
+    await expect(button(page, 'Try again')).toHaveCount(0);
+    await column.selectOption('village');
+    await answer(2);
+    await expect(ways).toHaveValue('label');
+
+    // A file with the same columns the other way round: what was known of the one before does not count for it.
+    await choose.setInputFiles(file('village,label\nBoali,Well 1\nGidar,Well 3\n'));
+    await expect.poll(() => held.length).toBe(1);
+    await expect(page.getByText('Reading the file. Nothing is changed yet.').last()).toBeVisible();
+    await expect(ways).toHaveCount(0);
+    await expect(go).toHaveCount(0);
+    await answer();
+    await expect(ways).toHaveValue('label');
+    await expect(go).toHaveText('Import 1 row');
+    await expect(go).toBeEnabled();
+
+    await column.selectOption('Left out');
+    await expect.poll(() => held.length).toBe(1);
+    await expect(go).toBeDisabled();
+    await answer();
+    await column.selectOption('village');
+    await expect.poll(() => held.length).toBe(1);
+    await expect(go).toBeDisabled();
+    await answer();
+    await expect(go).toBeEnabled();
+    await go.click();
+    await expect(page.getByText(/^1 row was added and none was changed/)).toBeVisible();
+    const { rows } = await owner.call('GET /api/v1/lists/{list}/rows', { path: { list: id } });
+    expect(rows.map((x) => x.label).sort()).toEqual(['Well 1', 'Well 2', 'Well 3']);
+});
+
 test('A file chosen again after a lost answer is the same import', async ({ open, owner }) => {
     const project = await owner.project('Wells of the union');
     const settings = {
@@ -385,6 +462,7 @@ test('A file chosen again after a lost answer is the same import', async ({ open
         buffer: Buffer.from('label,village\nWell 9,Gidar\n'),
     };
     await choose.setInputFiles(plain);
+    await expect(ways).toHaveValue('label');
     await ways.selectOption('');
     await expect(
         page.getByText(/^The list has 5 rows already, and this file is not compared with them/),
