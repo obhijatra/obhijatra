@@ -189,12 +189,6 @@ func (o *office) plain(project, xmlID string) (form string, v store.FormVersion)
 	return f.ID, v
 }
 
-func (o *office) newVersion(version string) store.FormVersion {
-	o.t.Helper()
-	o.must(o.forms.SaveDraft(ctx, o.form, o.draft("household", version), o.by()))
-	return o.publish(o.form)
-}
-
 // setForm opens or closes the form. People may always change what they have sent.
 func (o *office) setForm(status string) {
 	o.t.Helper()
