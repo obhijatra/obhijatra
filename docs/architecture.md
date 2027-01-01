@@ -67,6 +67,8 @@ No network, device or server is trusted because of where it is. In practice:
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
 
+Other survey apps are the exception, where an administrator lets them in ([0017](decisions/0017-other-survey-apps.md)). They prove a password instead of a key, and their records are neither signed nor sealed on the phone. The permission check and the audit log are the same for them, and each reaches one project only.
+
 What this does not protect against is listed in [`security/limits.md`](security/limits.md).
 
 ## Server
@@ -93,6 +95,7 @@ internal/live        polls, quizzes, word clouds, ideas and audience questions, 
 internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
 internal/osp         the sync protocol with devices
+internal/openrosa    what other survey apps, such as ODK Collect, use: forms and records over OpenRosa; off until an administrator lets them in
 internal/ops         small jobs that clear up now and then
 internal/backup      makes backups, reads them back, and puts them back
 internal/licences    the licence texts of the libraries in the program
@@ -104,7 +107,6 @@ internal/webui       the built website, embedded
 Not built yet, so that none of it can be used today:
 
 ```
-internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
 internal/relay       office server to parent server, with the same sync protocol
 in internal/ops      a check of the data, webhooks (telling other programs), e-mail
 ```

@@ -327,6 +327,7 @@ func TestAddresses(t *testing.T) {
 		"a proxy, and set":                 {proxy: true, host: "Survey.Example.org", encryption: "https", set: "https://survey.example.org/", want: "https://survey.example.org"},
 		"the server has moved since":       {proxy: true, host: "old.example.org", encryption: "https", set: "https://new.example.org", want: "https://old.example.org"},
 		"a proxy that hides the name":      {proxy: true, host: "localhost:8080", encryption: "https", set: "https://survey.example.org", want: "https://survey.example.org"},
+		"a proxy that hides the port":      {proxy: true, host: "survey.example.org", encryption: "https", set: "https://survey.example.org:8443", want: "https://survey.example.org:8443"},
 		"a proxy that hides the address":   {proxy: true, host: "127.0.0.1:8080", encryption: "https", set: "https://survey.example.org", want: "https://survey.example.org"},
 		"no proxy, and somebody says so":   {host: "evil.example.org", encryption: "https", want: "http://evil.example.org"},
 		"a port that only the office uses": {host: "192.168.1.5:8443", want: "http://192.168.1.5:8443"},

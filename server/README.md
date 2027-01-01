@@ -138,6 +138,27 @@ A collector needs no password: someone makes a *device code* for them, which wor
 
 A link for a new password gives the same: whoever opens it is signed in as that person, and can connect a phone. So both need the right to read the shared lists, with all their rows, of the projects where the person fills in forms, for at least as long as the person's role lasts. The ready-made *people manager* can make accounts, but neither links nor device codes for people who work in projects. Administrators and project managers make both, supervisors device codes. A project manager or supervisor who is limited to some rows can make neither for people who fill in forms. The server asks for their password again when they last entered it more than ten minutes ago. If the settings ask a person to use an authenticator app, that person must add it before anyone can make a code for them; people who only fill in forms are left out of this rule.
 
+## Other survey apps
+
+ODK Collect and other apps that speak [OpenRosa](https://docs.getodk.org/openrosa/), a public protocol for survey apps, can fetch forms and send records too. What the server offers them is in [`contracts/openrosa-v1.md`](../contracts/openrosa-v1.md), and what is weaker than with our own app is in [the list of limits](../docs/security/limits.md). Read that first.
+
+Nobody gets in that way until an administrator allows it in the settings (`survey_apps` under `outside`). Every address below `/openrosa` answers `404` until then, and again when it is switched off.
+
+After that, whoever looks after the devices of a project connects a phone for one person of its team. The server makes a user name and a password and shows them once, with a code that ODK Collect can scan. In other apps, type:
+
+| Setting | What to enter |
+|---|---|
+| Server address | `https://survey.example.org/openrosa`, without a slash at the end |
+| User name, password | As the server showed them. A lost password cannot be shown again: end that access and make a new one |
+
+The phone then gets the open forms of that project which the person may fill in, with the rows of shared lists that the person gets. It can neither read records nor open the website. End the access when a phone is lost; from that moment it gets nothing more, and a record that is on its way is refused.
+
+- **A form whose records are end-to-end encrypted** is not in the list of these apps, because they could not seal the answers.
+- **Files.** A request should be at most 10 MB, and the apps divide larger records by themselves. One file may be as large as the settings allow. A file that no answer of the record names is refused together with the record, so that the app does not delete it.
+- **Too many wrong passwords** from one network: the server answers `429` for a while. Phones that have signed in from there within a day go on.
+- **Behind a proxy**, the lines [above](#who-can-connect) are enough. The app sends its password only to the name that it was set up with, so the proxy has to pass on the `Host` that the visitor used. If it does not listen on port 443, name the whole address with `--url`. It must leave `Authorization` and `WWW-Authenticate` as they are, and the address of each request too: the password is proved together with it. A proxy that asks for a password of its own shuts these apps out.
+- **`--insecure-http`:** the password does not cross the network then, because only Digest is offered, but every form and every answer does, for anyone to read.
+
 ## Backups
 
 A backup is one encrypted file with everything: records, photos and other files, forms, people, settings, certificates and the key file. The server makes it while people go on working, reads it back from start to end, and puts the rows into a new database once to see that this works. What the file looks like inside is in [`contracts/backup-v1.md`](../contracts/backup-v1.md).
@@ -207,6 +228,8 @@ From then on start `serve` with this new `--database`, also where it is set as `
 **What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. What was answered in live sessions since then does not come again. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled. The next backups open with the code that counted when the backup was made. A newer code does not count any more; if there was one, make a new one.
 
 The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. A phone that was connected after the backup is not known any more and needs a new device code. So does every phone and browser if the server's signing key was changed after the backup was made. A backup from during such a change, made before every phone had heard of the new key, is no problem: each phone shows the server which key it knows. Only do not change the key again, and do not connect such a phone with a new device code, before it has been in contact; what waits on it would arrive without the phone learning of it.
+
+Phones with other survey apps do not notice anything. An access that was ended after the backup was made is open again, and one that was made after it does not exist. These apps also do not send again what they have sent once: look for those records on the phones, if the apps still have them.
 
 Never let two servers run on the same data at the same time.
 

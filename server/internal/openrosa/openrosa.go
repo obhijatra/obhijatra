@@ -183,9 +183,9 @@ func lastOf(r *http.Request, header string) string {
 func (s *Server) address(r *request) string {
 	own := s.Site.Address()
 	if u, err := url.Parse(own); err == nil && own != "" {
-		if r.Host == "" || strings.EqualFold(u.Host, r.Host) || s.TrustProxy && isLoopback(r.Host) {
-			// The last is a proxy on this computer that passes on its own name for the server instead of the
-			// visitor's.
+		// A proxy may pass on the name without the port that the visitor used, or its own name for the server.
+		hidden := s.TrustProxy && (strings.EqualFold(u.Hostname(), r.Host) || isLoopback(r.Host))
+		if r.Host == "" || strings.EqualFold(u.Host, r.Host) || hidden {
 			return own
 		}
 	}
