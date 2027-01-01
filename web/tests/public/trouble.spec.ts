@@ -86,7 +86,7 @@ test('a form that was opened before opens again without a connection', async ({ 
 
 test('a record whose receipt was lost on the way counts once', async ({ office, open }) => {
     const link = await PublicLink.make(office, { mode: 'once' });
-    const page = await open(null, link.address);
+    const page = await open(null, link.address, { routed: true });
     let lost = 0;
     await page.route('**/public/v1/records', async (route) => {
         if (lost++) return route.continue();
@@ -110,7 +110,7 @@ test('files go one by one, and after a cut only what is missing goes again', asy
         media: 'application/*',
     }));
     const link = await PublicLink.make(office, { max_file_mb: 1 }, { asks, name: 'Houses' });
-    const page = await open(null, link.address);
+    const page = await open(null, link.address, { routed: true });
     await start(page);
     const choose = async (size: number) =>
         page
@@ -143,7 +143,7 @@ test('a browser that keeps nothing holds the answers on the page until they have
     open,
 }) => {
     const link = await PublicLink.make(office);
-    const page = await open(null, '/live/');
+    const page = await open(null, '/live/', { routed: true });
     await page.addInitScript(() => Object.defineProperty(globalThis, 'indexedDB', { value: undefined }));
     await page.goto(link.address);
     await expect(page.getByText('Unfinished answers are not kept.')).toBeVisible();
@@ -324,7 +324,7 @@ test('answers that somebody deletes while they are sent do not reach the office'
 }) => {
     const asks = [{ name: 'plan', type: 'binary', label: 'The plan', media: 'application/*' }];
     const link = await PublicLink.make(office, { mode: 'once' }, { asks, name: 'Houses' });
-    const page = await open(null, link.address);
+    const page = await open(null, link.address, { routed: true });
     let hold = true;
     await page.route('**/public/v1/files/*', (route) =>
         route.request().method() === 'PUT' && hold ? undefined : route.continue(),
@@ -357,7 +357,7 @@ test('answers whose receipt is lost may have arrived, and the page says so', asy
 }) => {
     const line = await Line.to(site);
     const link = await PublicLink.make(office, { mode: 'once' });
-    const page = await open(null, link.address, {}, line);
+    const page = await open(null, link.address, { routed: true }, line);
     await start(page);
     await answer(page);
     line.deafen();
@@ -379,7 +379,7 @@ test('answers whose receipt is lost may have arrived, and the page says so', asy
 
 test('what is deleted in one tab has not arrived in the other', async ({ office, open }) => {
     const link = await PublicLink.make(office);
-    const page = await open(null, link.address);
+    const page = await open(null, link.address, { routed: true });
     await page.route('**/public/v1/records', (route) => route.abort());
     await start(page);
     await answer(page);
@@ -425,7 +425,7 @@ test('a link for one answer, opened in two tabs', async ({ office, open }) => {
 
 test('one sum serves what waits and the next form', async ({ office, open }) => {
     const link = await PublicLink.make(office, { question: true });
-    const page = await open(null, link.address);
+    const page = await open(null, link.address, { routed: true });
     await solve(page);
     await answer(page);
     await page.route('**/public/v1/records', (route) => route.abort());

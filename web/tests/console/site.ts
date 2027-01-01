@@ -219,6 +219,11 @@ export interface Look {
     scheme?: 'light' | 'dark' | 'light-hc' | 'dark-hc';
     language?: 'en' | 'bn';
     text?: number;
+    /**
+     * The test answers for the server with page.route(). WebKit hands it no request of a page that has a service
+     * worker, so there such a page gets none.
+     */
+    routed?: boolean;
 }
 
 /**
@@ -226,7 +231,7 @@ export interface Look {
  * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when a page
  * is left while its fonts are on their way, about how Pyodide was compiled, about a damaged form that a
  * test hands in, about a damaged record and a cut download, although the page deals with both, and about
- * scripts that it stops fetching when somebody goes to another page.
+ * scripts that it stops fetching when somebody goes to another page. The last is Playwright, see "routed" above.
  */
 const expected = new RegExp(
     [
@@ -238,6 +243,7 @@ const expected = new RegExp(
         'XML Parsing Error',
         'ReadableStream: .Error: invalid tag',
         'Error: pyodide.asm.wasm.gz: TypeError: NetworkError',
+        '^Service Worker registration blocked by Playwright',
     ].join('|'),
 );
 
@@ -313,7 +319,7 @@ export class Line {
 }
 
 export async function openPage(browser: Browser, site: Server | Line, who: Someone | null, look: Look = {}) {
-    const { size = 'desktop', scheme = 'light', language = 'en', text = 100 } = look;
+    const { size = 'desktop', scheme = 'light', language = 'en', text = 100, routed = false } = look;
     const phone = size === 'phone';
     // Firefox cannot pretend to be a phone, and only Chromium asks before a page reads the clipboard.
     const kind = browser.browserType().name();
@@ -323,6 +329,7 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
         isMobile: phone && kind !== 'firefox',
         hasTouch: phone,
         reducedMotion: 'reduce' as const,
+        serviceWorkers: kind === 'webkit' && routed ? 'block' : 'allow',
         permissions: kind === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
         extraHTTPHeaders: { 'X-Forwarded-For': address() },
     } satisfies BrowserContextOptions;
@@ -355,8 +362,10 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     if (kind === 'firefox') await context.addInitScript(errorsInWords);
     if (kind !== 'chromium') openPatiently(context);
     const page = await context.newPage();
-    const cutOff = kind === 'firefox' ? cutOffIn(page) : () => false;
-    page.on('pageerror', (e) => expect(e.message, 'an error on the page').toBe(''));
+    const cutOff = kind === 'chromium' ? () => false : cutOffIn(page);
+    page.on('pageerror', (e) => {
+        if (!cutOff(e.message)) expect(e.message, 'an error on the page').toBe('');
+    });
     page.on('console', (m) => {
         if (m.type() !== 'error' && m.type() !== 'warning') return;
         if (!expected.test(m.text()) && !isHint(m.text()) && !cutOff(m.text()))
@@ -365,19 +374,20 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     return page;
 }
 
-/** What a page, or Firefox for its service worker, says of one of its files that did not arrive. */
+/** What a page, Firefox for its service worker, or WebKit says of one of its files that did not arrive. */
 const CUT_OFF = new RegExp(
     [
         '^TypeError: error loading dynamically imported module',
         '^Error: Unable to preload CSS for ',
         '^\\[JavaScript Error: "Failed to load ‘http://localhost:\\d+/assets/[^’]+’\\. A ServiceWorker intercepted the request',
+        '^/localhost:\\d+/assets/\\S+ due to access control checks\\.$',
     ].join('|'),
 );
 
 /**
- * When a test opens another address while a page still fetches one of its files, Firefox cuts that off, and the
- * page reports it in the moment before it is gone. That is harmless, but only while the test goes elsewhere. The
- * same words about a file of the new page pass as well until it has loaded; the other two browsers report those.
+ * When a test opens another address while a page still fetches one of its files, Firefox and WebKit cut that off,
+ * and it is reported in the moment before the page is gone. That is harmless, but only while the test goes
+ * elsewhere. The same words about a file of the new page pass as well until it has loaded; Chromium reports those.
  */
 function cutOffIn(page: Page): (text: string) => boolean {
     let leaving = false;

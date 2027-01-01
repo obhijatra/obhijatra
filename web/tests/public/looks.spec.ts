@@ -56,7 +56,7 @@ for (const look of LOOKS) {
 
     test(`from the door to the thanks: ${title}`, async ({ office, open }) => {
         const link = await make(office, look, {});
-        const page = await open(null, again(link), look);
+        const page = await open(null, again(link), { ...look, routed: true });
         await page.getByRole('button', { name: w('start'), exact: true }).waitFor();
         await inspect(page, 'public-door', look);
         await press(page, 'start');
