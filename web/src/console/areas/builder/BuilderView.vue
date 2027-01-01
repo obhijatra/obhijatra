@@ -1,19 +1,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import {
-    computed,
-    defineAsyncComponent,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    provide,
-    ref,
-    useTemplateRef,
-    watch,
-} from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { common } from '@/lib/i18n';
+import { lazily } from '@/lib/lazily';
 import BottomSheet from '@/ui/BottomSheet.vue';
 import Button from '@/ui/Button.vue';
 import {
@@ -73,7 +64,7 @@ const props = defineProps<{
     draft: string;
 }>();
 
-const TryPart = defineAsyncComponent(() => import('./TryPart.vue'));
+const TryPart = lazily(() => import('./TryPart.vue'));
 
 const editor = useEditor();
 const session = useSession();

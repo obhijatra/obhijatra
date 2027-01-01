@@ -1,0 +1,260 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Conditions on a number that can be 0</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="flags" version="1">
+          <hh jr:template="">
+            <person jr:template="">
+              <pname/>
+              <kids/>
+              <parent/>
+              <known/>
+              <job jr:template="">
+                <hours/>
+                <long/>
+              </job>
+              <job>
+                <hours/>
+                <long/>
+              </job>
+              <help/>
+              <other/>
+              <some/>
+              <flag/>
+              <mother/>
+              <single/>
+              <named/>
+              <paid/>
+              <busy/>
+              <idle/>
+            </person>
+            <person>
+              <pname/>
+              <kids/>
+              <parent/>
+              <known/>
+              <job>
+                <hours/>
+                <long/>
+              </job>
+              <help/>
+              <other/>
+              <some/>
+              <flag/>
+              <mother/>
+              <single/>
+              <named/>
+              <paid/>
+              <busy/>
+              <idle/>
+            </person>
+            <parents/>
+            <others/>
+            <both/>
+            <workers/>
+            <long_workers/>
+            <zero/>
+            <any_long/>
+            <any_open/>
+            <first/>
+            <in_words/>
+            <no_note/>
+            <a_note/>
+            <a_row/>
+            <no_row/>
+          </hh>
+          <hh>
+            <person>
+              <pname/>
+              <kids/>
+              <parent/>
+              <known/>
+              <job>
+                <hours/>
+                <long/>
+              </job>
+              <help/>
+              <other/>
+              <some/>
+              <flag/>
+              <mother/>
+              <single/>
+              <named/>
+              <paid/>
+              <busy/>
+              <idle/>
+            </person>
+            <parents/>
+            <others/>
+            <both/>
+            <workers/>
+            <long_workers/>
+            <zero/>
+            <any_long/>
+            <any_open/>
+            <first/>
+            <in_words/>
+            <no_note/>
+            <a_note/>
+            <a_row/>
+            <no_row/>
+          </hh>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="list">
+        <root>
+          <item>
+            <name>seeds</name>
+            <label>Seeds</label>
+            <field>1</field>
+          </item>
+          <item>
+            <name>school</name>
+            <label>School money</label>
+            <field>0</field>
+            <note>once a year</note>
+          </item>
+          <item>
+            <name>boat</name>
+            <label>A boat</label>
+            <field>1</field>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/hh/person/pname" type="string"/>
+      <bind nodeset="/data/hh/person/kids" type="int"/>
+      <bind nodeset="/data/hh/person/parent" type="string" calculate="if( ../kids  &gt; 0, 1, 0)"/>
+      <bind nodeset="/data/hh/person/known" type="string" calculate=" ../kids  &gt; 0"/>
+      <bind nodeset="/data/hh/person/job/hours" type="int"/>
+      <bind nodeset="/data/hh/person/job/long" type="string" calculate="if( ../hours  &gt; 3, 1, 0)"/>
+      <bind nodeset="/data/hh/person/help" type="string"/>
+      <bind nodeset="/data/hh/person/other" type="string"/>
+      <bind nodeset="/data/hh/person/some" type="string"/>
+      <bind nodeset="/data/hh/person/flag" type="string"/>
+      <bind nodeset="/data/hh/person/mother" type="string"/>
+      <bind nodeset="/data/hh/person/single" type="string"/>
+      <bind nodeset="/data/hh/person/named" type="string"/>
+      <bind nodeset="/data/hh/person/paid" type="string"/>
+      <bind nodeset="/data/hh/person/busy" type="string"/>
+      <bind nodeset="/data/hh/person/idle" type="string"/>
+      <bind nodeset="/data/hh/parents" type="string" calculate="count( ../person [kids])"/>
+      <bind nodeset="/data/hh/others" type="string" calculate="count( ../person [not(kids)])"/>
+      <bind nodeset="/data/hh/both" type="string" calculate="count( ../person [kids and pname])"/>
+      <bind nodeset="/data/hh/workers" type="string" calculate="count( ../person [job/hours])"/>
+      <bind nodeset="/data/hh/long_workers" type="string" calculate="count( ../person [job/long])"/>
+      <bind nodeset="/data/hh/zero" type="string" calculate="if( ../person/kids [. = 0], 'yes', 'no')"/>
+      <bind nodeset="/data/hh/any_long" type="string" calculate="if( ../person /job/long, 'yes', 'no')"/>
+      <bind nodeset="/data/hh/any_open" type="string" calculate="if( ../person /job[string-length(hours) = 0], 'yes', 'no')"/>
+      <bind nodeset="/data/hh/first" type="string" calculate="if( ../person [1]/parent, 'yes', 'no')"/>
+      <bind nodeset="/data/hh/in_words" type="string" calculate="count( ../person [string(pname)])"/>
+      <bind nodeset="/data/hh/no_note" type="string" calculate="if(instance('list')/root/item[name = 'seeds']/note, 'yes', 'no')"/>
+      <bind nodeset="/data/hh/a_note" type="string" calculate="if(instance('list')/root/item[name = 'school']/note, 'yes', 'no')"/>
+      <bind nodeset="/data/hh/a_row" type="string" calculate="if(instance('list')/root/item[field = 0], 'yes', 'no')"/>
+      <bind nodeset="/data/hh/no_row" type="string" calculate="if(instance('list')/root/item[field = 7], 'yes', 'no')"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/pname">
+              <label>Name</label>
+            </input>
+            <input ref="/data/hh/person/kids">
+              <label>Number of children</label>
+            </input>
+            <group ref="/data/hh/person/job">
+              <label>Job</label>
+              <repeat nodeset="/data/hh/person/job">
+                <input ref="/data/hh/person/job/hours">
+                  <label>Hours</label>
+                </input>
+              </repeat>
+            </group>
+            <select1 ref="/data/hh/person/help">
+              <label>Which help, for a parent?</label>
+              <itemset nodeset="instance('list')/root/item[ current()/../parent  and field = 1]">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/other">
+              <label>Which help, for somebody who is no parent?</label>
+              <itemset nodeset="instance('list')/root/item[not( current()/../parent )]">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/some">
+              <label>Which help, by the number of children?</label>
+              <itemset nodeset="instance('list')/root/item[if( current()/../kids , field = 1, field = 0)]">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/flag">
+              <label>Which help, if yes?</label>
+              <itemset nodeset="instance('list')/root/item[ current()/../known  = 'true']">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/mother">
+              <label>Who is a parent?</label>
+              <itemset nodeset="..[ ./parent ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/single">
+              <label>Who has no children?</label>
+              <itemset nodeset="..[not( ./kids )]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/named">
+              <label>Who has children and a name?</label>
+              <itemset nodeset="..[ ./kids  and  ./pname  != &quot;&quot;]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/paid">
+              <label>Who has a job with hours?</label>
+              <itemset nodeset="..[ ./job/hours ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/busy">
+              <label>Who has a long job?</label>
+              <itemset nodeset="..[ ./job/long ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/idle">
+              <label>Who has no long job?</label>
+              <itemset nodeset="..[not( ./job/long )]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

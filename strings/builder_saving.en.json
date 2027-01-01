@@ -206,6 +206,8 @@
   "fix_entity_list_missing": "Give it a name.",
   "fix_entity_label_missing": "Say which answer names the entry.",
   "fix_entity_id_missing": "Say in which question the row is chosen.",
+  "what_entity_inner_repeat": "“{name}” is asked several times, in a repeat. The answers that are saved to this list stand outside of that repeat, so the form would not save any row.",
+  "fix_entity_inner_repeat": "Take these answers together in a calculation next to a question that is saved, for example {example}, and use that calculation here. If each entry is meant to be a row, save answers from that repeat instead.",
   "what_entity_list_unknown": "The form does not write to a shared list called “{list}”.",
   "fix_entity_list_unknown": "Choose another list here, or add this one under “Settings”.",
   "fix_entity_property_on_group": "Take that out of the group.",

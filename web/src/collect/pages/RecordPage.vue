@@ -21,7 +21,7 @@ import { filesOf, inMyLanguage, languageOf, sourceOf } from '../state/answers';
 import { engine, sync, vault } from '../state/app';
 import { formName } from '../state/forms';
 import { useLive } from '../state/live';
-import { recordLine, reviewState, titleOf } from '../state/progress';
+import { recordLine, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // One finished record: how far it has come, what the office says about it, and its answers.
@@ -38,7 +38,6 @@ const handedIn = computed(() => !!r.value && isCode(page.error, 'not_found'));
 const line = computed(
     () => r.value && sync.value && recordLine(r.value, sync.value.progress.get(props.record), sync.value),
 );
-const review = computed(() => r.value && reviewState(r.value));
 
 /** The answers are opened once; they do not change any more. */
 const answers = ref<{ source: Awaited<ReturnType<typeof sourceOf>>; options: SessionOptions } | null>(null);
@@ -118,10 +117,7 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
             <div v-if="r && line" class="a-page">
                 <div class="ui-stack-s">
                     <div>
-                        <StatusChip v-if="r.state === 'sent' && review !== 'sent'" filled :state="review">{{
-                            t(`review_${review}` as 'review_approved')
-                        }}</StatusChip>
-                        <StatusChip v-else filled :state="line.state">{{ line.text }}</StatusChip>
+                        <StatusChip filled :state="line.state">{{ line.text }}</StatusChip>
                     </div>
                     <ProgressBar
                         v-if="line.share !== null"
@@ -129,7 +125,7 @@ const asks = computed(() => r.value?.review === 'has_issues' && !corrected.value
                         :value="line.share"
                         :amount="line.state === 'sending' ? line.note : undefined"
                     />
-                    <p v-if="line.note && line.state !== 'sending' && line.state !== 'attention'">
+                    <p v-if="line.note && line.state !== 'sending' && r.state !== 'attention'">
                         {{ line.note }}
                     </p>
                 </div>

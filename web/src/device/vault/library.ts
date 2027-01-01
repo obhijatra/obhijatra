@@ -7,6 +7,7 @@ import { type Bytes, text } from '../crypto/encoding';
 import { unlessDamaged } from '../each';
 import { exclusively, takeLock } from '../env';
 import { DeviceError } from '../errors';
+import { areLarge } from '../sync/allowed';
 import { type FormAttachment, type FormItem, type ListItem, recipientsOf } from '../sync/messages';
 import { type Context, fetchAllAgain, getMeta, place, pulled } from './context';
 import { type Files, library } from './files';
@@ -28,6 +29,8 @@ export interface FormSummary {
     ready: string | null;
     /** Bytes still to be downloaded for the current version. */
     missing: number;
+    /** These are all in files over 1 MiB, which may have to wait for Wi-Fi; see SyncState.filesHeld. */
+    largeOnly: boolean;
     /** Who can open the records of this form that are finished now. */
     sealing: Sealing;
     /**
@@ -371,14 +374,16 @@ export class Library {
             }
         }
         const { id, ...rest } = item;
-        let missing = 0;
-        for (const f of neededFiles(rest)) if (!have.has(await this.files.idFor(f.sha256))) missing += f.size;
+        const missing: number[] = [];
+        for (const f of neededFiles(rest))
+            if (!have.has(await this.files.idFor(f.sha256))) missing.push(f.size);
         const { sealing, asked, question } = await this.howSealed(rest);
         return {
             id,
             item: rest,
             ready,
-            missing,
+            missing: missing.reduce((sum, size) => sum + size, 0),
+            largeOnly: areLarge(missing),
             sealing,
             sealingQuestion: question,
             sealingChange: ['first', 'keys', 'opened'].includes(question) ? asked : null,

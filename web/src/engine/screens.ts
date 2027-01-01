@@ -92,7 +92,8 @@ export class Screens {
     private readonly open = computed(() => new Set<Page>(this.pages.value));
     readonly page = computed(() => {
         const at = this.at.value;
-        if (!at || (at.visible && this.possible.value.includes(at))) return at;
+        // Whether it is still there comes first: what is in an entry that was taken out can say nothing any more.
+        if (!at || (this.possible.value.includes(at) && at.visible)) return at;
         return this.closestTo(at);
     });
     readonly questions = computed(() => questionsIn(this.nodes));
@@ -148,7 +149,7 @@ export class Screens {
         if (at < 0) {
             for (const node of gone.trail.slice().reverse()) {
                 const page = node.kind === 'repeat' ? this.made.get(node) : undefined;
-                if (page?.visible && all.includes(page)) return page;
+                if (page && all.includes(page) && page.visible) return page;
             }
         }
         return (

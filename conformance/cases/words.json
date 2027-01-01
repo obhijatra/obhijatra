@@ -1,0 +1,79 @@
+{
+  "form": "words.xml",
+  "cases": [
+    {
+      "name": "the words of a choice follow the language, in every entry",
+      "steps": [
+        {
+          "set": {
+            "/data/name": "Asha",
+            "/data/crop": "rice",
+            "/data/plot[1]/grown": "jute"
+          }
+        },
+        { "add": "/data/plot" },
+        { "set": { "/data/plot[2]/grown": "rice" } },
+        {
+          "expect": {
+            "/data/said": { "value": "Rice" },
+            "/data/plot[1]/in_words": { "value": "Jute" },
+            "/data/shown": { "label": "Asha grows Rice." }
+          }
+        },
+        { "language": "বাংলা (bn)" },
+        {
+          "expect": {
+            "/data/crop": { "value": "rice", "choiceLabels": ["ধান", "পাট"] },
+            "/data/said": { "value": "ধান" },
+            "/data/plot[1]/in_words": { "value": "পাট" },
+            "/data/plot[2]/in_words": { "value": "ধান" },
+            "/data/shown": { "label": "Asha চাষ করেন ধান।" }
+          }
+        },
+        { "set": { "/data/crop": "jute" } },
+        { "expect": { "/data/said": { "value": "পাট" } } },
+        {
+          "finalise": "ok",
+          "record": { "/data/said": "পাট", "/data/plot[2]/in_words": "ধান" }
+        }
+      ]
+    },
+    {
+      "name": "so do the texts of the form in a calculation, also in a draft that is opened again",
+      "steps": [
+        { "set": { "/data/name": "Asha" } },
+        {
+          "expect": {
+            "/data/asked": { "value": "Name" },
+            "/data/line": { "value": "Name: Asha" }
+          }
+        },
+        { "language": "বাংলা (bn)" },
+        {
+          "expect": {
+            "/data/asked": { "value": "নাম" },
+            "/data/line": { "value": "নাম: Asha" }
+          }
+        },
+        { "reopen": true },
+        {
+          "expect": {
+            "/data/asked": { "value": "নাম" },
+            "/data/line": { "value": "নাম: Asha" }
+          }
+        },
+        { "language": "English (en)" },
+        {
+          "expect": {
+            "/data/asked": { "value": "Name" },
+            "/data/line": { "value": "Name: Asha" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/asked": "Name", "/data/line": "Name: Asha" }
+        }
+      ]
+    }
+  ]
+}

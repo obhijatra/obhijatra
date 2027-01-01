@@ -6,8 +6,10 @@
 import { beforeEach, expect, test } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { useCode } from '@/console/areas/builder/choices/code';
+import { checkForm } from '@/console/areas/builder/checks';
 import { createEditor, type Editor, editorKey } from '@/console/areas/builder/editor';
 import { listsOf } from '@/console/areas/builder/model/choices';
+import { placeOfWritten } from '@/console/areas/builder/model/entities';
 import type { FormulaProblem } from '@/console/areas/builder/model/formulas';
 import { outlineOf } from '@/console/areas/builder/model/outline';
 import { located } from '@/console/areas/builder/model/problems';
@@ -22,6 +24,7 @@ import {
     someOf,
     wordsOf,
 } from '@/console/areas/builder/problemWords';
+import { unsaid } from '@/console/areas/builder/question/opened';
 import { type Session, sessionKey } from '@/console/areas/builder/session';
 import { c, s } from '@/console/areas/builder/words';
 import { draftWords, f } from '@/console/areas/forms/words';
@@ -116,6 +119,7 @@ test('A mistake in a formula says what to write instead', async () => {
             'other_repeat',
             'brackets_in_repeat',
             'brackets_two_answers',
+            'brackets_with_itself',
             'answers_compared',
             'not_in_repeat',
             'selected_number',
@@ -125,7 +129,45 @@ test('A mistake in a formula says what to write instead', async () => {
             expect(said(code)).toContain('sum(${amount})');
             expect(said(code)).not.toContain('problem_');
         }
+        const other = '${item}[g/name = current()/../g/name]';
+        const unclear = said('brackets_with_itself_unclear', { example: undefined, other });
+        expect(unclear).toContain(other);
+        // Behind a repeat they lead to the wrong answers.
+        expect(unclear).toMatch(/“\.”.*“\.\.\/”/);
+        expect(unclear).not.toContain('sum(${amount})');
     }
+});
+
+test('A shared list that would get no row is put right in its field', () => {
+    const form = book(
+        sheet('survey', 'type | name | label | save_to', [
+            ['begin_repeat', 'house', 'House'],
+            ['text', 'head', 'Who is the head?', 'head'],
+            ['begin_repeat', 'member', 'Member'],
+            ['integer', 'age', 'Age'],
+            ['end_repeat'],
+            ['end_repeat'],
+        ]),
+        sheet('entities', 'list_name | label | create_if', [['houses', '${head}', '${age} > 3']]),
+    );
+    // As the converter says it, see the sample form "entity_inner_repeat".
+    const args = {
+        list: 'houses',
+        column: 'create_if',
+        name: 'age',
+        repeat: 'member',
+        example: 'sum(${age})',
+    };
+    const at = { sheet: 'entities', row: 2, column: 'create_if', cell: 'C2' };
+    const said = problem('entity_inner_repeat', args, at);
+    const found = [...located(form, [said])];
+    expect(found[0]!.spot).toMatchObject({ role: 'entities', key: 'create_if' });
+    expect(placeName(form, found[0]!.spot, at, null, () => undefined as never)).toBe(s('place_lists'));
+    const place = placeOfWritten(form, 'houses');
+    expect(sentenceOf(found[0]!.problem)).toContain('for example sum(${age})');
+    // Only the converter knows whether the row finds a place, so it is said beside what the field finds by itself.
+    expect(unsaid(found, '${age} > 3', form, place, 'create_if')).toEqual(found);
+    expect(checkForm(form, [said])).toEqual([]);
 });
 
 test('What is asked inside a group decides neither about showing it nor about how often it comes', async () => {

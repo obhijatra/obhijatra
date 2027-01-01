@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>The area while it is walked</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="walked" version="1">
+          <plot jr:template="">
+            <owner/>
+            <corner jr:template="">
+              <gps/>
+              <so_far/>
+              <area/>
+              <way/>
+            </corner>
+            <corner>
+              <gps/>
+              <so_far/>
+              <area/>
+              <way/>
+            </corner>
+            <whole/>
+            <gate/>
+            <to_gate/>
+            <round/>
+          </plot>
+          <plot>
+            <owner/>
+            <corner>
+              <gps/>
+              <so_far/>
+              <area/>
+              <way/>
+            </corner>
+            <whole/>
+            <gate/>
+            <to_gate/>
+            <round/>
+          </plot>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/plot/owner" type="string"/>
+      <bind nodeset="/data/plot/corner/gps" type="geopoint"/>
+      <bind nodeset="/data/plot/corner/so_far" type="string" calculate="round(enclosed-area( ../../corner /gps), 0)"/>
+      <bind nodeset="/data/plot/corner/area" type="string" calculate="round(area( ../../corner /gps), 0)"/>
+      <bind nodeset="/data/plot/corner/way" type="string" calculate="round(distance( ../../corner /gps), 0)"/>
+      <bind nodeset="/data/plot/whole" type="string" calculate="round(enclosed-area( ../corner/gps ), 0)"/>
+      <bind nodeset="/data/plot/gate" type="geopoint"/>
+      <bind nodeset="/data/plot/to_gate" type="string" calculate="round(distance( ../corner[position() = 1]/gps ,  ../gate ), 0)"/>
+      <bind nodeset="/data/plot/round" type="string" calculate="round(distance( ../corner[position() = 2]/gps ,  ../gate ,  ../corner[position() = 2]/gps ), 0)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/plot">
+      <label>Plot</label>
+      <repeat nodeset="/data/plot">
+        <input ref="/data/plot/owner">
+          <label>Owner</label>
+        </input>
+        <group ref="/data/plot/corner">
+          <label>Corner</label>
+          <repeat nodeset="/data/plot/corner">
+            <input ref="/data/plot/corner/gps">
+              <label>Place</label>
+            </input>
+          </repeat>
+        </group>
+        <input ref="/data/plot/gate">
+          <label>Gate</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import type { Policy } from '@/device';
 import { engine } from './app';
 
@@ -14,15 +14,8 @@ export const swipe = ref(false);
 /** Large files are to wait for Wi-Fi: the organisation says so, or the person. */
 export const wifiOnly = ref(false);
 
-/** What kind of line there is. Only browsers on Android say it. */
-const line = (navigator as { connection?: EventTarget & { type?: string } }).connection;
-export const knowsLine = line?.type !== undefined;
-const mobile = ref(false);
-const look = () => (mobile.value = line?.type === 'cellular');
-look();
-line?.addEventListener('change', look);
-/** Large files are waiting for Wi-Fi now. */
-export const filesHeld = computed(() => wifiOnly.value && mobile.value);
+/** The browser says what kind of line there is. Only those on Android do. */
+export const knowsLine = (navigator as { connection?: { type?: string } }).connection?.type !== undefined;
 
 watch(
     engine,

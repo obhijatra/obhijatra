@@ -1,0 +1,111 @@
+{
+  "form": "only-once.xml",
+  "cases": [
+    {
+      "name": "an answer that another entry has already is not accepted, and a corrected one is",
+      "steps": [
+        {
+          "set": {
+            "/data/field[1]/number": "007"
+          }
+        },
+        {
+          "add": "/data/field"
+        },
+        {
+          "set": {
+            "/data/field[2]/number": "007"
+          }
+        },
+        {
+          "expect": {
+            "/data/field[2]/number": {
+              "problem": "constraint"
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/field[2]/number": "7"
+          }
+        },
+        {
+          "expect": {
+            "/data/field[2]/number": {
+              "problem": null
+            }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/field[2]/number": "7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the same within the own household only",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/person[1]/born": 1990
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[1]/pname": "Asha"
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/born": 1990
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/pname": "Asha"
+          }
+        },
+        {
+          "add": "/data/hh"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[1]/born": 1990
+          }
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[1]/pname": "Asha"
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/pname": {
+              "problem": "constraint"
+            },
+            "/data/hh[2]/person[1]/pname": {
+              "problem": null
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/born": 2015
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/pname": {
+              "problem": null
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
