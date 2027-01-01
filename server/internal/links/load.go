@@ -110,12 +110,12 @@ type unused struct {
 	mu    sync.Mutex
 	files map[string]*chain.Element // by link and fingerprint
 	order *chain.List               // the one that goes next at the front
-	by    map[string]heap           // for each of unusedFile.keys, with those that are still coming
+	by    map[string]heap           // for each of unusedFile.places, with those that are still coming
 	lie   int64                     // bytes of those that are on the disk
 	last  int64                     // what the clock said
-	// room is how much the disk would have without these files, and since when that is known. It is not lowered for
-	// a day, or it would shrink under the feet of those who have begun (see take).
-	room, since int64
+	// spent is how much of the disk records have taken since then. For the bounds it still counts as room for a
+	// while, or they would shrink under the feet of those who have begun.
+	spent, since int64
 }
 
 type (
@@ -123,32 +123,39 @@ type (
 	// unusedFile is one of them, or one that is coming. The network is the one that sent it first.
 	unusedFile struct {
 		link, network, sha string
+		stored             string // the fingerprint under which it lies on the disk
 		size, at           int64
 	}
+	// room is how much of the disk the files of strangers may take in all, and how much a single record may bring: by
+	// this link, and by any.
+	room struct{ disk, record, largest int64 }
 )
 
 const (
 	// unusedFor is an hour longer than files stay, because site.CleanFiles looks once an hour.
 	unusedFor = 25 * time.Hour
+	// unusedRest is how long they stay at least, for records that come over a slow line.
+	unusedRest = 2 * time.Hour
 	// Small files fill no disk, but each needs a place in its directory and in this account.
-	mostOfAll, mostOfLink, shareOfNetwork = 50_000, 10_000, 2_000
+	mostOfAll, mostOfLink = 100_000, 50_000
 )
 
 func newUnused(c clock.Clock) *unused {
 	return &unused{clock: c, files: map[string]*chain.Element{}, order: chain.New(), by: map[string]heap{}}
 }
 
-// take takes room for a file before it comes in, or says no if there are too many already. Whoever asked says with
-// end what became of the file. free is how much room the disk has, and record how much a single record may bring.
+// take takes room for a file before it comes in, or says no if there is none. Whoever asked says with end what
+// became of the file, and deletes those that had to make way.
 //
-// All such files together may have a third of the room that the disk would have without them, and those of one link
-// half of that. One network gets no more than half of either, so one stranger alone cannot take it from everybody
-// else; and when half of what a link may have is gone, a network gets only a fifth of it.
+// All such files together may have half of the room that they could take, and those of one link half of that. One
+// network gets no more than half of either, so what comes from one address never keeps those at another address from
+// sending.
 //
 // rest is how much the same record still brings after this file. Room for the first is given only where the others
-// would fit as well. So of many who send at the same moment, the one who got room last can always finish, and then
-// gives all of it back. Otherwise everybody could have sent half and wait for the others.
-func (u *unused) take(f unusedFile, rest, free, record int64) (took, ok bool) {
+// would fit as well. So of many who send at the same moment the one who got room last can go on to the end, and then
+// gives all of it back. Otherwise everybody could have sent half and wait for the others. Some never come back, and
+// some never meant to send a record: when there is no room, their files make way after a while.
+func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []unusedFile) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	now := u.now()
@@ -156,24 +163,45 @@ func (u *unused) take(f unusedFile, rest, free, record int64) (took, ok bool) {
 		u.drop(e)
 	}
 	if u.files[f.link+f.sha] != nil {
-		return false, true // the same one again, because the answer was lost
+		return false, true, nil // the same one again, because the answer was lost
 	}
-	if room := free + u.lie; room > u.room || now-u.since >= unusedFor.Milliseconds() {
-		u.room, u.since = room, now
+	if now < u.since || now-u.since >= unusedRest.Milliseconds() {
+		u.spent, u.since = 0, now
 	}
-	all, link := heap{mostOfAll, max(u.room/3, 2*record)}, heap{mostOfLink, max(u.room/6, 2*record)}
-	share := heap{shareOfNetwork, max(u.room/30, record)}
-	comes := max(f.size, min(f.size+rest, record))
-	fits := func(key string, most heap) bool {
-		has := u.by[key]
-		return has.files < most.files && has.bytes+comes <= most.bytes
+	disk := r.disk + u.lie + u.spent
+	all := heap{mostOfAll, max(disk/2, 2*r.largest)}
+	link := heap{mostOfLink, max(disk/4, 2*r.record)}
+	most := [...]heap{all, link, all.half(), link.half()}
+	comes := max(f.size, min(f.size+rest, r.record))
+	var has [len(most)]heap
+	for i, key := range f.places() {
+		has[i] = u.by[key]
 	}
-	k := f.keys()
-	if !fits(k.all, all) || !fits(k.link, link) || !fits(k.network, all.half()) || !fits(k.link, link.half()) && !fits(k.here, share) {
-		return false, false
+	full := func(i int) bool { return has[i].files >= most[i].files || has[i].bytes+comes > most[i].bytes }
+	var old []*chain.Element
+	for e := u.order.Front(); full(0) || full(1) || full(2) || full(3); e = e.Next() {
+		if e == nil || now-e.Value.(*unusedFile).at < unusedRest.Milliseconds() {
+			return false, false, nil
+		}
+		one := e.Value.(*unusedFile)
+		link, network := one.link == f.link, one.network == f.network
+		shares := [len(most)]bool{true, link, network, link && network} // as in places
+		if !full(0) && !(link && full(1)) && !(network && full(2)) && !(link && network && full(3)) {
+			continue
+		}
+		old = append(old, e)
+		for i, yes := range shares {
+			if yes {
+				has[i] = heap{has[i].files - 1, has[i].bytes - one.size}
+			}
+		}
+	}
+	for _, e := range old {
+		gone = append(gone, *e.Value.(*unusedFile))
+		u.drop(e)
 	}
 	u.count(f, 1)
-	return true, true
+	return true, true, gone
 }
 
 func (h heap) half() heap { return heap{h.files / 2, h.bytes / 2} }
@@ -193,7 +221,7 @@ func (u *unused) end(f unusedFile, took, stored bool) {
 		e.Value.(*unusedFile).at = u.now()
 		u.order.MoveToBack(e)
 	default:
-		if !took { // a record has used it while it came once more
+		if !took { // a record has used it while it came once more, or it could not be deleted
 			u.count(f, 1)
 		}
 		f.at = u.now()
@@ -208,6 +236,7 @@ func (u *unused) used(link, sha string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if e := u.files[link+sha]; e != nil {
+		u.spent += e.Value.(*unusedFile).size
 		u.drop(e)
 	}
 }
@@ -218,7 +247,7 @@ func (u *unused) now() int64 {
 	for e := u.order.Back(); now < u.last && e != nil && e.Value.(*unusedFile).at > now; e = e.Prev() {
 		e.Value.(*unusedFile).at = now
 	}
-	u.last, u.since = now, min(u.since, now)
+	u.last = now
 	return now
 }
 
@@ -230,15 +259,12 @@ func (u *unused) drop(e *chain.Element) {
 }
 
 // places are where a file counts: in all, for its link, for its network, and for its network by this link.
-type places struct{ all, link, network, here string }
-
-func (f unusedFile) keys() places {
-	return places{"", "l" + f.link, "n" + f.network, "h" + f.link + "|" + f.network}
+func (f unusedFile) places() [4]string {
+	return [4]string{"", "l" + f.link, "n" + f.network, "h" + f.link + "|" + f.network}
 }
 
 func (u *unused) count(f unusedFile, sign int64) {
-	k := f.keys()
-	for _, key := range []string{k.all, k.link, k.network, k.here} {
+	for _, key := range f.places() {
 		now := heap{u.by[key].files + sign, u.by[key].bytes + sign*f.size}
 		if u.by[key] = now; now.files == 0 {
 			delete(u.by, key)

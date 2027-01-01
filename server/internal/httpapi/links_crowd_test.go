@@ -244,7 +244,6 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	if got := v.send(v.fill("Asha")); got != "accepted" {
 		t.Error("a record without files:", got)
 	}
-	// A day later they are deleted. Those that came once more meanwhile are not, and still count.
 	hours := func(n int) {
 		t.Helper()
 		for range n {
@@ -255,31 +254,43 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 		}
 		v.mustOpen()
 	}
-	hours(2)
-	for _, file := range first {
-		if got := v.put(&file); got != "" {
-			t.Error("once more:", got)
+	lie := func(want ...bool) {
+		t.Helper()
+		for i, file := range first {
+			if s.Blobs.Has(hashOf(file.plain)) != want[i] {
+				t.Errorf("file %d is on the disk: %v", i, !want[i])
+			}
 		}
 	}
-	hours(24)
-	for i := 50; i < 50+n-1-len(first); i++ {
-		if got := put(i); got != "" {
-			t.Error("a day later:", i, got)
-		}
+	// Those that nobody has sent again for two hours make way, but only for what needs the room.
+	hours(1)
+	if got := v.put(&first[0]); got != "" {
+		t.Error("once more:", got)
 	}
-	if got := put(99); got != "disk_full" {
-		t.Error("more than before:", got)
+	if got := put(50); got != "disk_full" {
+		t.Error("after an hour:", got)
 	}
-	// And when they count no more, they are gone.
-	hours(2)
-	for i, file := range first {
-		if s.Blobs.Has(hashOf(file.plain)) {
-			t.Error("still on the disk:", i)
-		}
+	hours(1)
+	lie(true, true, true, true)
+	if got := put(50); got != "" {
+		t.Error("after two hours:", got)
 	}
-	if got := put(99); got != "" {
-		t.Error("when they are gone:", got)
+	lie(true, false, true, true)
+	// Who comes too late with the record hears which file is missing, and sends it again.
+	instance = "uuid:" + id.New()
+	late := strings.Replace(visitXML(instance, "Karim", first[1].name, "", "1"), `id="visit"`, `id="`+v.open.Form.ID+`"`, 1)
+	if got := v.send(v.pack(instance, late, first[1])); got != "files_missing" {
+		t.Error("a record whose file is gone:", got)
 	}
+	if got := v.put(&first[1]); got != "" {
+		t.Error("the missing file:", got)
+	}
+	if got := v.send(v.pack(instance, late, first[1])); got != "accepted" {
+		t.Error("the record with it:", got)
+	}
+	// What a record has stays, and the rest goes after a day at the latest.
+	hours(26)
+	lie(false, true, false, false)
 }
 
 // What a record has taken counts no more, so a busy link goes on for as long as the disk has room.

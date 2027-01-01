@@ -319,11 +319,14 @@ func (s *Service) fast(key string, burst, perHour, n float64) error {
 // room says whether there is room on the disk for what strangers send. They have to stop earlier than devices
 // and people with an account.
 func (s *Service) roomLeft() error {
-	if free, known := s.Site.FreeSpace(); known && free < 2*s.Site.Config.KeepFree {
+	if free, known := s.Site.FreeSpace(); known && free < s.stopAt() {
 		return errDisk
 	}
 	return s.Site.Room()
 }
+
+// stopAt is how much of the disk must be free for strangers to send anything.
+func (s *Service) stopAt() int64 { return 2 * s.Site.Config.KeepFree }
 
 // body reads a request in JSON, strictly. The error never says what stands in it.
 func body(w http.ResponseWriter, r *http.Request, v *visit, most int64, into any) error {

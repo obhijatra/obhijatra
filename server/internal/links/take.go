@@ -83,24 +83,24 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err := room.grow(loadFile); err != nil {
 		return err
 	}
-	free, known := s.Site.FreeSpace()
-	if !known {
-		free = 20 << 30
+	// Whoever hangs up when all of it has arrived finds the file here when they come back.
+	ctx := context.WithoutCancel(r.Context())
+	coming := unusedFile{link: v.link.ID, network: v.network, sha: sha, size: max(r.ContentLength, smallFile)}
+	// Enough for as many records as may come, with a few photographs each.
+	pace, perHour := "bytes|"+v.link.ID+"|"+v.network, float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
+	if err := s.fast(pace, perHour, perHour, float64(coming.size)); err != nil {
+		return err
 	}
-	coming := unusedFile{link: v.link.ID, network: v.network, sha: sha, size: r.ContentLength}
-	took, ok := s.unused.take(coming, rest, free, sealedLimit(limits.Record))
+	took, ok, gone := s.unused.take(coming, rest, s.roomFor(limits))
 	if !ok {
+		s.pace.Give(pace, float64(coming.size))
 		return errRoom
 	}
 	stored := false
 	defer func() { s.unused.end(coming, took, stored) }()
-	// Enough for as many records as may come, with a few photographs each. A file that had no room does not count.
-	perHour := float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
-	if err := s.fast("bytes|"+v.link.ID+"|"+v.network, perHour, perHour, float64(max(r.ContentLength, smallFile))); err != nil {
+	if err := s.makeWay(ctx, gone); err != nil {
 		return err
 	}
-	// Whoever hangs up when all of it has arrived finds the file here when they come back.
-	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}
 	out := receipt{Link: v.link.ID, Sealed: sha, SealedSize: r.ContentLength}
 	file, limit := &whole{in: in, sha: sha}, limits.File
@@ -128,11 +128,34 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	case err != nil:
 		return err
 	}
-	stored = true
+	coming.stored, stored = out.SHA, true
 	out.Until = s.Site.Clock.Ms() + receiptLife.Milliseconds()
 	return answer(w, struct {
 		Receipt string `json:"receipt"`
 	}{s.paper("receipt", out)})
+}
+
+// roomFor is how much of the disk the files of strangers may take. Where the server does not look after its disk, a
+// small one is assumed.
+func (s *Service) roomFor(l limitsOut) room {
+	disk := int64(20 << 30)
+	if free, known := s.Site.FreeSpace(); known {
+		disk = max(free-s.stopAt(), 0)
+	}
+	return room{disk: disk, record: sealedLimit(l.Record), largest: sealedLimit(max(s.Site.Settings().Policy.MaxFileBytes, maxRecord))}
+}
+
+// makeWay deletes files that no record has used for a while. What cannot be deleted goes back on the account.
+func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
+	for _, f := range old {
+		if err == nil {
+			_, err = s.Site.RemoveFileAfter(ctx, f.stored, unusedRest)
+		}
+		if err != nil {
+			s.unused.end(f, false, true)
+		}
+	}
+	return err
 }
 
 // arriving is the sealed file as it comes.

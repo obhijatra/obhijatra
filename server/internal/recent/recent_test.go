@@ -43,4 +43,8 @@ func TestPaceGivesBackWithTime(t *testing.T) {
 	take("a", 2, false, 119_999)
 	now = now.Add(-time.Hour) // a clock that is set back gives nothing and takes nothing
 	take("a", 1, false, 59_999)
+	p.Give("a", 2)
+	take("a", 2, true, 0)
+	p.Give("b", 5) // never more than all of it
+	take("b", 4, false, 60_001)
 }
