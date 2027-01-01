@@ -365,8 +365,14 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     return page;
 }
 
-/** What a page says of one of its files that did not arrive. */
-const CUT_OFF = /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /;
+/** What a page, or Firefox for its service worker, says of one of its files that did not arrive. */
+const CUT_OFF = new RegExp(
+    [
+        '^TypeError: error loading dynamically imported module',
+        '^Error: Unable to preload CSS for ',
+        '^\\[JavaScript Error: "Failed to load ‘http://localhost:\\d+/assets/[^’]+’\\. A ServiceWorker intercepted the request',
+    ].join('|'),
+);
 
 /**
  * When a test opens another address while a page still fetches one of its files, Firefox cuts that off, and the

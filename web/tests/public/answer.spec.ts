@@ -277,7 +277,7 @@ test('the form in a frame of another website', async ({ office, open, site }) =>
     await page.route(`http://localhost:${port}/village.html`, (route) =>
         route.fulfill({
             contentType: 'text/html',
-            body: `<h1>Our village</h1><iframe title="Form" width="380" height="700" src="${site.url}${link.address}"></iframe>`,
+            body: `<!DOCTYPE html><title>Our village</title><h1>Our village</h1><iframe title="Form" width="380" height="700" src="${site.url}${link.address}"></iframe>`,
         }),
     );
     await page.goto(`http://localhost:${port}/village.html`);

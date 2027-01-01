@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { randomBytes } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import {
     answer,
     discard,
@@ -47,6 +48,17 @@ test('answers given without a connection wait, sealed, and arrive once', async (
     line.close();
 });
 
+/**
+ * A new tab that has no connection. It is there before the cut: in a tab whose first address did not arrive,
+ * Firefox shows a page of its own, and that one can push the form aside.
+ */
+async function cutBehind(first: Page, line: Line): Promise<Page> {
+    const page = await first.context().newPage();
+    line.cut();
+    await first.close();
+    return page;
+}
+
 test('a form that was opened before opens again without a connection', async ({ office, open, site }) => {
     const line = await Line.to(site);
     const link = await PublicLink.make(office);
@@ -56,9 +68,7 @@ test('a form that was opened before opens again without a connection', async ({ 
     await next(first);
     await ready(first);
     await saved(first, 'Rahima Khatun');
-    line.cut();
-    const page = await first.context().newPage();
-    await first.close();
+    const page = await cutBehind(first, line);
     await page.goto(link.address);
     await expect(page.getByText('No connection. You can fill in the form all the same.')).toBeVisible();
     await page.getByRole('button', { name: 'Start a new one' }).click();
@@ -299,9 +309,7 @@ test('without a connection a form whose time is over does not begin', async ({ o
     const first = await open(null, link.address, {}, line);
     await start(first);
     await ready(first);
-    line.cut();
-    const page = await first.context().newPage();
-    await first.close();
+    const page = await cutBehind(first, line);
     await page.clock.install({ time: Date.now() + 7_200_000 });
     await page.goto(link.address);
     await expect(page.getByText('This form is closed')).toBeVisible();
