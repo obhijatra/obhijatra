@@ -26,6 +26,8 @@ async function show(delay: number) {
         const el = control();
         if (!el || !props.text) return;
         hangFrom(el);
+        // The mouse may have gone without a word, when the text closed under it.
+        pointed.value &&= [el, panel.value].some((x) => x?.matches(':hover'));
         open.value = true;
         await nextTick();
         if (!props.repeatsName) el.setAttribute('aria-describedby', id);

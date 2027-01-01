@@ -36,6 +36,7 @@ vi.mock('@/publicform/server', async (original) => {
             if (closed) throw no(closed);
             return opening;
         };
+        solve = async () => 'earned';
         file = async () => new Blob(['<form/>']);
         upload = async (sha: string) => {
             if (office.refuses?.[0] === 'no_connection') throw no(office.refuses);
@@ -273,6 +274,50 @@ test('an answer of the server is shown although another look has begun, and stay
     office.line = Promise.resolve();
     await tab.look();
     expect([tab.page.stage, tab.page.offline]).toEqual(['problem', false]);
+});
+
+test('the sum that somebody is solving stays when the server answers another look, and so does the pass for it', async () => {
+    const sum = (ticket: string) => opens({ mode: 'open', pass: '', sum: { a: 3, b: 1, ticket } });
+    for (const keeps of [true, false]) {
+        office.closed = ['no_connection', 0];
+        if (!keeps) vi.stubGlobal('indexedDB', undefined);
+        const tab = await reload();
+        expect(tab.store !== null).toBe(keeps);
+        office.closed = null;
+        sum('first');
+        const old = await slowLook(tab);
+        sum('second');
+        const [late, last] = [await slowLook(tab), await slowLook(tab)];
+        old.end();
+        await old.look;
+        expect([tab.page.stage, tab.sumHere()?.sum.ticket]).toEqual(['door', 'first']);
+        late.end();
+        await late.look;
+        expect(tab.sumHere()?.sum.ticket).toBe('first');
+        await tab.solve(tab.sumHere()!, 4);
+        expect(tab.sumHere()).toBeNull();
+        last.end();
+        await last.look;
+        expect([tab.page.stage, tab.page.pass, tab.sumHere()]).toEqual(['door', 'earned', null]);
+        office.line = Promise.resolve();
+    }
+});
+
+test('what an older look hears does not take the place of what a newer one has heard', async () => {
+    const tab = await visit();
+    const old = await slowLook(tab);
+    office.closed = ['link_closed', 410, {}];
+    office.line = Promise.resolve();
+    await tab.look();
+    expect([tab.page.stage, tab.page.problem?.code]).toEqual(['problem', 'link_closed']);
+    office.closed = null;
+    old.end();
+    await old.look;
+    expect([tab.page.stage, tab.page.problem?.code, tab.page.looking]).toEqual([
+        'problem',
+        'link_closed',
+        false,
+    ]);
 });
 
 test('whoever goes on is not held up by another look at the link, nor thrown out of the form by it', async () => {

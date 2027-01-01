@@ -117,6 +117,8 @@ export interface Way {
     onProgress?(sent: number): void;
     /** All of it has left: the server may have it, even if no answer comes. */
     onLeft?(): void;
+    /** So many bytes of files the same record brings after this one. The server begins only what has room as a whole. */
+    readonly rest?: number;
 }
 
 /** One link, as the server knows it. */
@@ -174,7 +176,7 @@ export class Server {
         pass: string,
         body: Blob,
         patience: number,
-        { stop, onProgress, onLeft }: Way,
+        { stop, onProgress, onLeft, rest }: Way,
     ): Promise<unknown> {
         return new Promise((done, failed) => {
             const x = new XMLHttpRequest();
@@ -191,6 +193,7 @@ export class Server {
             x.open(method, `/public/v1/${path}`);
             x.setRequestHeader('Authorization', `Link ${this.token}`);
             x.setRequestHeader('Obhijatra-Pass', pass);
+            if (rest) x.setRequestHeader('Obhijatra-Rest', `${rest}`);
             x.upload.addEventListener('progress', (e) => {
                 within(2 * PATIENCE);
                 onProgress?.(e.loaded);

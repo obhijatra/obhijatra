@@ -41,7 +41,7 @@ Each request names the token in a header, never in the address: `Authorization: 
 
 A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking cannot. A link also takes nothing while its form is not open or its project is archived. A shared list cannot be deleted while a link that was not revoked is for its people, unless the form of that link was deleted.
 
-Every limit for an address and an hour is for one link, so what somebody does with one link uses up nothing of another. Only what is on its way at one moment counts for an address across all links: at most 32 files at a time, and 64 MiB for records. Whoever comes later gets `busy` and tries again. Besides its records, an address may in an hour open the form with all its files, try a sum and try to send four times as often as `per_hour` says, and 40 times in any case. It may send as many bytes as `per_hour` records of 10 MiB have, and never less than two of the largest records.
+Every limit for an address and an hour is for one link, so what somebody does with one link uses up nothing of another. Two things count for an address across all links. One is what is on its way at one moment: at most 32 files at a time, and 64 MiB for records. Whoever comes later gets `busy` and tries again. The other is files that no record has used yet, see section 5. Besides its records, an address may in an hour open the form with all its files, try a sum and try to send four times as often as `per_hour` says, and 40 times in any case. It may send as many bytes as `per_hour` records of 10 MiB have, and never less than two of the largest records.
 
 ## 3. Opening
 
@@ -99,7 +99,9 @@ The browser makes the content of [crypto-v1.md](crypto-v1.md), section 3 (`obhij
 
 Each file first, then the record. Both need the header `Obhijatra-Pass: <pass>`.
 
-`PUT /public/v1/files/<sha256 of the sealed file>` with the sealed bytes answers `{ "receipt": "…" }`. The server keeps such a file for a day. Sending it again does no harm. It takes no files that no record can follow: a link that is full answers `link_full`, and one that its person has used `already_answered`. The record may have arrived all the same, and only the answer got lost. So the browser then sends the record with an empty text for each such receipt, and goes by the answer to that.
+`PUT /public/v1/files/<sha256 of the sealed file>` with the sealed bytes answers `{ "receipt": "…" }`. The server keeps such a file for a day. Sending it again does no harm. The header `Obhijatra-Rest: <bytes>` says how many bytes of files the same record brings after this one, 0 if it is missing. The server takes no files that no record can follow: a link that is full answers `link_full`, and one that its person has used `already_answered`. The record may have arrived all the same, and only the answer got lost. So the browser then sends the record with an empty text for each such receipt, and goes by the answer to that.
+
+Files that no record has used yet may take up only a part of the disk: a third of the room that would be free without them, half of that for one link, and half of either for one network address. When half of what a link may have is gone, an address gets no more than a fifth of it. There are also at most 50,000 such files, 10,000 by one link, and 2,000 from one address once the link has 5,000. Two of the largest records always fit. The server takes a file only where the rest of its record would fit as well, so of many who send at the same moment some get through completely, and the others get `disk_full` and try again.
 
 `POST /public/v1/records`
 

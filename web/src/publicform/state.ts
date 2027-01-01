@@ -134,7 +134,14 @@ export async function look(): Promise<void> {
     if (spoke ? mine < heard : mine !== looks || heard !== before) return;
     if (spoke) heard = mine;
     // Somebody has opened the form meanwhile, and nothing takes it from the screen again.
-    if (!page.task) Object.assign(page, found);
+    if (page.task) return;
+    // Nor is the sum changed that somebody is solving, and a pass that somebody has earned is not taken back.
+    if (page.stage === 'door' && found.stage === 'door') {
+        const sum = page.opening?.sum;
+        if (sum && found.opening?.sum) found.opening = { ...found.opening, sum };
+        found.pass ||= page.pass;
+    }
+    Object.assign(page, found);
 }
 
 /** What the page shows then, and whether the server has said anything. */

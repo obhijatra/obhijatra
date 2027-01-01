@@ -210,6 +210,24 @@ test('table: "Show more" adds rows and hides itself at the end', async ({ browse
     await page.context().close();
 });
 
+test('table: on a phone the rows in view stay where they are when the list gets long', async ({
+    browser,
+}) => {
+    const page = await open(browser, 'data', { size: 'phone' });
+    const rows = page.getByRole('list', { name: 'Records' }).getByRole('listitem');
+    await expect(rows).toHaveCount(25);
+    const top = () => rows.nth(24).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const more = page.getByRole('button', { name: 'Show more' });
+    await more.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const before = await top();
+    await more.press('Enter');
+    await expect(rows).toHaveCount(50);
+    await page.waitForTimeout(100);
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+    await page.context().close();
+});
+
 test('table: a press on a row opens it, a press on its menu does not', async ({ browser }) => {
     const page = await open(browser, 'data');
     await page.getByRole('button', { name: 'More options: HH-1238' }).click();
@@ -308,6 +326,15 @@ test('tooltip: one that the keyboard has opened covers nothing for the mouse', a
     await page.waitForTimeout(100);
     await expect(tip).toBeVisible();
     expect(await inTheWay()).toBe(true);
+
+    // When it closes under the mouse, and the mouse then goes elsewhere, it covers nothing any more.
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(tip).toBeVisible();
+    expect(await inTheWay()).toBe(false);
     await page.context().close();
 });
 

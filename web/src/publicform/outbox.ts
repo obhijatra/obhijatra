@@ -323,9 +323,11 @@ export class Outbox {
         // The browser has lost it, and without it the record is not what its person sent.
         if (!bytes) throw new Refusal('record_lost', 410);
         const before = parcel.sent;
+        const others = row.files.filter((f) => !f.receipt && f.sha256 !== sha256);
         try {
             const receipt = await server.upload(sha256, bytes, row.pass, {
                 stop,
+                rest: others.reduce((n, f) => n + f.size, 0),
                 onProgress: (n) => (parcel.sent = before + Math.min(n, bytes.size)),
             });
             const files = row.files.map((f) => (f.sha256 === sha256 ? { ...f, receipt } : f));

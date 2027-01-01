@@ -47,6 +47,8 @@ var (
 	errTooLarge = problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
 	errBusy     = problem{Status: http.StatusServiceUnavailable, Code: "busy", wait: 5_000}
 	errDisk     = problem{Status: http.StatusServiceUnavailable, Code: "disk_full", wait: 600_000}
+	// errRoom is for a file, while others wait for their records: those may come any moment.
+	errRoom     = problem{Status: http.StatusServiceUnavailable, Code: errDisk.Code, wait: 60_000}
 	errNotFound = problem{Status: http.StatusNotFound, Code: "not_found"}
 	errJSON     = problem{Status: http.StatusBadRequest, Code: "json_invalid"}
 )
@@ -193,8 +195,8 @@ func (s *Service) inside(fn func(http.ResponseWriter, *http.Request, *visit) err
 		if !ok || len(token) != 22 {
 			return errUnknown
 		}
-		// Nobody finds 16 random bytes by trying, so wrong ones are not counted. All limits are those of one link:
-		// what somebody does with another link must not shut out a school that shares their address.
+		// Nobody finds 16 random bytes by trying, so wrong ones are not counted. All limits for an hour are those of
+		// one link: what somebody does with another link must not shut out a school that shares their address.
 		v := &visit{network: network}
 		if err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error { return s.look(t, v, s.hash(token)) }); err != nil {
 			return err

@@ -29,6 +29,8 @@ Object.defineProperty(navigator, 'locks', {
 class Made {
     readonly got: (RecordToSend & { pass: string })[] = [];
     readonly uploads: string[] = [];
+    /** What it was told would come after each. */
+    readonly rests: (number | undefined)[] = [];
     answers: (Refusal | null)[] = [];
     /** What it says to files instead of taking them. */
     noFiles: Refusal | null = null;
@@ -37,8 +39,9 @@ class Made {
     opens: Partial<Opening> = { pass: 'second' };
     as = () => this as unknown as Server;
     opening = async () => this.opens as Opening;
-    upload = async (sha: string, _: Blob, pass: string, { stop }: Way) => {
+    upload = async (sha: string, _: Blob, pass: string, { stop, rest }: Way) => {
         this.uploads.push(`${sha} with ${pass}`);
+        this.rests.push(rest);
         await this.over(stop);
         if (this.noFiles) throw this.noFiles;
         return `receipt of ${sha}`;
@@ -112,15 +115,19 @@ test('a record goes with its files and is forgotten when the server has it', asy
     const files = [
         { sha256: 'aa', size: 3, receipt: '' },
         { sha256: 'bb', size: 4, receipt: 'receipt from before' },
+        { sha256: 'cc', size: 5, receipt: '' },
+        { sha256: 'dd', size: 6, receipt: '' },
     ];
     const r = row({ files });
     await finish(r);
     await vi.waitFor(() => expect(state(r.id)).toBe('sent'));
-    expect(server.uploads).toEqual(['aa with first']);
+    expect(server.uploads).toEqual(['aa with first', 'cc with first', 'dd with first']);
+    // The server lets a record begin only when there is room for all that comes.
+    expect(server.rests).toEqual([11, 6, 0]);
     expect(server.got[0]).toMatchObject({
         instance: r.id,
         pass: 'first',
-        files: ['receipt of aa', 'receipt from before'],
+        files: ['receipt of aa', 'receipt from before', 'receipt of cc', 'receipt of dd'],
     });
     expect(server.got[0]!.finished_ago).toBeLessThan(5_000);
     expect(await waiting()).toEqual([]);

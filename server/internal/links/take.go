@@ -5,6 +5,7 @@ package links
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/obhijatra/obhijatra/server/internal/blob"
@@ -44,6 +46,9 @@ const (
 // with a few hundred to a few thousand bytes for each key.
 func sealedLimit(n int64) int64 { return n + n/2048 + 256<<10 }
 
+// maxRest is more than any record brings.
+const maxRest = 1 << 40
+
 // smallFile is what a file counts at least: each is work, however small it is.
 const smallFile = 64 << 10
 
@@ -58,6 +63,10 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	}
 	if err := s.wants(v, p); err != nil {
 		return err
+	}
+	rest, err := strconv.ParseInt(cmp.Or(r.Header.Get("Obhijatra-Rest"), "0"), 10, 64)
+	if err != nil || rest < 0 || rest > maxRest {
+		return errRecord
 	}
 	limits := s.limits(v.settings)
 	switch {
@@ -74,22 +83,22 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err := room.grow(loadFile); err != nil {
 		return err
 	}
-	// Enough for as many records as may come, with a few photographs each.
-	perHour := float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
-	if err := s.fast("bytes|"+v.link.ID+"|"+v.network, perHour, perHour, float64(max(r.ContentLength, smallFile))); err != nil {
-		return err
-	}
 	free, known := s.Site.FreeSpace()
 	if !known {
 		free = 20 << 30
 	}
 	coming := unusedFile{link: v.link.ID, network: v.network, sha: sha, size: r.ContentLength}
-	took, ok := s.unused.take(coming, free, limits.Record)
+	took, ok := s.unused.take(coming, rest, free, sealedLimit(limits.Record))
 	if !ok {
-		return errDisk
+		return errRoom
 	}
 	stored := false
 	defer func() { s.unused.end(coming, took, stored) }()
+	// Enough for as many records as may come, with a few photographs each. A file that had no room does not count.
+	perHour := float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
+	if err := s.fast("bytes|"+v.link.ID+"|"+v.network, perHour, perHour, float64(max(r.ContentLength, smallFile))); err != nil {
+		return err
+	}
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}

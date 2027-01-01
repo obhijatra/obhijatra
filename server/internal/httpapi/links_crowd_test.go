@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -187,7 +188,24 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 		t.Fatal(got)
 	}
 	n, first := 0, []photo{}
+	// A file that could come in, but not with the others of its record, is not begun. A wrong number is no number.
+	begin := func(rest, want, wait string) {
+		t.Helper()
+		sealed := v.seal([]byte("the first of many"))
+		head := map[string]string{"Obhijatra-Pass": v.open.Pass, "Obhijatra-Rest": rest}
+		res, _, p := v.do("PUT", "files/"+hashOf(sealed), "application/octet-stream", sealed, head)
+		if p.Code != want || res.Header.Get("Retry-After") != wait {
+			t.Errorf("with %q to come: %q %v", rest, p.Code, res.Header)
+		}
+	}
+	begin("-1", "record_invalid", "")
+	begin("1e3", "record_invalid", "")
+	begin(strconv.FormatInt(record-1000, 10), "", "")
 	for code := ""; code == ""; n++ {
+		if n == 2 {
+			begin(strconv.FormatInt(record-(30<<20), 10), "disk_full", "60")
+			begin(strconv.FormatInt(record-(60<<20), 10), "", "")
+		}
 		if n > 20 {
 			t.Fatal("no end")
 		}
@@ -214,9 +232,15 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 			}
 		}
 	}
-	if n-1 != int(2*record/(19<<20)) {
+	if n-1 != int(record/(19<<20)) {
 		t.Error(n-1, "files came without a record")
 	}
+	w.api.TrustProxy = true
+	v.from = "192.0.2.77"
+	if got := put(40); got != "" {
+		t.Error("somebody else:", got)
+	}
+	v.from = ""
 	if got := v.send(v.fill("Asha")); got != "accepted" {
 		t.Error("a record without files:", got)
 	}

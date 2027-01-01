@@ -821,6 +821,8 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
 }
 
 .ui-table-block {
+    /* Remembered from the beginning, for when the list gets long. */
+    contain-intrinsic-block-size: auto 11rem;
     display: flex;
     align-items: flex-start;
     gap: var(--kds-space-4);
@@ -833,7 +835,6 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
    browser does not hold on to what is in view, as Safari, rows move away under the finger once it is known. */
 .ui-table-long > .ui-table-block {
     content-visibility: auto;
-    contain-intrinsic-block-size: auto 11rem;
 }
 
 .ui-table-block > .ui-check {
