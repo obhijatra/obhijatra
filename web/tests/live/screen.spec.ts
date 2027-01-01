@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { inspect } from '../console/looks';
-import type { Look } from '../console/site';
+import { Line, type Look } from '../console/site';
 import { Event, expect, option, settled, test } from './event';
 
 // The screen in the room: what it shows, that nothing on it is cut off, and who can lead with its keys.
@@ -207,6 +207,43 @@ test('a key of the screen whose request gets no answer says so, and the next one
     await settled(page);
     await page.keyboard.press('Space');
     await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
+});
+
+test('a step whose answer is lost is not followed by one that nobody has seen', async ({
+    host,
+    open,
+    site,
+}) => {
+    const e = await Event.make(host);
+    const first = await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 });
+    await e.add('rating', 'Second', { steps: 5, look: 'stars' });
+    await e.do('open');
+    const line = await Line.to(site);
+    const page = await open(host, await e.screen(), {}, line);
+    await expect(page.getByRole('button', { name: 'Go on (space bar)' })).toBeVisible();
+    // The server answers what holds now, and after that nothing comes back any more.
+    await page.route('**/api/v1/live/*/state', async (route) => {
+        line.mute();
+        await route.fulfill({ json: await e.state() });
+    });
+    const focus = async () => (await e.state()).session!.focus;
+    await page.keyboard.press('Space');
+    await expect.poll(focus).toBe(first);
+    await expect(page.getByText('The server cannot be reached.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'First' })).toBeHidden();
+    await settled(page);
+    await page.keyboard.press('Space');
+    await settled(page);
+    expect(await focus()).toBe(first);
+
+    await page.unroute('**/api/v1/live/*/state');
+    line.mend();
+    await expect(page.getByRole('heading', { name: 'First' })).toBeVisible({ timeout: 40_000 });
+    await settled(page);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible();
+    await page.context().close();
+    line.close();
 });
 
 test('only somebody who may host leads with the keys of the screen', async ({ host, open, site }) => {

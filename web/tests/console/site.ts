@@ -246,7 +246,10 @@ const expected = new RegExp(
  */
 export class Line {
     private readonly ends = new Set<Socket>();
+    /** The ends at the server, and where their answers go. */
+    private readonly answers = new Map<Socket, Socket>();
     private isCut = false;
+    private isMute = false;
 
     private constructor(
         private readonly line: TcpServer,
@@ -279,7 +282,17 @@ export class Line {
             end.on('close', () => this.ends.delete(end) && other.destroy());
         }
         if (this.isCut) return void near.destroy();
-        near.pipe(far).pipe(near);
+        near.pipe(far);
+        this.answers.set(far, near);
+        far.on('close', () => this.answers.delete(far));
+        if (this.isMute) far.resume();
+        else far.pipe(near);
+    }
+
+    /** From now on no answer arrives, while the server still hears everything: so a weak network fades. */
+    mute(): void {
+        this.isMute = true;
+        for (const [far, near] of this.answers) far.unpipe(near).resume();
     }
 
     cut(): void {
@@ -288,7 +301,9 @@ export class Line {
     }
 
     mend(): void {
-        this.isCut = false;
+        // A connection from which something is missing is of no use any more.
+        if (this.isMute) for (const end of this.ends) end.destroy();
+        this.isCut = this.isMute = false;
     }
 
     close(): void {
