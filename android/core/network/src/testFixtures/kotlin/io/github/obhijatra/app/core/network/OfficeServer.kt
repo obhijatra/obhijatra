@@ -67,18 +67,16 @@ class OfficeServer(
     val port: Int = listening.localPort
     val url: String = "https://localhost:${listening.localPort}"
 
-    init {
-        thread(isDaemon = true) {
-            var number = 0
-            try {
-                while (true) {
-                    val client = listening.accept()
-                    val own = number++
-                    thread(isDaemon = true) { serve(own, client) }
-                }
-            } catch (_: IOException) {
-                // The test is over.
+    private val accepting = thread(isDaemon = true) {
+        var number = 0
+        try {
+            while (true) {
+                val client = listening.accept()
+                val own = number++
+                thread(isDaemon = true) { serve(own, client) }
             }
+        } catch (_: IOException) {
+            // The test is over.
         }
     }
 
@@ -106,9 +104,11 @@ class OfficeServer(
         return head.toString()
     }
 
-    /** Nobody answers here any more, and the connections break. */
+    /** Nobody answers here any more, and the connections break. Another one may take the port at once. */
     override fun close() {
         listening.close()
+        // The port stays taken until whoever waits for the next client has noticed.
+        accepting.join()
         clients.forEach(Socket::close)
     }
 }
