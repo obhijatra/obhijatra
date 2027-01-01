@@ -256,9 +256,10 @@ test('where a network holds the stream back, the screen shows a step at once and
     const third = await e.add('words', 'Third', { length: 25, entries: 3 });
     await e.add('text', 'Fourth', { length: 300 });
     await e.do('open');
-    const page = await open(host, await e.screen());
+    // WebKit reports a request that was on its way when the page is left, so the tab begins with one that asks nothing.
+    const page = await open(host, '/live/');
     await page.route('**/updates*', () => {});
-    await page.reload();
+    await page.goto(await e.screen());
     await expect(page.getByRole('button', { name: 'Go on (space bar)' })).toBeVisible();
     await page.keyboard.press('Space');
     await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
