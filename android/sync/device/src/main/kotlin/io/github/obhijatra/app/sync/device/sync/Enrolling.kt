@@ -109,13 +109,7 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
             if (e.code == Code.KEY_IN_USE) makeKeys(row)
             ask(row, describe(link, accepted))
         }
-        row.copy(granted = granted).also { done ->
-            registry.db.write { tx ->
-                Tables.enrolments.put(tx, done)
-                // A new code says anew whom to believe, also to those who joined the same site before.
-                registry.changeOffice(tx, granted.site) { granted.office }
-            }
-        }
+        registry.grant(row, granted)
     }
 
     suspend fun get(id: String): EnrolmentRow? = registry.db.read { Tables.enrolments.get(it, id) }

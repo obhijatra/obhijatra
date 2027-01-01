@@ -84,7 +84,7 @@ The device checks the descriptor with the `jwk` inside it **and** that this key'
 
 - It asks after the fingerprint was compared and before the code is sent. Until there is a yes nothing on the device changes, not even the stored `tls` and `iat`, and the server has been asked for this document only. An app that is closed at the question has changed nothing either.
 - It says that the server has a key that is new to this device, and that the person should ask the office whether that is so: in person or by telephone, not by a message that came with the code. The code, its fingerprint and the 12 characters prove nothing here, because all of them come from whoever made the code.
-- After a no everything stays as it was. After a yes the new enrolment counts for the older ones as described in this section and in section 4. A key that was stolen or lost is replaced in this way, with one question more. The same question comes when the server has changed its key in the ordinary way and this device has not heard of it yet.
+- After a no everything stays as it was. After a yes the new enrolment counts for the older ones as described in this section and in section 4, but only once it is finished. If the person gives it up before that, for example while choosing a PIN, the older ones stay as they were. A key that was stolen or lost is replaced in this way, with one question more. The same question comes when the server has changed its key in the ordinary way and this device has not heard of it yet.
 
 This is for apps that can be given the address of any server. A web collection app reaches only the server that it was opened from. Whoever answers there with another key has given it the app as well, so a question in it would protect nobody, and it asks none.
 

@@ -138,6 +138,7 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
             val granted = Tables.enrolments.get(tx, enrolment)?.granted
                 ?: throw DeviceError(DeviceError.Code.NOT_FOUND)
             val last = Tables.people.all(tx).maxOfOrNull { it.order } ?: 0
+            registry.settle(tx, granted.site, granted.office)
             Tables.people.put(tx, person.copy(order = last + 1, office = granted.office))
             Tables.enrolments.delete(tx, enrolment)
         }

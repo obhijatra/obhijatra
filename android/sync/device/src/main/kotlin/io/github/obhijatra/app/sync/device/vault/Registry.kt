@@ -70,15 +70,33 @@ internal class Registry(phone: Phone, private val work: CoroutineDispatcher) {
         }
     }
 
+    /** Notes what a server has granted. Nothing changes for the others at the site yet; see [settle]. */
+    suspend fun grant(row: EnrolmentRow, granted: Granted): EnrolmentRow = db.write { tx ->
+        val offices = Tables.people.all(tx).map { it.office } +
+            Tables.enrolments.all(tx).mapNotNull { it.granted?.office }
+        val number = 1 + (offices.maxOfOrNull { it.number } ?: 0)
+        val done = row.copy(granted = granted.copy(office = granted.office.copy(number = number)))
+        done.also { Tables.enrolments.put(tx, it) }
+    }
+
+    /**
+     * The enrolment that brought this [office] is finished. A new code says anew whom to believe, also for those who
+     * joined the same site before. Not earlier: somebody who gives up before there is a PIN leaves everything to the
+     * others as it was. What a later code has brought stays.
+     */
+    fun settle(tx: Writer, site: String, office: OfficeRow) =
+        changeOffice(tx, site) { if (it.number < office.number) office else it }
+
     /**
      * True if somebody has enrolled at this site, and this key is neither the one that counts there now nor one that
-     * was announced. The sealed records of everybody at the site depend on that, so what is not finished yet and what
-     * is left of a store that was wiped count as well.
+     * was announced. What is left of a store that was wiped counts as well, because its sealed records depend on that.
+     * An enrolment that is not finished counts as long as there is no other.
      */
     suspend fun isNewKey(site: String, key: Jwk): Boolean = db.read { tx ->
-        val offices = Tables.people.all(tx).filter { it.site == site }.map { it.office } +
+        val offices = Tables.people.all(tx).filter { it.site == site }.map { it.office }.ifEmpty {
             Tables.enrolments.all(tx).mapNotNull { row -> row.granted?.takeIf { it.site == site }?.office }
-        offices.any { key !in it.keys }
+        }
+        offices.maxByOrNull { it.number }?.let { key !in it.keys } ?: false
     }
 
     suspend fun <T> off(task: suspend () -> T): T = withContext(work) { task() }

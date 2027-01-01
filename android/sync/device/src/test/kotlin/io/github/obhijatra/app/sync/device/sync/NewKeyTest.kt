@@ -9,6 +9,7 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.NewKey
 import io.github.obhijatra.app.sync.device.phone.PhoneFault
 import io.github.obhijatra.app.sync.device.phone.TestKey
+import io.github.obhijatra.app.sync.device.vault.GOOD_PIN
 import io.github.obhijatra.app.sync.device.vault.assertFails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -157,6 +158,47 @@ class NewKeyTest {
         server.key = stolen
         assertEquals(stolen.jwk.kid, device.findSite(newLink()).newKey?.fingerprint)
         assertFails(Code.NEW_KEY) { device.enrol(newLink()) }
+    }
+
+    /** Somebody thinks better of it, or hears only now from the office that it has no new key. */
+    @Test
+    fun `counts for nobody else when the person gives up before there is a PIN`() = inTheOffice {
+        join()
+        val before = row().office
+        val link = impostor().newLink()
+        val place = device.enrol(link, device.findSite(link).newKey)
+        assertEquals(before, row().office)
+        assertNull(device.findSite(newLink()).newKey)
+        device.cancelEnrolment(place.id)
+        assertEquals(before, row().office)
+        val made = record()
+        assertNull(sync().error)
+        assertTrue(made.instance in server.packages.records)
+    }
+
+    /** The false code came before the phone knew the office, so nobody was asked. Neither has a PIN yet. */
+    @Test
+    fun `counts for the newest code, whichever of them gets its PIN first`() {
+        for (isFalseFirst in listOf(true, false)) {
+            inTheOffice {
+                device.start()
+                val wrong = device.enrol(impostor().newLink())
+                val link = newLink()
+                val right = device.enrol(link, checkNotNull(device.findSite(link).newKey))
+                assertNull(device.findSite(newLink()).newKey)
+                val engines = (if (isFalseFirst) listOf(wrong, right) else listOf(right, wrong))
+                    .associateWith { device.createVault(it.id, GOOD_PIN) }
+                engine = engines.getValue(right)
+                for (who in engines.values.map { it.vault.person }) {
+                    assertEquals(listOf(server.key.jwk), row(who).office.keys)
+                    assertEquals(listOf("first"), row(who).office.authorities)
+                }
+                assertNull(sync().error)
+                record()
+                assertNull(sync().error)
+                assertEquals(1, server.packages.records.size)
+            }
+        }
     }
 
     @Test

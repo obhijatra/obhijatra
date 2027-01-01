@@ -63,7 +63,7 @@ internal data class PersonRow(
     /** Grows with every enrolment on this phone, whatever its clock says. */
     val order: Long,
     val createdAt: Long,
-    /** The same in every row of one site; see [Registry.changeOffice]. */
+    /** The same for everybody at one site; see [Registry.settle] and [Registry.changeOffice]. */
     val office: OfficeRow = OfficeRow(siteKeys, siteIat),
     /** Names for the lock screen, encrypted with the phone's own key; see Registry. */
     @Transient val names: ByteArray = none,
@@ -115,7 +115,9 @@ internal data class OfficeRow(
     /** When the description was signed from which this comes. An older one counts for nothing. */
     val iat: Long,
     /** The certificates of the authorities, as they stood there. */
-    val authorities: List<String> = emptyList()
+    val authorities: List<String> = emptyList(),
+    /** Of the enrolment that brought this; grows with every code that a server has taken. See [Registry.settle]. */
+    val number: Long = 0
 ) {
     fun forRequests() = OfficeAuthorities(keys.first().kid, authorities)
 }

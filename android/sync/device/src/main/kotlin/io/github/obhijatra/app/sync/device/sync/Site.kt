@@ -28,6 +28,9 @@ internal suspend fun learnSite(vault: Vault, message: String) {
     vault.shareSiteKeys()
 }
 
+private fun OfficeRow.after(site: SiteDescriptor) =
+    copy(keys = keysAfter(site, keys), iat = site.iat, authorities = site.tls)
+
 /** The keys to trust after [site], a description that one of the [known] ones has signed. */
 private fun keysAfter(site: SiteDescriptor, known: List<Jwk>): List<Jwk> = when {
     site.nextJwk != null -> listOf(site.jwk, site.nextJwk).distinct()
@@ -60,7 +63,7 @@ private suspend fun learnAuthorities(vault: Vault, message: String) {
     vault.changeOffice { known ->
         val read = verifyAny(message, Kind.SITE, known.keys)
         val now = read?.let { readDescriptor(it.payload) }?.takeIf { it.jwk == read.key && it.id == site }
-        if (now == null || now.iat < known.iat) known else OfficeRow(keysAfter(now, known.keys), now.iat, now.tls)
+        if (now == null || now.iat < known.iat) known else known.after(now)
     }
 }
 
