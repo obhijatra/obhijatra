@@ -30,7 +30,8 @@ const making = useSubmit(
         await call('POST /api/v1/backups', { attempt });
         await backups.run();
         // With very little to copy it can be over by now, and without room it fails at once.
-        if (x.value.doing) showSnack(s('make_started'));
+        // It has begun also when nothing new has come: the connection was lost, or the person is on another page by now.
+        if (x.value.doing || x.value === before) showSnack(s('make_started'));
         else ended(before, x.value);
     },
     undefined,
