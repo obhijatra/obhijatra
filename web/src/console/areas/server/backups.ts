@@ -36,8 +36,13 @@ export function useBackups(): Async<BackupsOut> {
 /** Says how a backup ended. Why one failed stands on the page. */
 export function ended(before: BackupsOut, now: BackupsOut): void {
     if (now.failed) return;
+    const good = now.good;
+    // The server notes the new one a moment before it stops being busy, so the look before this one can know it already.
+    // One of a day when the clock was ahead is not it.
+    const noted = (since: number) => !!good && since <= good.at && good.at <= now.clock.now;
+    const made = good && (good.at !== before.good?.at || (!!before.doing && noted(before.doing.since)));
     // Otherwise the server was switched off meanwhile, and does not know yet that it broke off.
-    showSnack(s(now.good && now.good.at !== before.good?.at ? 'make_done' : 'make_broken'));
+    showSnack(s(made ? 'make_done' : 'make_broken'));
 }
 
 /**

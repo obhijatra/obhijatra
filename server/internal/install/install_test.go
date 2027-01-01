@@ -477,6 +477,37 @@ func TestAnUpdateThatFails(t *testing.T) {
 			if strings.Contains(out, "Put back.") != change {
 				t.Error(out)
 			}
+			// A database that was put back has signed everyone out, so then something did change.
+			if strings.Contains(err.Error(), "nothing was changed") == change || strings.Contains(err.Error(), "sign in again") != change {
+				t.Error(err)
+			}
+		})
+	}
+	// The database goes back at the first try, and the program only at the second.
+	for _, step := range []struct {
+		name  string
+		after bool // it was done, and still it ends with an error
+	}{{"move obhijatra", false}, {"the last step", true}} {
+		t.Run("twice, because of: "+step.name, func(t *testing.T) {
+			c := newComputer(t)
+			if _, err := c.install("1.0.0", nil); err != nil {
+				t.Fatal(err)
+			}
+			c.broken["1.1.0"], c.changes["1.1.0"] = true, true
+			put, done := false, false
+			c.wrong = func(_ int, after bool) error {
+				last := c.log[len(c.log)-1]
+				put = put || last == "the last step"
+				if done || !put || last != step.name || after != step.after {
+					return nil
+				}
+				done = true
+				return errWrong
+			}
+			_, err := c.install("1.1.0", nil)
+			if !done || err == nil || !strings.Contains(err.Error(), "runs as before") || !strings.Contains(err.Error(), "sign in again") || c.runs != "1.0.0" {
+				t.Error(done, err, c.runs, c.log)
+			}
 		})
 	}
 	t.Run("PostgreSQL", func(t *testing.T) {
