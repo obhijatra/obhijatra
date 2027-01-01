@@ -103,14 +103,14 @@ test('a phone with another survey app is connected, used and cut off', async ({ 
 
 test('a program asks with a key until somebody ends it', async ({ owner, open, site }) => {
     const desk = await Desk.open(owner, 'Water in Gaibandha');
-    const other = await owner.project('Boat clinic visits');
+    const other = await owner.project('Fishing nets');
     const page = await open(owner, '/account');
     await page.getByRole('link', { name: 'Make a key' }).click();
     await button(page, 'Make a key').click();
     await expect(page.getByText('Give the key a name.')).toBeVisible();
     await expect(page.getByText('Choose at least one thing.')).toBeVisible();
     await page.getByLabel('Name', { exact: true }).fill('Nightly export');
-    await page.getByLabel('Project', { exact: true }).selectOption('Water in Gaibandha');
+    await page.getByLabel('Project', { exact: true }).selectOption(desk.project);
     // What a right is useless without comes along, and goes with it.
     await page.getByLabel('Read records').check();
     await expect(page.getByLabel('See the forms')).toBeChecked();

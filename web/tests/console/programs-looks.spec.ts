@@ -73,7 +73,7 @@ const it = test.extend<object, { town: Town }>({
             other.text = '{"error":"The dashboard is closed for maintenance until nine."}';
             await collect(desk, form, 1, 'Shefali Rani');
             await expect.poll(() => other.said.length, { timeout: 15_000 }).toBe(4);
-            const empty = await owner.project('Boat clinic visits');
+            const empty = await owner.project('Fishing nets');
             await use({
                 owner,
                 busy: `/projects/${project}`,
