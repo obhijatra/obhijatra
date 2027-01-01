@@ -49,6 +49,8 @@ type Incoming struct {
 	Earlier []EarlierFile
 	Source  string // device, web, public, openrosa, import
 	Account string
+	// Device is the phone that sent it: a device of ours, or the access of one with another survey app
+	// (store.SurveyApp). Changes to shared lists get the rights of a device from it.
 	Device  string
 	Package string
 	Link    string
@@ -185,7 +187,8 @@ func (s Service) receiveFirst(t *store.Tx, who authz.Principal, in Incoming, r s
 	}
 	base, err := s.replaced(t, in.Form, in.Replaces, in.Account)
 	if errors.Is(err, store.ErrNotFound) {
-		if in.Source == sourceDevice {
+		if in.Source == sourceDevice || in.Source == sourceOpenRosa {
+			// The phone may still have the original, and may not be allowed to change it.
 			if in.held() == "" {
 				in.Quarantine = ReasonNoOriginal
 			}
@@ -611,8 +614,18 @@ func (s Service) receiveLate(t *store.Tx, who authz.Principal, in Incoming, same
 			return Outcome{Status: Rejected, Reason: reasonHash}, nil
 		}
 	}
-	if len(late) == 0 || same.Account != who.Account || in.Record == nil {
+	if in.Record == nil {
 		return out, nil
+	}
+	// Files that no answer names are not kept.
+	late = slices.DeleteFunc(late, func(f File) bool { return !slices.Contains(in.Record.Files, f.Name) })
+	switch {
+	case len(late) == 0:
+		return out, nil
+	case same.Account != who.Account:
+		// Only whoever sent the record may add to it. Told that everything is here, their app would delete
+		// the only copy of these files.
+		return Outcome{Status: Rejected, Reason: reasonHash}, nil
 	}
 	return out, s.addLateFiles(t, in, same, stored, late)
 }
@@ -650,11 +663,6 @@ func (s Service) receiveOther(t *store.Tx, who authz.Principal, in Incoming, hav
 
 // addLateFiles stores files that arrive after their record, as OpenRosa clients may send them.
 func (s Service) addLateFiles(t *store.Tx, in Incoming, have store.SubmissionRevision, stored []store.SubmissionFile, late []File) error {
-	// Files that no answer names are not kept.
-	late = slices.DeleteFunc(late, func(f File) bool { return !slices.Contains(in.Record.Files, f.Name) })
-	if len(late) == 0 {
-		return nil
-	}
 	now := s.Site.Clock.Ms()
 	if err := t.LockSubmissions([]string{have.Submission}); err != nil {
 		return err

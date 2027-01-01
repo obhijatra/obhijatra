@@ -74,6 +74,7 @@ var confirmedRoutes = []string{
 	"POST /api/v1/forms/{form}/submissions/purge",
 	"POST /api/v1/devices/{device}/commands",
 	"POST /api/v1/projects/{project}/devices/{device}/commands",
+	"POST /api/v1/projects/{project}/survey-apps",
 	"PUT /api/v1/backups/settings",
 	"POST /api/v1/backups/code",
 	"POST /api/v1/backups/code/kept",

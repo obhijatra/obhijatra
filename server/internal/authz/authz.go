@@ -68,6 +68,15 @@ type Principal struct {
 	OnlyProject string
 }
 
+// OnSurveyApp returns the person p as they count on a phone with another survey app: with the present rights
+// that filling in forms of one project needs, and no others. app is the ID of that phone's access. The rows
+// that a role limits lists to stay as they are.
+func (p Principal) OnSurveyApp(app, project string) Principal {
+	p.Kind, p.Via, p.OnlyProject = "survey_app", app, project
+	p.Only = []Cap{ProjectRead, SubmissionCreate, ListRead}
+	return p
+}
+
 // System is the server acting for itself, for example a scheduled job.
 var System = Principal{Kind: "system", Name: "Obhijatra", Grants: []Grant{{Caps: Every(), Rows: AllRows}}}
 

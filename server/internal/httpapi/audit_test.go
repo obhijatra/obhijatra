@@ -35,8 +35,8 @@ var changeNothing = []string{
 	"POST /api/v1/forms/{form}/exports", // the download has the entry; see TestExportOverHTTP
 }
 
-// Routes that may find nothing to do: a row that is not deleted can be restored, an import can be a
-// trial. Then no entry is needed, but only if really nothing in the database has changed.
+// Routes that may find nothing to do: a row that is not deleted can be restored, an access can have ended
+// before, an import can be a trial. Then no entry is needed, but only if really nothing in the database has changed.
 var mayChangeNothing = []string{
 	"POST /api/v1/lists/{list}/import",
 	"PATCH /api/v1/lists/{list}/rows/{row}",
@@ -49,6 +49,7 @@ var mayChangeNothing = []string{
 	"POST /api/v1/forms/{form}/submissions/purge",
 	"POST /api/v1/links/{link}/people",
 	"POST /api/v1/links/{link}/status",
+	"DELETE /api/v1/survey-apps/{app}",
 }
 
 // Every change by a person goes into the audit log. All tests in this package help to check that:

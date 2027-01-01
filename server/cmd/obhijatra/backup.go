@@ -487,9 +487,10 @@ Done:
 
 For you to do on the website, because the backup knows nothing of what happened after it was made:
 1. People: switch off again whoever was switched off since then, and take away roles that were taken away. Go through the API keys too.
-2. Devices: disconnect again every device that was disconnected since then.
+2. Devices: disconnect again every device that was disconnected since then, also phones with other survey apps.
 3. People who connected a device since then see on it that it is not known here. Give each a new device code. When they have typed their old PIN, tell the device on the website to send its records again.
 4. If the server's signing key was changed after the backup was made, the backup has only the old key. Every phone and browser then needs a new device code, as in 3.
+5. Other survey apps do not send again what they have sent since then. If people used any, look on their phones for those records.
 `, c.Where(), done.Devices)
 	if done.OnOldKey > 0 {
 		text += fmt.Sprintf(`
