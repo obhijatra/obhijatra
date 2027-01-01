@@ -80,7 +80,7 @@ object ForbiddenApiGrants {
         Grant(
             "$NETWORK/OfficeTrust.kt",
             "javax.net.ssl.X509TrustManager",
-            "Is the system's own judge, which is asked whenever no authority of the site vouches for the server."
+            "The system's judge, asked when no authority of the site vouches for a server; and whom new TLS is to ask."
         ),
         Grant(
             "$NETWORK/OfficeTrust.kt",
