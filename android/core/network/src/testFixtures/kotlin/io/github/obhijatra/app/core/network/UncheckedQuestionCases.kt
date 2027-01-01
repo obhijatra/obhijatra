@@ -8,11 +8,13 @@ import io.github.obhijatra.app.sync.device.phone.HttpRequest
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -118,6 +120,24 @@ abstract class UncheckedQuestionCases {
         getsNothing {
             say("HTTP/1.1 200 OK\r\n")
             while (true) say("X-More: and more\r\n")
+        }
+    }
+
+    /**
+     * In an answer that comes in pieces a line says how long the next one is. OkHttp itself would read that line to
+     * its end, wherever that is, and keep all of it in memory.
+     */
+    @Test
+    fun isNotKeptByAPieceWhoseLengthNeverEnds() {
+        val zeros = ByteArray(64 * KIB) { '0'.code.toByte() }
+        for (before in listOf("1;", "1\r\nx", "")) {
+            val isAllRead = AtomicBoolean()
+            getsNothing {
+                say("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n$before")
+                repeat(32 * KIB / 64) { write(zeros) }
+                isAllRead.set(true)
+            }
+            assertFalse("32 MiB were read after \"$before\"", isAllRead.get())
         }
     }
 

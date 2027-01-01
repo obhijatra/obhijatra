@@ -23,6 +23,9 @@ import okhttp3.Response
 
 private const val MOST_BYTES = 64L * 1024
 
+/** Of everything that comes in: the description, and what HTTP says around it and in between. */
+private const val MOST_IN_ALL = 2 * MOST_BYTES
+
 /** For all of it, from looking up the address to the last byte. */
 private const val MOST_MS = 20_000L
 
@@ -73,7 +76,7 @@ internal class UncheckedSite(private val dns: Dns, private val mostMs: Long = MO
     private fun clientForOneQuestion(): OkHttpClient {
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(Anybody), null) }
         return OkHttpClient.Builder()
-            .sslSocketFactory(tls.socketFactory, Anybody)
+            .sslSocketFactory(LimitedTls(tls.socketFactory, MOST_IN_ALL), Anybody)
             .hostnameVerifier { _, _ -> true }
             .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .dns(dns)
