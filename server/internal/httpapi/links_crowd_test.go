@@ -360,10 +360,20 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 		c.Add(30 * time.Minute)
 		put("", "another", "")
 		there(false, false, true)
-		// It is the disk that says whether there is room now.
+		// It is the disk that says whether there is room now. Copies free nothing, so the next one has to go as well.
+		for range 5 {
+			put("", "a copy", "")
+		}
+		large := put("", "after the copies", "")
+		c.Add(3 * time.Hour)
+		gone, free = large, 2*keep-1
+		if got := v.send(v.fill("Asha")); got != "accepted" {
+			t.Error("several files had to make way one after the other:", got)
+		}
+		last := put("", "the last one", "")
 		c.Add(3 * time.Hour)
 		gone = photo{}
-		if got := v.send(v.fill("Asha")); got != "disk_full" || s.Blobs.Has(hashOf(second.plain)) {
+		if got := v.send(v.fill("Asha")); got != "disk_full" || s.Blobs.Has(hashOf(last.plain)) {
 			t.Error("a file made way, and there is still no room:", got)
 		}
 	})

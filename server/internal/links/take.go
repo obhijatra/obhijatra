@@ -80,9 +80,9 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	case r.ContentLength > sealedLimit(limits.File):
 		return errTooLarge
 	}
-	room := s.files.hold(v.link.ID, v.network)
-	defer room.free()
-	if err := room.grow(loadFile); err != nil {
+	memory := s.files.hold(v.link.ID, v.network)
+	defer memory.free()
+	if err := memory.grow(loadFile); err != nil {
 		return err
 	}
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
@@ -93,19 +93,21 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err := s.fast(pace, perHour, perHour, float64(coming.size)); err != nil {
 		return err
 	}
-	disk := s.roomFor(limits)
-	took, ok, gone := s.unused.take(coming, rest, disk)
-	if !ok {
+	var took, begun, stored bool
+	end := func() {
+		if begun {
+			s.unused.end(coming, took, stored)
+		}
+	}
+	defer end()
+	err = s.makeRoom(ctx, limits, func(r room) (gone []unusedFile, ok bool) {
+		end()
+		took, begun, gone = s.unused.take(coming, rest, r)
+		return gone, begun
+	})
+	if err != nil {
 		// Asking is work, and costs as much as a small file.
 		s.pace.Give(pace, float64(coming.size-smallFile))
-		if disk.disk <= 0 {
-			return errDisk
-		}
-		return errRoom
-	}
-	stored := false
-	defer func() { s.unused.end(coming, took, stored) }()
-	if err := s.makeWay(ctx, gone); err != nil {
 		return err
 	}
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}
@@ -153,8 +155,28 @@ func (s *Service) roomFor(l limitsOut) room {
 	return room{disk: disk, record: sealedLimit(l.Record), largest: sealedLimit(max(s.Site.Settings().Policy.MaxFileBytes, maxRecord))}
 }
 
-// makeWay deletes files that had to make way, and looks whether that was enough: what was the same as another file
-// frees nothing. What cannot be deleted goes back on the account.
+// makeRoom asks for room and deletes what has to make way, until nothing has to any more. The disk tells each time
+// how much room there is, because a file that is the same as another one frees nothing.
+func (s *Service) makeRoom(ctx context.Context, l limitsOut, ask func(room) (gone []unusedFile, ok bool)) error {
+	for range 20 {
+		r := s.roomFor(l)
+		gone, ok := ask(r)
+		switch {
+		case !ok && r.disk <= 0:
+			return errDisk
+		case !ok:
+			return errRoom
+		case len(gone) == 0:
+			return nil
+		}
+		if err := s.makeWay(ctx, gone); err != nil {
+			return err
+		}
+	}
+	return errRoom
+}
+
+// makeWay deletes files that had to make way. What cannot be deleted goes back on the account.
 func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 	for _, f := range old {
 		if err == nil {
@@ -163,9 +185,6 @@ func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 		if err != nil {
 			s.unused.back(f)
 		}
-	}
-	if err == nil && len(old) > 0 && s.roomFor(limitsOut{}).disk < 0 {
-		return errDisk
 	}
 	return err
 }
@@ -253,9 +272,10 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 	if len(in.Files) > data.MaxFiles {
 		return errRecord
 	}
-	if gone, ok := s.unused.content(v.link.ID, v.network, in.Instance, int64(len(content)), s.roomFor(s.limits(v.settings))); !ok {
-		return errDisk
-	} else if err := s.makeWay(r.Context(), gone); err != nil {
+	err = s.makeRoom(r.Context(), s.limits(v.settings), func(r room) ([]unusedFile, bool) {
+		return s.unused.content(v.link.ID, v.network, in.Instance, int64(len(content)), r)
+	})
+	if err != nil {
 		return err
 	}
 	// Opening a record is work, also when it turns out to be here already.
