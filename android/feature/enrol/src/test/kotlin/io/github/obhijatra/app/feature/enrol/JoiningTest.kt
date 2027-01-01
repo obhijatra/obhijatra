@@ -146,6 +146,17 @@ class JoiningTest {
     }
 
     @Test
+    fun aNewKeyIsSomethingToAskTheOfficeAbout() =
+        check(JoinStage.NewKey(samples.organisation), "trust", "stop", "stop", "stop") {
+            onNodeWithText("Seven Wells Survey", substring = true).assertIsDisplayed()
+            onNodeWithText("Call your office", substring = true).assertIsDisplayed()
+            press("Trust the new key")
+            press("Do not join now")
+            press("Back")
+            goBack()
+        }
+
+    @Test
     fun whileTheCodeIsOnItsWayOnlyTheWaitingCanBeEnded() =
         check(samples.found.copy(fingerprint = samples.fingerprint, joining = true), "stopWaiting", "stopWaiting") {
             // The question is answered, so neither it nor its answers are there any longer.

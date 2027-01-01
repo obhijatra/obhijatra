@@ -8,6 +8,8 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.FoundSite
 import io.github.obhijatra.app.sync.device.Session
 import io.github.obhijatra.app.sync.device.sync.EnrolmentLink
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +28,12 @@ import kotlinx.coroutines.launch
 internal const val SLOW_AFTER_MS = 4_000L
 
 /**
+ * So long the question about a new key must have been on the screen before an answer to it counts. Its first button
+ * stands where the one that leads to it stood, and nobody reads that in less time than a second tap takes.
+ */
+internal val READ_WITHIN = 700.milliseconds
+
+/**
  * Fills [JoinCheckScreen]: asks the server of the link who it is, and sends it the code once the person has agreed. A
  * link that is opened meanwhile takes the place of the one before.
  */
@@ -33,7 +41,8 @@ class JoinCheckHolder(
     private val session: Session,
     private val joining: Joining,
     private val scope: CoroutineScope,
-    private val host: EnrolHost
+    private val host: EnrolHost,
+    private val time: TimeSource.WithComparableMarks
 ) : JoinCheckActions {
     private val step = stepOf(1, session.now.value)
     private val stage = MutableStateFlow(known())
@@ -42,6 +51,9 @@ class JoinCheckHolder(
 
     /** There is one question to a server at a time. */
     private var asking: Job? = null
+
+    /** Since when the person has been able to see what is known of the server. */
+    private var shown = time.markNow()
 
     init {
         scope.launch {
@@ -52,8 +64,10 @@ class JoinCheckHolder(
         }
     }
 
-    /** What is known of the server of this link. */
-    private fun known(): JoinStage = joining.found?.let(::found) ?: JoinStage.Asking(joining.link.value?.url.orEmpty())
+    /** What is known of the server of this link, or what has to be asked about it. */
+    private fun known(): JoinStage = joining.question?.let { JoinStage.NewKey(it.knownAs) }
+        ?: joining.found?.let(::found)
+        ?: JoinStage.Asking(joining.link.value?.url.orEmpty())
 
     /** A link from a code holds the server's fingerprint, and the app compares it. Otherwise the person has to. */
     private fun found(site: FoundSite) = JoinStage.Found(
@@ -99,20 +113,41 @@ class JoinCheckHolder(
     }
 
     override fun join() {
-        val before = stage.value as? JoinStage.Found ?: return
-        val link = joining.found?.link ?: return
-        if (before.joining) return
-        val asked = before.copy(joining = true, problem = null)
+        val site = joining.found ?: return
+        if ((stage.value as? JoinStage.Found)?.joining != false) return
+        joining.confirmed = true
+        if (joining.question == null) send(site) else showKnown()
+    }
+
+    override fun trust() {
+        val site = joining.found ?: return
+        if (stage.value !is JoinStage.NewKey || !isRead()) return
+        joining.trusted = site.newKey
+        send(site)
+    }
+
+    private fun isRead() = shown.elapsedNow() >= READ_WITHIN
+
+    private fun showKnown() {
+        stage.value = known()
+        shown = time.markNow()
+    }
+
+    private fun send(site: FoundSite) {
+        val asked = found(site).copy(joining = true)
         stage.value = asked
         ask {
-            val problem = problemOf {
-                joining.enrolment = session.device.enrol(link)
+            var problem = problemOf {
+                joining.enrolment = session.device.enrol(site.link, joining.trusted)
                 session.read()
             }
-            if (problem == null) {
-                host.go(EnrolDestination.ChoosePin)
-            } else {
-                stage.value = asked.copy(joining = false, problem = problem.code.key)
+            // Only now the server may have said that it is a site which this phone knows.
+            val looksAgain = problem?.code == Code.NEW_KEY
+            if (looksAgain) problem = problemOf { joining.found = session.device.findSite(site.link) }
+            when {
+                problem != null -> stage.value = asked.copy(joining = false, problem = problem.code.key)
+                looksAgain -> showKnown()
+                else -> host.go(EnrolDestination.ChoosePin)
             }
         }
     }
@@ -129,8 +164,9 @@ class JoinCheckHolder(
     }
 
     override fun stop() {
-        asking?.cancel()
         val now = stage.value
+        if (now is JoinStage.NewKey && !isRead()) return
+        asking?.cancel()
         val codeIsSpent = (now as? JoinStage.Found)?.problem == Code.CODE_INVALID.key
         when {
             // Perhaps there is only a slip in what was typed, so it is still there.

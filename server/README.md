@@ -234,7 +234,7 @@ obhijatra change-signing-key
 
 Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a new backup afterwards, since an older one has only the old key.
 
-If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that.
+If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that. The Android app cannot tell your new key from that of somebody else who pretends to be your server. So on a phone that has joined before, it asks the first person who enters a new code whether the office really has a new key. Tell people in person or by telephone that it has; they are told not to trust a message that came with the code. A phone that was away during an ordinary change of the key asks the same.
 
 ## Room on the disk
 

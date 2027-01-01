@@ -19,6 +19,12 @@
   "join_link_has_code": "The code is part of this link, so you need not type it.",
   "join_joining": "Connecting this device",
   "join_slow": "The connection is slow, so this takes longer. You can wait, or stop and try again later with the same code.",
+  "join_new_key": "This server has a new key",
+  "join_new_key_ask": "Call your office, or ask in person, whether that is right. A message that came with the code does not count.",
+  "join_new_key_text": "This phone already works with {site}, but until now its server had another key. By the key this phone knows the real server. Your code has not been sent yet, so you can still use it after you have asked.",
+  "join_new_key_risk": "If you trust a key that is not your office’s, records can get lost, and others can read what the office sends. Your yes counts for everyone who uses this server on this phone.",
+  "join_new_key_no": "Do not join now",
+  "join_new_key_yes": "Trust the new key",
   "pin_enter": "Enter your PIN",
   "pin_tries_left": "{n, plural, one {You have # try left; after that, what is on this device can no longer be opened.} other {You have # tries left; after that, what is on this device can no longer be opened.}}",
   "pin_start_over": "Choose another PIN",
@@ -126,5 +132,6 @@
   "capture_network_refused": "The app may not reach the server in this network.",
   "capture_network_blocked": "The app may not reach the server in this network, and Android does not ask again. Open the settings of this app, press Permissions, then Nearby devices, and allow it.",
   "error_certificate_refused": "This phone does not accept the certificate with which the server proves who it is. Check the date and time of this phone. If they are right, try another network, or tell your administrator.",
+  "error_new_key": "This server has a key that this phone does not know. Ask your office before you go on.",
   "error_certificate_unknown": "This phone cannot tell whether it is really your organisation’s server that answers here, so it sends nothing. Another network may use the same address: join the Wi-Fi of your office and try again. If you are in it already, tell your administrator."
 }

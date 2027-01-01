@@ -69,6 +69,13 @@ sealed interface JoinStage {
         val problem: String? = null
     ) : JoinStage
 
+    /**
+     * The person has said that this is the right server, and it is one that this phone knows under the name [known].
+     * But it has a key that nobody has announced, and only the office can say whether it is theirs. The code has not
+     * been sent.
+     */
+    data class NewKey(val known: String) : JoinStage
+
     /** The person saw other letters than the administrator. */
     data object Different : JoinStage
 }
@@ -81,6 +88,9 @@ interface JoinCheckActions {
 
     /** The person has compared the letters, or did not have to. */
     fun join()
+
+    /** The office has said that its server has a new key. */
+    fun trust()
 
     /** Does not wait for the answer any longer. The same code still works on this phone. */
     fun stopWaiting()
@@ -125,6 +135,8 @@ fun JoinCheckScreen(state: JoinCheckState, actions: JoinCheckActions) {
             else -> RightServer(state.step, stage, actions)
         }
 
+        is JoinStage.NewKey -> NewKey(state.step, stage, actions)
+
         JoinStage.Different -> StepPage(
             state.step,
             words(R.string.collect_different),
@@ -164,6 +176,27 @@ private fun RightServer(step: Step, stage: JoinStage.Found, actions: JoinCheckAc
             Text(words(R.string.collect_compare_text))
         }
     }
+}
+
+/**
+ * Nobody here can know the answer, so the page says whom to ask, and the strong button is the one that does nothing.
+ */
+@Composable
+private fun NewKey(step: Step, stage: JoinStage.NewKey, actions: JoinCheckActions) = StepPage(
+    step,
+    words(R.string.android_join_new_key),
+    actions::stop,
+    {
+        DsActionArea {
+            DsButton(words(R.string.android_join_new_key_yes), actions::trust)
+            DsButton(words(R.string.android_join_new_key_no), actions::stop, kind = ButtonKind.FILLED)
+        }
+    }
+) {
+    // What to do comes first: on a small phone with large letters nothing else is in sight.
+    Text(words(R.string.android_join_new_key_ask))
+    Text(words(R.string.android_join_new_key_text, "site" to stage.known))
+    DsNotice(words(R.string.android_join_new_key_risk), tone = Tone.WARNING)
 }
 
 /** The question is answered, so it is not asked any longer: what counts now is that something happens. */
