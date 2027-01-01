@@ -24,7 +24,7 @@
     <string name="android_join_joining" formatted="false">এই ডিভাইস যুক্ত করা হচ্ছে</string>
     <string name="android_join_slow" formatted="false">সংযোগ ধীর, তাই সময় লাগছে। অপেক্ষা করতে পারেন, অথবা থামিয়ে পরে একই কোড দিয়ে আবার চেষ্টা করতে পারেন।</string>
     <string name="android_join_new_key" formatted="false">এই সার্ভারের চাবি নতুন</string>
-    <string name="android_join_new_key_ask" formatted="false">অফিসে ফোন করে বা সামনাসামনি জেনে নিন এটি ঠিক কি না। কোডের সঙ্গে আসা কোনো বার্তা যথেষ্ট নয়।</string>
+    <string name="android_join_new_key_ask" formatted="false">অফিসে ফোন করে বা সামনাসামনি জেনে নিন, সার্ভারের চাবি সত্যিই বদলানো হয়েছে কি না। অফিস হ্যাঁ বললে তবেই নতুন চাবি মেনে নিন। কোডের সঙ্গে আসা কোনো বার্তা যথেষ্ট নয়।</string>
     <string name="android_join_new_key_text" formatted="false">এই ফোন আগে থেকেই {site}-এর সঙ্গে কাজ করছে, তবে এত দিন সেই সার্ভারের চাবি অন্য ছিল। চাবি দেখেই এই ফোন আসল সার্ভার চেনে। আপনার কোড এখনো পাঠানো হয়নি, তাই জেনে নেওয়ার পরও সেটি ব্যবহার করতে পারবেন।</string>
     <string name="android_join_new_key_risk" formatted="false">চাবিটি আপনার অফিসের না হলেও মেনে নিলে রেকর্ড হারিয়ে যেতে পারে, আর অফিস যা পাঠায় তা অন্যরা পড়তে পারেন। আপনি মেনে নিলে তা এই ফোনে এই সার্ভার ব্যবহার করেন এমন সবার জন্য খাটবে।</string>
     <string name="android_join_new_key_no" formatted="false">এখন যুক্ত হবেন না</string>
