@@ -17,7 +17,7 @@ import {
     write,
     type EngineRepeat,
 } from './nodes';
-import { isFromList, isRuledOut, notOffered, type Narrowing, type Offers } from './offers';
+import { givenTo, isFromList, isRuledOut, notOffered, type Narrowing, type Offers } from './offers';
 import { escapeText, firstChild, parseXml, serialiseXml } from './xml';
 
 /**
@@ -95,7 +95,9 @@ class DraftWriter {
         if (isRepeat(node)) return this.children(children);
         if (!isLeaf(node)) return this.element(node, this.children(children));
         const value = this.hidden.valueOf(node);
-        if (node.currentState.relevant) this.hidden.keep(node, value);
+        // Also what its list lacks at the moment, as the engine does.
+        const given = isFromList(node) ? givenTo(node) : '';
+        if (node.currentState.relevant) this.hidden.keep(node, given || value);
         return this.element(node, escapeText(value));
     }
 
@@ -158,6 +160,8 @@ export interface EntryCopy {
     readonly answered: boolean;
     /** The rest by the field of the question or the repeat. */
     readonly values: Readonly<Record<string, string>>;
+    /** Whole answers of which a list lacks something at the moment. It is there again when the list has it. */
+    readonly dropped?: Readonly<Record<string, string>>;
     /** What a question from a list offered although the list no longer had it. */
     readonly gone: Readonly<Record<string, readonly string[]>>;
     /** The answers that narrowed the lists of these questions down. */
@@ -251,6 +255,7 @@ export class EntryCopies {
 
     copy(instance: RepeatInstanceNode): EntryCopy {
         const values: Record<string, string> = {};
+        const dropped: Record<string, string> = {};
         const gone: Record<string, readonly string[]> = {};
         const narrowed: Record<string, Narrowing> = {};
         const repeats: Record<string, readonly EntryCopy[]> = {};
@@ -268,12 +273,14 @@ export class EntryCopies {
                 values[ref] = this.hidden.valueOf(node);
                 answered ||= !NO_ANSWERS.has(node.nodeType) && this.hidden.isAnswer(node);
                 if (!isFromList(node)) return;
+                const given = givenTo(node);
+                if (given !== '' && given !== values[ref]) dropped[ref] = given;
                 const offered = this.offers.of(node);
                 if (offered.length > 0) gone[ref] = offered;
                 narrowed[ref] = this.offers.narrowingOf(node);
             }
         });
-        return { answered, values, gone, narrowed, repeats, aside };
+        return { answered, values, dropped, gone, narrowed, repeats, aside };
     }
 
     /** Makes an entry like the copy, after the first `at` ones. */
@@ -314,7 +321,8 @@ export class EntryCopies {
         // Twice, because an answer from a list is only taken once the answer that filters the list is there.
         for (const _ of [1, 2]) {
             walk(instance, (node) => {
-                const value = copy.values[node.definition.nodeset];
+                const ref = node.definition.nodeset;
+                const value = copy.dropped?.[ref] ?? copy.values[ref];
                 if (value === undefined || !isLeaf(node) || this.hidden.valueOf(node) === value) return;
                 this.hidden.write(node, value);
             });

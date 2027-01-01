@@ -1,10 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from 'vue';
+import { ref } from 'vue';
 import { type EnrolmentLink, codeOf } from '@/device';
 import { t as fillWords } from '@/fill/wording';
 import { errorText, locale, setLocale, type Locale } from '@/lib/i18n';
+import { lazily } from '@/lib/lazily';
 import AppBar from '@/ui/AppBar.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -21,7 +22,7 @@ import { t } from '../words';
 
 // The first thing a new person sees. On an iPhone the app has to be on the Home Screen before anybody
 // joins: Safari and the app on the Home Screen do not share what they store, and a code works once.
-const ScannerDialog = defineAsyncComponent(async () => {
+const ScannerDialog = lazily(async () => {
     await fillWords.load();
     return import('@/fill/controls/ScannerDialog.vue');
 });

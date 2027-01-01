@@ -65,6 +65,19 @@
       ]
     },
     {
+      "name": "a ranking that a new choice has emptied is given anew, without the one that has left the list",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"kept\" version=\"1\"><village>pond</village><household/><remark/><called/><present/><order>road school</order><visit><by/></visit><meta><instanceID>uuid:1</instanceID></meta></data>"
+      },
+      "steps": [
+        { "expect": { "/data/order": { "value": null, "choices": ["water", "school"], "gone": [] } } },
+        { "set": { "/data/order": "school water" } },
+        { "expect": { "/data/order": { "value": "school water", "choices": ["water", "school"] } } },
+        { "finalise": "ok", "record": { "/data/order": "school water" } }
+      ]
+    },
+    {
       "name": "a choice whose row is gone altogether is shown by its code",
       "start": {
         "mode": "edit",

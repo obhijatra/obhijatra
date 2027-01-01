@@ -339,7 +339,8 @@ export class Records {
             // A record may be deleted here before its changes have been dealt with.
             const byInstance = new Map(items.map((i) => [i.instance, i.id]));
             for (const row of await tx.objectStore('changes').getAll()) {
-                const item = byInstance.get(row.instance) ?? groups.get(row.group) ?? row.item;
+                const named = [row.instance, ...(row.later ?? [])].find((i) => byInstance.has(i)) ?? '';
+                const item = byInstance.get(named) ?? groups.get(row.group) ?? row.item;
                 if (item !== row.item) await tx.objectStore('changes').put({ ...row, item });
             }
         });

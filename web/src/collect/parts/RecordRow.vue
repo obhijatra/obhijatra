@@ -8,7 +8,7 @@ import ListRow from '@/ui/ListRow.vue';
 import ProgressBar from '@/ui/ProgressBar.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import { formName } from '../state/forms';
-import { recordLine, reviewState, titleOf } from '../state/progress';
+import { recordLine, titleOf } from '../state/progress';
 import { t } from '../words';
 
 // A finished record in a list: what it is, how far it has come, and why it does not go on.
@@ -21,8 +21,6 @@ const props = defineProps<{
 }>();
 const line = computed(() => recordLine(props.record, props.sync.progress.get(props.record.id), props.sync));
 const isSent = computed(() => props.record.state === 'sent');
-/** For a sent record, what the office decided says more than that it was sent. */
-const review = computed(() => reviewState(props.record));
 </script>
 
 <template>
@@ -36,9 +34,6 @@ const review = computed(() => reviewState(props.record));
                     })
                 }}</span>
                 <StatusChip v-if="corrected" state="sent">{{ t('corrected_short') }}</StatusChip>
-                <StatusChip v-else-if="isSent" :state="review">{{
-                    review === 'sent' ? t('state_sent') : t(`review_${review}` as 'review_approved')
-                }}</StatusChip>
                 <StatusChip v-else :state="line.state">{{ line.text }}</StatusChip>
                 <ProgressBar
                     v-if="line.state === 'sending'"

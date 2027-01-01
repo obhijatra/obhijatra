@@ -79,7 +79,11 @@ class Survey:
     lists_used: set[str] = field(default_factory=set)
     # For every named row, the names of the groups around it.
     parents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Of these groups only the repeats.
+    repeats_around: dict[str, tuple[str, ...]] = field(default_factory=dict)
     repeats: dict[str, Row] = field(default_factory=dict)
+    # For every shared list, the repeats around the answers that go into it; "" is the only list there is.
+    saved_in: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def is_disabled(table: Table, row: Row) -> bool:
@@ -137,6 +141,7 @@ class _SurveyCheck:
             self._begin(row, aliases.control[begin["type"]], name, begin["list_name"])
             return
         canonical = self._type(row, type_)
+        self._save_to(row)
         self._label(row, canonical)
         if canonical == "calculate" and not self.table.value(row, "calculation"):
             if not self.table.value(row, "default"):
@@ -197,7 +202,20 @@ class _SurveyCheck:
                 self.report.warning("name_used_by_export", at, name=name)
         self.survey.names[name] += 1
         self.survey.parents[name] = tuple(s.name for s in self.scopes[1:])
+        self.survey.repeats_around[name] = self._repeats()
         return name
+
+    def _repeats(self) -> tuple[str, ...]:
+        """The names of the open repeats, the outermost first."""
+        return tuple(s.name for s in self.scopes if s.kind == constants.REPEAT)
+
+    def _save_to(self, row: Row) -> None:
+        save_to = self.table.value(row, "save_to")
+        if save_to:
+            list_name = save_to.partition("#")[0] if "#" in save_to else ""
+            known = self.survey.saved_in.get(list_name, ())
+            # They all stand in one repeat, or pyxform says so.
+            self.survey.saved_in[list_name] = max(known, self._repeats(), key=len)
 
     def _type(self, row: Row, type_: str) -> str:
         """Check the question type and give its plain name ("select one", "text")."""

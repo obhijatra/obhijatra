@@ -27,6 +27,8 @@ _FROM_THE_BROWSER = {
     "problem_other_repeat": {"name", "example"},
     "problem_brackets_in_repeat": {"name", "example"},
     "problem_brackets_two_answers": {"name", "example", "other"},
+    "problem_brackets_with_itself": {"name", "example"},
+    "problem_brackets_with_itself_unclear": {"name", "other"},
     "problem_answers_calculated": {"function", "example"},
     "problem_answers_compared": {"function", "example"},
     "problem_not_in_repeat": {"name", "example"},

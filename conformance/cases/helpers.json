@@ -1,0 +1,150 @@
+{
+  "form": "helpers.xml",
+  "cases": [
+    {
+      "name": "the choices follow the answers of the household that asks, not those of the first one",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/place": "Pond side",
+            "/data/hh[1]/from_age": 7,
+            "/data/hh[1]/person[1]/pname": "Asha",
+            "/data/hh[1]/person[1]/age": 30
+          }
+        },
+        { "add": "/data/hh[1]/person" },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/pname": "Bina",
+            "/data/hh[1]/person[2]/age": 8
+          }
+        },
+        { "add": "/data/hh" },
+        {
+          "set": {
+            "/data/hh[2]/place": "Hill",
+            "/data/hh[2]/from_age": 16,
+            "/data/hh[2]/person[1]/pname": "Chitra",
+            "/data/hh[2]/person[1]/age": 41
+          }
+        },
+        { "add": "/data/hh[2]/person" },
+        {
+          "set": {
+            "/data/hh[2]/person[2]/pname": "Dipu",
+            "/data/hh[2]/person[2]/age": 17
+          }
+        },
+        { "add": "/data/hh[2]/person" },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/pname": "Ela",
+            "/data/hh[2]/person[3]/age": 9
+          }
+        },
+        { "set": { "/data/hh[1]/first": "Asha", "/data/hh[2]/first": "Dipu" } },
+        {
+          "expect": {
+            "/data/hh[1]/first": { "choices": ["Asha", "Bina"] },
+            "/data/hh[1]/farm/others": { "choices": ["Bina"] },
+            "/data/hh[2]/first": { "choices": ["Chitra", "Dipu"] },
+            "/data/hh[2]/farm/others": { "choices": ["Chitra"] }
+          }
+        },
+        { "set": { "/data/hh[2]/from_age": 18 } },
+        {
+          "expect": {
+            "/data/hh[1]/first": {
+              "value": "Asha",
+              "choices": ["Asha", "Bina"]
+            },
+            "/data/hh[2]/first": { "value": null, "choices": ["Chitra"] },
+            "/data/hh[2]/farm/others": { "choices": ["Chitra"] }
+          }
+        },
+        { "set": { "/data/hh[1]/from_age": 10 } },
+        {
+          "expect": {
+            "/data/hh[1]/first": { "choices": ["Asha"] },
+            "/data/hh[2]/first": { "choices": ["Chitra"] }
+          }
+        },
+        { "set": { "/data/hh[2]/from_age": 9 } },
+        { "remove": "/data/hh[1]" },
+        {
+          "expect": {
+            "/data/hh[1]/place": { "value": "Hill" },
+            "/data/hh[1]/first": { "choices": ["Chitra", "Dipu", "Ela"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a count with a condition looks at each person and at the own household; a sum over all households stays one",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/place": "Pond side",
+            "/data/hh[1]/from_age": 7,
+            "/data/hh[1]/person[1]/pname": "Asha",
+            "/data/hh[1]/person[1]/age": 30
+          }
+        },
+        { "add": "/data/hh[1]/person" },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/pname": "Bina",
+            "/data/hh[1]/person[2]/age": 8
+          }
+        },
+        { "add": "/data/hh" },
+        {
+          "set": {
+            "/data/hh[2]/place": "Hill",
+            "/data/hh[2]/from_age": 16,
+            "/data/hh[2]/person[1]/pname": "Chitra",
+            "/data/hh[2]/person[1]/age": 41
+          }
+        },
+        { "add": "/data/hh[2]/person" },
+        {
+          "set": {
+            "/data/hh[2]/person[2]/pname": "Dipu",
+            "/data/hh[2]/person[2]/age": 17
+          }
+        },
+        { "add": "/data/hh[2]/person" },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/pname": "Ela",
+            "/data/hh[2]/person[3]/age": 9
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/helpers": { "value": "2" },
+            "/data/hh[1]/oldest": { "value": "1" },
+            "/data/hh[2]/helpers": { "value": "2" },
+            "/data/hh[2]/oldest": { "value": "1" },
+            "/data/hh[2]/all_ages": { "value": "23" }
+          }
+        },
+        {
+          "set": { "/data/hh[2]/from_age": 8, "/data/hh[2]/person[2]/age": 41 }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/helpers": { "value": "2" },
+            "/data/hh[2]/helpers": { "value": "3" },
+            "/data/hh[2]/oldest": { "value": "2" },
+            "/data/hh[2]/all_ages": { "value": "15" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/hh[1]/helpers": "2", "/data/hh[2]/helpers": "3" }
+        }
+      ]
+    }
+  ]
+}

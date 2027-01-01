@@ -76,6 +76,11 @@ interface Answered {
     isBlank(): boolean;
 }
 
+/** Everything in a record, but not the rows of lists. */
+interface Spoken {
+    getActiveLanguage(): unknown;
+}
+
 interface EmptyRecord {
     readonly evaluator: Evaluator;
     readonly instanceNode: {
@@ -171,6 +176,15 @@ function joined(context: Context, args: readonly Argument[], nothing: Value): re
     return values.map((v) => known(v.type === 'NODE' && !(v as Nodes).first() ? nothing : v));
 }
 
+/** The first of several values that is not empty, as it is: a number stays a number, and "no" stays "no". */
+function firstFilled(context: Context, args: readonly Argument[], nothing: Value): Value {
+    for (const argument of args) {
+        const value = (argument.evaluate(context) as Nodes).first();
+        if (value && value.toString() !== '') return value;
+    }
+    return nothing;
+}
+
 type Tools = ReturnType<typeof toolsFor>;
 
 function toolsFor(functions: Functions) {
@@ -237,10 +251,23 @@ function replaceFinders({ add, number, adapt }: Tools, functions: Functions, abo
         // One place is a way of no length. Between two places of which one is missing nothing can be said.
         return args.length === 1 ? metres || 0 : metres;
     });
+    // A corner that is still empty is not one yet: the area is that of the others, as with `distance()`.
+    adapt(own('area'), (its, context, [places]) => {
+        const all = [...(places!.evaluate(context) as Nodes & Iterable<Value>)];
+        return its(context, [known(all.filter((place) => place.toString().trim() !== '') as object)]);
+    });
     adapt(own('indexed-repeat'), (its, context, args) => its(context, indexed(context, args)));
     adapt(own('join'), (its, context, args) => its(context, joined(context, args, nothing)));
-    const choiceName = { namespaceURI: JAVAROSA, localName: 'choice-name' };
-    adapt(functions.getImplementation(about, choiceName)!, (its, context, args) => {
+    adapt(own('coalesce'), (_, context, args) => firstFilled(context, args, nothing));
+    adapt(own('once'), (_, context, args) => firstFilled(context, [known(context), ...args], nothing));
+    const ofJavaRosa = (localName: string) =>
+        functions.getImplementation(about, { namespaceURI: JAVAROSA, localName })!;
+    adapt(ofJavaRosa('itext'), (its, context, args) => {
+        // What has read the language is worked out again when it changes.
+        (context.evaluationContextNode as Partial<Spoken>).getActiveLanguage?.();
+        return its(context, args);
+    });
+    adapt(ofJavaRosa('choice-name'), (its, context, args) => {
         const values = args.map((a) => known(a.evaluate(context)));
         // It looks up the question that offers the choice, which may not apply.
         return alsoHidden(() => its(context, values));

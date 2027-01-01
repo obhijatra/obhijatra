@@ -143,6 +143,18 @@ describe('without room for what the app notes about itself', () => {
         await inUse(f, 6 * minute);
         expect(f.server.records.has(second.instance)).toBe(true);
     });
+
+    it('sends at "Send now" what had to wait, although it cannot note that the wait is over', async () => {
+        const f = await Field.ready();
+        f.server.fail = () => 'busy';
+        const { id, instance } = await f.record();
+        await inUse(f, hour);
+        expect(f.state.progress.get(id)?.nextAt).toBeGreaterThan(f.world.now + minute);
+        f.server.fail = () => undefined;
+        f.tab.full = (store) => store === 'outbox';
+        await f.sync();
+        expect(f.server.records.has(instance)).toBe(true);
+    });
 });
 
 describe('an order to send again', () => {

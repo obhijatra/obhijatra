@@ -1,0 +1,199 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Codes and numbers</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="codes" version="1">
+          <card/>
+          <again/>
+          <visits/>
+          <ward/>
+          <other_ward/>
+          <place/>
+          <wards/>
+          <made/>
+          <cut/>
+          <same/>
+          <plain/>
+          <number/>
+          <typed/>
+          <worked_out/>
+          <begins/>
+          <leader/>
+          <by_number/>
+          <visited/>
+          <old/>
+          <or_seven/>
+          <last_visit/>
+          <seventh/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="ward">
+        <root>
+          <item>
+            <name>007</name>
+            <label>North</label>
+            <leader>Asha</leader>
+          </item>
+          <item>
+            <name>7</name>
+            <label>South</label>
+            <leader>Bina</leader>
+          </item>
+          <item>
+            <name>0107</name>
+            <label>East</label>
+            <leader>Chitra</leader>
+          </item>
+          <item>
+            <name>1e1</name>
+            <label>West</label>
+            <leader>Dipu</leader>
+          </item>
+          <item>
+            <name>10</name>
+            <label>Centre</label>
+            <leader>Ela</leader>
+          </item>
+        </root>
+      </instance>
+      <instance id="place">
+        <root>
+          <item>
+            <name>mill</name>
+            <label>Old mill</label>
+            <ward>007</ward>
+          </item>
+          <item>
+            <name>ghat</name>
+            <label>Boat landing</label>
+            <ward>7</ward>
+          </item>
+          <item>
+            <name>bazar</name>
+            <label>Bazaar</label>
+            <ward>0107</ward>
+          </item>
+          <item>
+            <name>field</name>
+            <label>Field</label>
+            <ward>10</ward>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/card" type="string"/>
+      <bind nodeset="/data/again" type="string" constraint=". =  /data/card " jr:constraintMsg="Not the same number"/>
+      <bind nodeset="/data/visits" type="int"/>
+      <bind nodeset="/data/ward" type="string"/>
+      <bind nodeset="/data/other_ward" type="string"/>
+      <bind nodeset="/data/place" type="string"/>
+      <bind nodeset="/data/wards" type="string"/>
+      <bind nodeset="/data/made" type="string" calculate="3 + 4"/>
+      <bind nodeset="/data/cut" type="string" calculate="substr( /data/card , 0, 3)"/>
+      <bind nodeset="/data/same" type="string" calculate="if( /data/again  =  /data/card , 'the same', 'another one')"/>
+      <bind nodeset="/data/plain" type="string" calculate="if( /data/card  = '7', 'seven', 'other')"/>
+      <bind nodeset="/data/number" type="string" calculate="if( /data/card  = 7, 'seven', 'other')"/>
+      <bind nodeset="/data/typed" type="string" calculate="if( /data/card  =  /data/visits , 'as many', 'other')"/>
+      <bind nodeset="/data/worked_out" type="string" calculate="if( /data/card  =  /data/made , 'seven', 'other')"/>
+      <bind nodeset="/data/begins" type="string" calculate="if( /data/cut  = '007', 'one of ours', 'other')"/>
+      <bind nodeset="/data/leader" type="string" calculate="instance('ward')/root/item[name =  /data/ward ]/leader"/>
+      <bind nodeset="/data/by_number" type="string" calculate="count(instance('ward')/root/item[name =  /data/made ])"/>
+      <bind nodeset="/data/visited" type="string" calculate="if(selected( /data/wards , '7'), 'yes', 'no')"/>
+      <bind nodeset="/data/old" readonly="true()" type="string" relevant=" /data/card  &lt; 10"/>
+      <bind nodeset="/data/or_seven" type="string" calculate="if(coalesce( /data/visits , 7) = '007', 'seven', 'other')"/>
+      <bind nodeset="/data/last_visit" type="string" relevant="coalesce( /data/visits , 0)"/>
+      <bind nodeset="/data/seventh" readonly="true()" type="string" relevant="once( /data/visits ) = '007'"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/card">
+      <label>Number on the health card</label>
+    </input>
+    <input ref="/data/again">
+      <label>The same number once more</label>
+    </input>
+    <input ref="/data/visits">
+      <label>How many visits?</label>
+    </input>
+    <select1 ref="/data/ward">
+      <label>Ward</label>
+      <itemset nodeset="instance('ward')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/other_ward">
+      <label>Another ward</label>
+      <itemset nodeset="instance('ward')/root/item[name !=  /data/ward ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select1 ref="/data/place">
+      <label>Place</label>
+      <itemset nodeset="instance('place')/root/item[ward =  /data/ward ]">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select1>
+    <select ref="/data/wards">
+      <label>All wards visited</label>
+      <itemset nodeset="instance('ward')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+    </select>
+    <input ref="/data/made">
+      <label>Three and four</label>
+    </input>
+    <input ref="/data/cut">
+      <label>The first three figures</label>
+    </input>
+    <input ref="/data/same">
+      <label>Is it the same number?</label>
+    </input>
+    <input ref="/data/plain">
+      <label>Compared with a text</label>
+    </input>
+    <input ref="/data/number">
+      <label>Compared with a number</label>
+    </input>
+    <input ref="/data/typed">
+      <label>Compared with the visits</label>
+    </input>
+    <input ref="/data/worked_out">
+      <label>Compared with a result</label>
+    </input>
+    <input ref="/data/begins">
+      <label>Whose card is it?</label>
+    </input>
+    <input ref="/data/leader">
+      <label>Leader of the ward</label>
+    </input>
+    <input ref="/data/by_number">
+      <label>Wards with the number 7</label>
+    </input>
+    <input ref="/data/visited">
+      <label>Was the South visited?</label>
+    </input>
+    <input ref="/data/old">
+      <label>An old card</label>
+    </input>
+    <input ref="/data/or_seven">
+      <label>Seven visits, unless another number is given</label>
+    </input>
+    <input ref="/data/last_visit">
+      <label>What was the last visit for?</label>
+    </input>
+    <input ref="/data/seventh">
+      <label>The card is full</label>
+    </input>
+  </h:body>
+</h:html>

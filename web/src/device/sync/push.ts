@@ -20,6 +20,8 @@ const largestRequest = 2 * (1 << 20);
 const largestInline = 512 << 10;
 /** Room for the names and brackets around packages in a request. */
 const perPackage = 64;
+/** For so long nobody asks again about a package of which only files are missing. */
+const knownForMs = 3_600_000;
 /** So often storage may fail to answer before its bytes count as lost. */
 const mostReads = 3;
 
@@ -28,6 +30,8 @@ export interface PushContext {
     client: Client;
     conditions(): Promise<Conditions>;
     pace: Pace;
+    /** Packages that have failed since the person pressed "Send now". That ended the waits from before, not theirs. */
+    failed: Set<string>;
     /** Told which packages are on their way now. */
     sending(packages: string[]): void;
     /** Told whenever the server has more of the records than before. */
@@ -89,9 +93,10 @@ export class Push {
         const waiting = new Set(rows.filter((p) => p.state === 'waiting').map((p) => p.instance));
         const { manual } = await this.c.conditions();
         const now = this.c.vault.env.now();
+        const waits = (p: PackageRow) => !isDue(p.nextAt, now) && (!manual || this.c.failed.has(p.id));
         return (
             rows
-                .filter((p) => p.state === 'waiting' && (manual || (p.auto && isDue(p.nextAt, now))))
+                .filter((p) => p.state === 'waiting' && (manual || p.auto) && !waits(p))
                 .filter((p) => !p.replaces || !waiting.has(p.replaces)) // a correction follows what it corrects
                 // One that keeps failing must not stand in the way of the others.
                 .sort((a, b) => a.attempts - b.attempts || a.seq - b.seq)
@@ -101,13 +106,22 @@ export class Push {
     // ---- Manifests, with contents that are small enough ----
 
     /**
-     * Tells the server about every package, learns what it still needs of each, and sends contents that
+     * Tells the server about the packages, learns what it still needs of each, and sends contents that
      * were too large to go with the manifest. Batch by batch, so that a fault which ends this run does
      * not take back what went well before it.
      */
     private async announce(): Promise<void> {
         this.open.clear();
-        const queue = await this.due();
+        const { manual } = await this.c.conditions();
+        const queue: PackageRow[] = [];
+        for (const p of await this.due()) {
+            const isKnown = manual ? this.announced.has(p.id) : this.wasToldLately(p);
+            if (!lacksOnlyFiles(p) || !isKnown) queue.push(p);
+            else {
+                this.open.set(p.id, p);
+                this.announced.add(p.id);
+            }
+        }
         const mayGo = async () => allowed('data', await this.c.conditions()) !== 'no';
         while (queue.length > 0 && !this.c.stopped() && (await mayGo())) {
             const batch: PackageRow[] = [];
@@ -133,6 +147,16 @@ export class Push {
             await this.post(batch, entries);
             await this.parts((i) => i === 0);
         }
+    }
+
+    /**
+     * The server has said not long ago what it lacks of this one. Its files go on from there. To tell of all
+     * that wait for a better network with every new record would be more than a slow line can carry. Should the
+     * server know something else by now, it says so when a piece comes.
+     */
+    private wasToldLately({ toldAt = 0 }: PackageRow): boolean {
+        const passed = this.c.vault.env.now() - toldAt;
+        return passed >= 0 && passed < knownForMs;
     }
 
     /** What a request says about one package, or null if its bytes cannot be read. */
@@ -206,7 +230,8 @@ export class Push {
         }));
         // The answer to a piece may have been lost, but not the piece.
         const further = parts.some((part, i) => part.have > (p.parts[i] as Part).have);
-        await this.update(p, { parts, ...(further && this.further()) });
+        const toldAt = this.c.vault.env.now();
+        await this.update(p, { parts, toldAt, ...(further && this.further()) });
         if (r.missing.length > 0) this.open.set(p.id, p);
         // Nothing is missing and still there is no receipt: ask again later.
         else await this.fail(p, new DeviceError('busy', { status: 200 }));
@@ -299,6 +324,8 @@ export class Push {
             return null;
         } catch (e) {
             if (under.failed(e)) return 'smaller';
+            // The piece may have arrived all the same, or the server does not know the package any more.
+            await this.update(p, { toldAt: 0 });
             await this.blame(e, [p]);
             if (!concernsRequest(e)) throw e;
             await this.fail(p, e);
@@ -345,14 +372,18 @@ export class Push {
     /** Lets one package wait, longer after every failure, without holding up the others. */
     private async fail(p: PackageRow, error: DeviceError, more: Partial<PackageRow> = {}): Promise<void> {
         const attempts = more.attempts ?? p.attempts + 1;
+        const { waitMs = 0 } = error.facts;
         this.error = error;
         this.open.delete(p.id);
+        this.c.failed.add(p.id);
         this.c.sending([]);
         const { env } = this.c.vault;
+        const nextAt = env.now() + waitAfter(attempts, env.random(), waitMs);
         await this.update(p, {
             ...more,
             attempts,
-            nextAt: env.now() + waitAfter(attempts, env.random(), error.facts.waitMs),
+            nextAt,
+            askedUntil: waitMs && Math.min(nextAt, env.now() + waitMs),
             reason: error.facts.reason ?? error.code,
         });
     }
@@ -383,13 +414,17 @@ export class Push {
     }
 }
 
+/** The server has the answers, but not every file. */
+const lacksOnlyFiles = ({ parts: [content, ...files] }: PackageRow): boolean =>
+    content?.have === content?.size && files.some((file) => file.have < file.size);
+
 const isBroken = (e: unknown): e is DeviceError => isCode(e, 'server_error') && (e.facts.status ?? 0) >= 500;
 
 /** True while the server cannot take in records. What else it has to say may still come through. */
 export const takesNone = (e: unknown): e is DeviceError => isCode(e, 'busy') || isBroken(e);
 
 /** True for refusals that concern this one request, not the device or the connection. */
-function concernsRequest(e: unknown): e is DeviceError {
+export function concernsRequest(e: unknown): e is DeviceError {
     if (!(e instanceof DeviceError)) return false;
     const { status = 0, reason } = e.facts;
     if (e.code === 'busy') return reason === 'too_many_open';

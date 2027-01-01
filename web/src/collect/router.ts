@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { nextTick, watch } from 'vue';
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { createRouter, createWebHistory, type RouteComponent, type RouteRecordRaw } from 'vue-router';
 import { common, locale } from '@/lib/i18n';
+import { again } from '@/lib/lazily';
 import { showSnack } from '@/ui/snackbar';
 import { moveFocusTo } from '@/ui/use/focus';
 import { app, people, unfinished } from './state/app';
@@ -125,6 +126,12 @@ const routes: RouteRecordRaw[] = [
     },
     { path: '/:rest(.*)*', redirect: '/' },
 ];
+
+for (const route of routes) {
+    const { component } = route;
+    // Every page is fetched when it is first shown.
+    if (component) route.component = () => again(component as () => Promise<RouteComponent>);
+}
 
 export const router = createRouter({
     history: createWebHistory('/collect/'),

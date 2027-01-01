@@ -41,6 +41,9 @@ private val PREFIX = Regex("$NAME:(?!:)")
 private val NODE_TESTS = setOf("text", "node", "comment", "processing-instruction")
 private val LONE_STEPS = setOf(".", "..", "@", "*")
 
+/** The dots with which a path begins. */
+private val UPWARDS = Regex("""^[./]+""")
+
 /** Loosest first. */
 private val OPERATORS = listOf(
     setOf("or"),
@@ -227,6 +230,13 @@ internal object XPath {
         if (e !is Expression.Path || e.head != null || e.steps.any { it is Step.Predicate }) return null
         return e.steps.joinToString("") { (it as Step.Word).text }
     }
+
+    /** The names and dots of a path up to its first condition. */
+    fun leading(path: Expression.Path): String =
+        path.steps.takeWhile { it is Step.Word }.joinToString("") { (it as Step.Word).text }
+
+    /** How far up a path goes before it comes down again. */
+    fun top(from: String, path: String): String = resolve(from, UPWARDS.find(path)?.value.orEmpty())
 
     /**
      * The same rule with names as this module has them everywhere: without prefixes. Forms write `orx:meta` or `meta` for

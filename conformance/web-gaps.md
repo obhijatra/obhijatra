@@ -37,7 +37,7 @@ It is better to refuse a form than to leave its fields empty without a word.
 | `select_one_external` with labels in several languages | Labels stay in the form's own language. | `gaps` |
 | `search()` with several label columns, pictures or a sorting column | Only the first label column is shown, in the order of the file. | `gaps` |
 | Names of months and days in `format-date` | English in every language. | `gaps` |
-| An answer shown in a label | `*` and `_` in it can turn into bold or slanted letters, and HTML tags in it are left out, as in Collect. | `web/tests/unit/engine/session.test.ts` |
+| An answer shown in a label | `*` and `_` in it can turn into bold or slanted letters, and HTML tags in it are left out, as in Collect. In a label or a line that begins with a tag such as `<p>` or `<div>`, and within code, the answer is shown letter by letter. | `web/tests/unit/engine/session.test.ts` |
 | A counted repeat | At most 1,000 entries. | `gaps` |
 
 ## For the screens and the app around the engine

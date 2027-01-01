@@ -845,6 +845,65 @@ describe('when it is sent', () => {
         expect(f.server.records.has(withVideo.instance)).toBe(true);
     }, 20_000);
 
+    it('says of each record whether only large files of it are left, and whether these wait for Wi-Fi', async () => {
+        const f = await Field.ready();
+        const progress = (id: string) => f.state.progress.get(id);
+        f.world.networkChanged({ offline: false, metered: true });
+        f.world.network = noNetwork;
+        const withPhoto = await f.record({ files: { 'photo.jpg': photo } });
+        const withVideo = await f.record({ files: { 'video.mp4': video } });
+        // Nothing of either is there yet, so neither waits for its files alone.
+        expect(progress(withPhoto.id)?.largeOnly).toBe(false);
+        expect(progress(withVideo.id)?.largeOnly).toBe(false);
+        expect(f.state.filesHeld).toBe(false);
+        await f.do(() => f.vault.setWifiOnly(true));
+        await f.world.quiet();
+        expect(f.state.filesHeld).toBe(true);
+        f.direct();
+        f.between(at('PATCH', '/packages/', () => async () => answer(500)));
+        await f.do(() => f.engine.sendNow());
+        expect(progress(withPhoto.id)?.largeOnly).toBe(false);
+        expect(progress(withVideo.id)?.largeOnly).toBe(true);
+        // Not while the person has them sent all the same.
+        let during: boolean | undefined;
+        f.between(
+            at('PATCH', '/packages/', () => async () => {
+                during ??= f.state.filesHeld;
+                return answer(500);
+            }),
+        );
+        await f.sync();
+        expect(during).toBe(false);
+        expect(f.state.filesHeld).toBe(true);
+        f.world.networkChanged({ offline: false, metered: false });
+        await f.world.quiet();
+        expect(f.state.filesHeld).toBe(false);
+    }, 20_000);
+
+    it('says of forms whether only large files of them are missing', async () => {
+        const f = await Field.ready();
+        f.world.networkChanged({ offline: false, metered: true });
+        await f.do(() => f.vault.setWifiOnly(true));
+        const file = (name: string, size: number) => ({
+            name,
+            type: 'image/jpeg',
+            ...f.server.addFile(Buffer.alloc(size, name)),
+        });
+        f.server.addForm('form-2', { attachments: [file('a.jpg', 5000), file('film.mp4', 1_200_000)] });
+        f.between(at('GET', '/blobs/', () => noNetwork));
+        const form = () => f.do(() => f.vault.library.form('form-2'));
+        await f.do(() => f.engine.sendNow());
+        expect(f.state).toMatchObject({ formFilesMissing: 2, formFilesLarge: false });
+        expect(await form()).toMatchObject({ ready: null, largeOnly: false });
+        f.direct();
+        await f.do(() => f.engine.sendNow());
+        expect(f.state).toMatchObject({ formFilesMissing: 1, formFilesLarge: true, filesHeld: true });
+        expect(await form()).toMatchObject({ ready: null, missing: 1_200_000, largeOnly: true });
+        await f.sync();
+        expect(f.state).toMatchObject({ formFilesMissing: 0, formFilesLarge: false });
+        expect(await form()).toMatchObject({ ready: 'form-2-v1', missing: 0, largeOnly: false });
+    }, 20_000);
+
     it('keeps files over 1 MiB for Wi-Fi when the person wants that, also while locked', async () => {
         const f = await Field.ready();
         f.world.networkChanged({ offline: false, metered: true });

@@ -1,0 +1,135 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Choices from the people of a household</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="people" version="1">
+          <hh jr:template="">
+            <place/>
+            <person jr:template="">
+              <name/>
+              <age/>
+            </person>
+            <person>
+              <name/>
+              <age/>
+            </person>
+            <head/>
+            <farm>
+              <workers/>
+              <seller/>
+              <plot jr:template="">
+                <owner/>
+                <size/>
+              </plot>
+              <plot>
+                <owner/>
+                <size/>
+              </plot>
+            </farm>
+          </hh>
+          <hh>
+            <place/>
+            <person>
+              <name/>
+              <age/>
+            </person>
+            <head/>
+            <farm>
+              <workers/>
+              <seller/>
+              <plot>
+                <owner/>
+                <size/>
+              </plot>
+            </farm>
+          </hh>
+          <first/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/hh/place" type="string"/>
+      <bind nodeset="/data/hh/person/name" type="string"/>
+      <bind nodeset="/data/hh/person/age" type="int"/>
+      <bind nodeset="/data/hh/head" type="string" required="true()"/>
+      <bind nodeset="/data/hh/farm/workers" type="string"/>
+      <bind nodeset="/data/hh/farm/seller" type="string"/>
+      <bind nodeset="/data/hh/farm/plot/owner" type="string"/>
+      <bind nodeset="/data/hh/farm/plot/size" type="int"/>
+      <bind nodeset="/data/first" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <input ref="/data/hh/place">
+          <label>Where is the house?</label>
+        </input>
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/name">
+              <label>Name</label>
+            </input>
+            <input ref="/data/hh/person/age">
+              <label>Age</label>
+            </input>
+          </repeat>
+        </group>
+        <select1 ref="/data/hh/head">
+          <label>Who is the head of the household?</label>
+          <itemset nodeset="../person[./name != '']">
+            <value ref="name"/>
+            <label ref="name"/>
+          </itemset>
+        </select1>
+        <group ref="/data/hh/farm">
+          <label>The farm</label>
+          <select ref="/data/hh/farm/workers">
+            <label>Who works in the field?</label>
+            <itemset nodeset="../../person[ ./age  &gt; 11]">
+              <value ref="name"/>
+              <label ref="name"/>
+            </itemset>
+          </select>
+          <select1 ref="/data/hh/farm/seller">
+            <label>Who goes to the market?</label>
+            <itemset nodeset="randomize(../../person[./name != ''], 3)">
+              <value ref="name"/>
+              <label ref="name"/>
+            </itemset>
+          </select1>
+          <group ref="/data/hh/farm/plot">
+            <label>Plot</label>
+            <repeat nodeset="/data/hh/farm/plot">
+              <select1 ref="/data/hh/farm/plot/owner">
+                <label>Whose plot is it?</label>
+                <itemset nodeset="../../../person[./name != '']">
+                  <value ref="name"/>
+                  <label ref="name"/>
+                </itemset>
+              </select1>
+              <input ref="/data/hh/farm/plot/size">
+                <label>Size in decimals</label>
+              </input>
+            </repeat>
+          </group>
+        </group>
+      </repeat>
+    </group>
+    <select1 ref="/data/first">
+      <label>Who came to the meeting?</label>
+      <itemset nodeset="/data/hh/person[./name != '']">
+        <value ref="name"/>
+        <label ref="name"/>
+      </itemset>
+    </select1>
+  </h:body>
+</h:html>

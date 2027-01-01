@@ -1,0 +1,163 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>An order of its own for everybody</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="drawn" version="1">
+          <hh jr:template="">
+            <house_seed/>
+            <person jr:template="">
+              <seed/>
+              <pname/>
+              <about>
+                <other_seed/>
+              </about>
+              <by_own/>
+              <ranked/>
+              <by_group/>
+              <by_house/>
+              <whom/>
+            </person>
+            <person>
+              <seed/>
+              <pname/>
+              <about>
+                <other_seed/>
+              </about>
+              <by_own/>
+              <ranked/>
+              <by_group/>
+              <by_house/>
+              <whom/>
+            </person>
+          </hh>
+          <hh>
+            <house_seed/>
+            <person>
+              <seed/>
+              <pname/>
+              <about>
+                <other_seed/>
+              </about>
+              <by_own/>
+              <ranked/>
+              <by_group/>
+              <by_house/>
+              <whom/>
+            </person>
+          </hh>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="crop">
+        <root>
+          <item>
+            <name>rice</name>
+            <label>Rice</label>
+          </item>
+          <item>
+            <name>jute</name>
+            <label>Jute</label>
+          </item>
+          <item>
+            <name>onion</name>
+            <label>Onion</label>
+          </item>
+          <item>
+            <name>maize</name>
+            <label>Maize</label>
+          </item>
+          <item>
+            <name>lentil</name>
+            <label>Lentil</label>
+          </item>
+          <item>
+            <name>potato</name>
+            <label>Potato</label>
+          </item>
+          <item>
+            <name>chilli</name>
+            <label>Chilli</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/hh/house_seed" type="int"/>
+      <bind nodeset="/data/hh/person/seed" type="int"/>
+      <bind nodeset="/data/hh/person/pname" type="string"/>
+      <bind nodeset="/data/hh/person/about/other_seed" type="int"/>
+      <bind nodeset="/data/hh/person/by_own" type="string"/>
+      <bind nodeset="/data/hh/person/ranked" type="odk:rank"/>
+      <bind nodeset="/data/hh/person/by_group" type="string"/>
+      <bind nodeset="/data/hh/person/by_house" type="string"/>
+      <bind nodeset="/data/hh/person/whom" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <input ref="/data/hh/house_seed">
+          <label>Number of the household</label>
+        </input>
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/seed">
+              <label>Number of the person</label>
+            </input>
+            <input ref="/data/hh/person/pname">
+              <label>Name</label>
+            </input>
+            <group ref="/data/hh/person/about">
+              <label>About this person</label>
+              <input ref="/data/hh/person/about/other_seed">
+                <label>Another number</label>
+              </input>
+            </group>
+            <select1 ref="/data/hh/person/by_own">
+              <label>Which crop?</label>
+              <itemset nodeset="randomize(instance('crop')/root/item, ../seed)">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <odk:rank ref="/data/hh/person/ranked">
+              <label>Which crops, the best first?</label>
+              <itemset nodeset="randomize(instance('crop')/root/item, ../seed)">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </odk:rank>
+            <select1 ref="/data/hh/person/by_group">
+              <label>Which crop?</label>
+              <itemset nodeset="randomize(instance('crop')/root/item, ../about/other_seed)">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/by_house">
+              <label>Which crop?</label>
+              <itemset nodeset="randomize(instance('crop')/root/item, ../../house_seed)">
+                <value ref="name"/>
+                <label ref="label"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/whom">
+              <label>Who decides?</label>
+              <itemset nodeset="randomize(..[./pname != ''], ../seed)">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

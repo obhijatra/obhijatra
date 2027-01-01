@@ -8,6 +8,7 @@ import { fetchParts, type FormSource, type OpenedForm } from '@/fill';
 import { speechOf } from '@/fill/language';
 import { locale } from '@/lib/i18n/locale';
 import { showLocale } from '@/lib/i18n/strings';
+import { again } from '@/lib/lazily';
 import { type Address, readAddress } from './address';
 import { keepPage } from './offline';
 import { type Asked, Outbox, type Parcel } from './outbox';
@@ -280,7 +281,7 @@ export function opened(now: OpenedForm): void {
 
 /** Fetches what the rest of the way needs, so that the connection may break from here on. */
 async function getReady({ form, source }: Task): Promise<void> {
-    await Promise.all([fetchParts(source.xform), import('./seal').then((s) => s.getReady())]);
+    await again(() => Promise.all([fetchParts(source.xform), import('./seal').then((s) => s.getReady())]));
     if (!store || !page.opening!.keep_drafts) return;
     for (const f of form.files) await source.files(f.name);
     await keepPage();
@@ -319,7 +320,7 @@ export async function discardDraft(id: string): Promise<void> {
 export async function finish(record: Finished): Promise<void> {
     const { id, form } = page.task!;
     const opening = page.opening!;
-    const { sealRecord } = await import('./seal');
+    const { sealRecord } = await again(() => import('./seal'));
     const files: WaitingRow['files'] = [];
     /** The sealed files, once the browser has refused to keep one. */
     let loose: Map<string, Blob> | null = store ? null : new Map();

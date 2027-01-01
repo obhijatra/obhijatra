@@ -260,10 +260,27 @@ def wait(what, seconds: int = 90):
     raise SystemExit("::error::waited too long")
 
 
-def free_web_ports() -> None:
-    """GitHub's Windows computers run a web server of their own, which has the ports that an office's server needs."""
+def has_web_port() -> bool:
+    """Some of GitHub's Linux computers have a program of their own at 127.0.0.2:443. It is not ours to end, and the port
+    is free at the address of the computer itself."""
+    listen = "import socket; socket.create_server(('', 443)).close()"
+    return SYSTEM == "linux" and "Address already in use" in run(sys.executable, "-c", listen, works=None)
+
+
+def web_port(at: str) -> str:
+    """What to give --listen for the usual port of an office's server. It is ":443" unless one of GitHub's own programs
+    has that port. Then the server has to say so, and to go on running as before."""
+
+    def refused() -> None:
+        said = run(PROGRAM, "install", "--yes", "--office", at, "--listen", ":443", works=False)
+        must("another program on this computer has the port" in said and "runs as before" in said, "does not say that a port is taken")
+
+    if has_web_port():
+        refused()
+        return f"{at}:443"
+    # The Windows computers run a web server.
     if not WINDOWS or not os.environ.get("GITHUB_ACTIONS"):
-        return
+        return ":443"
 
     def taken() -> list[int]:
         out = []
@@ -277,12 +294,12 @@ def free_web_ports() -> None:
 
     for service in ("W3SVC", "http"):
         if taken():
-            said = run(PROGRAM, "install", "--yes", "--office", own_address(), "--listen", ":443", works=False)
-            must("another program on this computer has the port" in said and "runs as before" in said, "does not say that a port is taken")
+            refused()
             run("net", "stop", service, "/y", works=None)
     if left := taken():
         run("netsh", "http", "show", "servicestate", works=None)
         must(False, f"another program still has {left}")
+    return ":443"
 
 
 def well() -> bool:
@@ -415,9 +432,8 @@ def main() -> None:
             must(run("systemctl", "is-enabled", "obhijatra", admin=False).strip() == "enabled", "it does not start with the computer")
 
         step("An office without internet")
-        free_web_ports()
         at = own_address()
-        office(at, run(PROGRAM, "install", "--yes", "--office", at, "--listen", ":443"))
+        office(at, run(PROGRAM, "install", "--yes", "--office", at, "--listen", web_port(at)))
 
         step("Take it away, and the data stays")
         run(PROGRAM, "uninstall", "--yes")

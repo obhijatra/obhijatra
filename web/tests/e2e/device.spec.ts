@@ -72,12 +72,20 @@ test.beforeAll(async () => {
 
 test.afterAll(clear);
 
+/**
+ * The server answers at most 60 requests of a device at once, and 20 a second after that (section 8 of
+ * contracts/osp-v1.md). Nobody presses "Send now" as quickly as this test does on a fast computer, so it
+ * gives the server a moment.
+ */
+const aMoment = (seconds: number) => new Promise((done) => setTimeout(done, 1000 * seconds));
+
 /** Presses "Send now" until there is nothing left to do, and says how often that was. */
 async function sendAll(her: Collector): Promise<number> {
     for (let tries = 1; ; tries++) {
         const state = await her.do('send');
         if (state.unsent === 0 && state.error === null && state.formFilesMissing === 0) return tries;
         expect(tries, JSON.stringify(state)).toBeLessThan(100);
+        if (state.error === 'busy') await aMoment(1);
     }
 }
 
@@ -205,6 +213,7 @@ const theWholeWay: Way = (connect) =>
         await her.do('record', 'Home visit', { name: 'শেষ', photo: { picture: 1000 } });
         await office.call(`POST ${await office.device()}/commands`, { type: 'wipe' });
         road.open = true;
+        await aMoment(3);
         await her.do('send').catch(() => {});
         await expect.poll(() => her.do('people'), { timeout: 60_000 }).toBe(0);
         expect((await office.records(homes)).length).toBe(2);

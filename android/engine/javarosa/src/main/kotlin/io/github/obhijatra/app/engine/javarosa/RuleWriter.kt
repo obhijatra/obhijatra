@@ -32,6 +32,10 @@ internal enum class Content { TEXT, NUMBER, CALCULATED, YES_OR_NO }
  * - `/data/person[2]/age`, which says which entry by its number;
  * - `/data/person/age` in the filter of a list from a file means the age in this entry of `person`. The engine
  *   would look at everyone's;
+ * - `../../hh/age`, within an entry of `hh`, means the age in this entry where one value is needed. The engine would
+ *   stop as soon as there is a second household;
+ * - `./job[hours > 3]`, as pyxform writes it in the filter of a list, without the dot, at which the engine stops;
+ * - `person[income]` and `job[hours > 3]`, a path for a condition: whether something is there that is not 0;
  * - ODK's help adds days with `date(decimal-date-time(x) + 30)`. East of Greenwich that would be a day too early,
  *   because the day there begins before the one in Greenwich. The calendar here is what is meant.
  */
@@ -43,7 +47,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     fun rewrite(rule: Expression, decides: Boolean, fillsDate: Boolean, missing: MutableSet<String>): Expression {
         val standard = XPath.map(rule) { if (it is Call) standard(it) ?: it else it }
         missing.addAll(unknownIn(standard))
-        val numbered = XPath.map(standard) { if (it is Path) positional(it) else named(it) }
+        val numbered = XPath.map(standard) { if (it is Path) positional(withoutDot(it)) else named(it) }
         val read = read(numbered, decides, Place(ref, isInPredicate = false))
         val counted = XPath.map(read) { if (it is Call && it.name == "date") byCalendar(it.args) ?: it else it }
         val dated = if (fillsDate) byCalendar(listOf(counted)) ?: counted else counted
@@ -69,8 +73,11 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         return if (hasFound) Call(CALENDAR_DATE, counted) else null
     }
 
-    /** Where a part of a rule stands. [at] is the form's field that `.` means there; null within other lists. */
-    private class Place(val at: String?, val isInPredicate: Boolean)
+    /**
+     * Where a part of a rule stands. [at] is the form's field that `.` means there; null within other lists. A path
+     * means all entries if it [isOfAll], as in `count()`, and not one value.
+     */
+    private data class Place(val at: String?, val isInPredicate: Boolean, val isOfAll: Boolean = false)
 
     // ---- Functions with other names ----
 
@@ -116,6 +123,13 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
     // ---- Paths, and yes or no ----
 
+    private fun withoutDot(path: Path): Path {
+        val (dot, slash, name) = List(3) { path.steps.getOrNull(it) }
+        val isNamed = name is Step.Word && !name.text.startsWith(".")
+        val hasDot = path.head == null && dot == Step.Word(".") && slash == Step.Word("/") && isNamed
+        return if (hasDot) path.copy(steps = path.steps.drop(2)) else path
+    }
+
     /** `person[2]` is the second one. The engine would find none, because `2` is neither yes nor no. */
     private fun positional(path: Path): Path = path.copy(
         steps = path.steps.map { step ->
@@ -133,7 +147,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
     private fun read(e: Expression, decides: Boolean, place: Place): Expression = when (e) {
         is Constant -> e
-        is Minus -> e.copy(of = read(e.of, false, place))
+        is Minus -> e.copy(of = read(e.of, false, place.copy(isOfAll = false)))
         is Brackets -> e.copy(inside = read(e.inside, decides, place))
         is Binary -> readBinary(e, place)
         is Call -> e.copy(args = e.args.mapIndexed { i, a -> readArgument(e, a, i, decides, place) })
@@ -143,13 +157,16 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     private fun readArgument(call: Call, a: Expression, at: Int, decides: Boolean, place: Place): Expression {
         // `indexed-repeat(name, person, 2)` names fields and repeats as a whole, then which entry of them.
         val namesAll = call.name == "indexed-repeat" && (at == 0 || at % 2 == 1)
-        return if (namesAll) a else read(a, asksYesOrNo(call, at, decides), place)
+        // `sum(if(…, ../../hh/age, ../../hh/days))` adds up all entries too: `if()` gives its branches on as they are.
+        val isOfAll = "${call.name}/${call.args.size}" in OF_ALL || (call.name == "if" && at > 0 && place.isOfAll)
+        return if (namesAll) a else read(a, asksYesOrNo(call, at, decides), place.copy(isOfAll = isOfAll))
     }
 
     private fun readBinary(e: Binary, place: Place): Expression {
         val joins = e.operator == "and" || e.operator == "or"
-        val left = read(e.left, joins, place)
-        val right = read(e.right, joins, place)
+        val one = place.copy(isOfAll = false)
+        val left = read(e.left, joins, one)
+        val right = read(e.right, joins, one)
         if (e.operator != "=" && e.operator != "!=") return e.copy(left = left, right = right)
         val leftIsFlag = contentOf(e.left, place) == Content.YES_OR_NO
         val rightIsFlag = contentOf(e.right, place) == Content.YES_OR_NO
@@ -167,32 +184,84 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
                 is Step.Predicate -> {
                     val at = if (e.head == null) pathFrom(place.at, plain.toString()) else null
-                    Step.Predicate(read(step.rule, false, Place(at, isInPredicate = true)))
+                    val rule = read(step.rule, decides = true, Place(at, isInPredicate = true))
+                    // To the engine an answer there is neither yes nor no, and a `2` the second entry.
+                    Step.Predicate(if (isYesOrNo(rule)) rule else Binary("and", rule, Constant("1")))
                 }
             }
         }
-        val read = Path(e.head?.let { read(it, false, place) }, steps)
-        val path = if (e.head == null) localised(read, place) else read
-        return if (decides) filledIn(path, contentOf(e, place)) else path
+        val read = Path(e.head?.let { read(it, false, place.copy(isOfAll = true)) }, steps)
+        val path = inOwnEntry(read, place) ?: if (e.head == null) localised(read, place) else read
+        return when {
+            !decides -> path
+            leadsToSeveral(e, place) -> if (place.isOfAll) path else anyOf(path, e, place)
+            contentOf(e, place).let { it == Content.CALCULATED || it == Content.YES_OR_NO } -> filledIn(path)
+            else -> path
+        }
+    }
+
+    /** Whether a path leads to more than one answer, as far as its words tell. The engine would stop at the second. */
+    private fun leadsToSeveral(e: Path, place: Place): Boolean {
+        if (e.steps.any { it is Step.Predicate }) return true
+        val from = if (isFromField(e)) ref else place.at
+        val to = fieldOf(e, place) ?: return false
+        return to !in facts.fields ||
+            facts.repeats.any { "$to/".startsWith("$it/") && !"${from.orEmpty()}/".startsWith("$it/") }
+    }
+
+    /** `job[hours > 3]` on its own asks whether there is such a job, and `job/hours` whether one of them has hours. */
+    private fun anyOf(path: Path, e: Path, place: Place): Expression {
+        val field = fieldOf(e, place)
+        // An entry, a group or the row of a list is there, whatever is in it.
+        val isPart = if (field == null) e.steps.last() is Step.Predicate else field !in facts.fields
+        val rule = when (contentOf(e, place)) {
+            null, Content.TEXT -> "string-length(.) > 0"
+            else -> "string-length(.) > 0 and . != 0"
+        }
+        val found = if (isPart) path else path.copy(steps = path.steps + Step.Predicate(XPath.read(rule)))
+        return Brackets(Binary(">", Call("count", listOf(found)), Constant("0")))
+    }
+
+    /**
+     * `../../hh/age` as the age in this entry of `hh`. It is how pyxform names an answer of the own household in the
+     * conditions of a list from a repeat. A path with a condition of its own looks among all entries, and one with
+     * `//` at any depth.
+     */
+    private fun inOwnEntry(e: Path, place: Place): Path? {
+        val path = plainPath(e)
+        val from = if (isFromField(e)) ref else place.at
+        if (place.isOfAll || path == null || from == null || path.startsWith('/') || "//" in path) return null
+        val to = XPath.resolve(from, path)
+        val repeat = sharedRepeat(from, to)
+        if (repeat == null || XPath.top(from, path).length >= repeat.length) return null
+        val near = XPath.read(XPath.relative(from, to)) as Path
+        return if (isFromField(e)) Path(e.head, listOf(Step.Word("/")) + near.steps) else near
     }
 
     /** `/data/person/age` as the age in this entry, in the filter of another list. */
-    private fun localised(e: Path, place: Place): Expression {
+    private fun localised(e: Path, place: Place): Path {
         if (place.at != null || !place.isInPredicate) return e
-        val leading = e.steps.takeWhile { it is Step.Word }
-        val path = leading.joinToString("") { (it as Step.Word).text }
+        val path = XPath.leading(e)
         if (!path.startsWith('/') || path.startsWith("//")) return e
         val repeat = sharedRepeat(ref, path)
         if (repeat == null || repeat == path) return e
         val start = XPath.read("current()/${XPath.relative(ref, path)}") as Path
-        return start.copy(steps = start.steps + e.steps.drop(leading.size))
+        return start.copy(steps = start.steps + e.steps.dropWhile { it is Step.Word })
     }
 
-    private fun contentOf(e: Expression, place: Place): Content? =
-        XPath.plainPath(e)?.let { pathFrom(place.at, it) }?.let { facts.fields[it] }
+    private fun isFromField(e: Path) = (e.head as? Call)?.name == "current"
 
-    private fun filledIn(e: Expression, content: Content?): Expression {
-        if (content != Content.CALCULATED && content != Content.YES_OR_NO) return e
+    /** The path as [XPath.plainPath] has it, also behind `current()`. */
+    private fun plainPath(e: Path): String? = XPath.plainPath(if (isFromField(e)) Path(null, e.steps.drop(1)) else e)
+
+    /** The form's field that a path leads to, whatever conditions it has on the way; null in other lists. */
+    private fun fieldOf(e: Path, place: Place): String? = plainPath(e.copy(steps = e.steps.filter { it is Step.Word }))
+        ?.let { pathFrom(if (isFromField(e)) ref else place.at, it) }
+
+    private fun contentOf(e: Expression, place: Place): Content? =
+        (e as? Path)?.let { fieldOf(it, place) }?.let { facts.fields[it] }
+
+    private fun filledIn(e: Expression): Expression {
         val path = XPath.write(e)
         return XPath.read("(string-length($path) > 0 and $path != 0)")
     }
@@ -226,6 +295,12 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
         /** Those that somebody might use to say which entry. */
         private val NUMBERS = setOf("count", "int", "max", "min", "number", "position", "round", "sum")
+
+        /** Functions that take all entries that a path leads to, by the number of what they are given. */
+        private val OF_ALL = """
+            area/1 checklist/3 concat/1 count/1 count-non-empty/1 distance/1 enclosed-area/1 join/2 max/1 min/1
+            position/1 randomize/1 randomize/2 sum/1 weighted-checklist/4
+        """.trim().split(Regex("""\s+""")).toSet()
 
         private val CONDITIONAL =
             mapOf("count-if" to "count", "sum-if" to "sum", "min-if" to "min", "max-if" to "max")

@@ -1,0 +1,137 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Names in a group</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="grouped" version="1">
+          <hh jr:template="">
+            <guest/>
+            <minage/>
+            <person jr:template="">
+              <about>
+                <pname/>
+                <age/>
+                <mother/>
+                <more>
+                  <father/>
+                </more>
+              </about>
+              <carer/>
+              <help>
+                <helpers/>
+              </help>
+            </person>
+            <person>
+              <about>
+                <pname/>
+                <age/>
+                <mother/>
+                <more>
+                  <father/>
+                </more>
+              </about>
+              <carer/>
+              <help>
+                <helpers/>
+              </help>
+            </person>
+          </hh>
+          <hh>
+            <guest/>
+            <minage/>
+            <person>
+              <about>
+                <pname/>
+                <age/>
+                <mother/>
+                <more>
+                  <father/>
+                </more>
+              </about>
+              <carer/>
+              <help>
+                <helpers/>
+              </help>
+            </person>
+          </hh>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/hh/guest" type="string"/>
+      <bind nodeset="/data/hh/minage" type="int"/>
+      <bind nodeset="/data/hh/person/about/pname" type="string"/>
+      <bind nodeset="/data/hh/person/about/age" type="int"/>
+      <bind nodeset="/data/hh/person/about/mother" type="string"/>
+      <bind nodeset="/data/hh/person/about/more/father" type="string"/>
+      <bind nodeset="/data/hh/person/carer" type="string"/>
+      <bind nodeset="/data/hh/person/help/helpers" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <input ref="/data/hh/guest">
+          <label>Name of the guest</label>
+        </input>
+        <input ref="/data/hh/minage">
+          <label>Older than</label>
+        </input>
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <group ref="/data/hh/person/about">
+              <label>About this person</label>
+              <input ref="/data/hh/person/about/pname">
+                <label>Name</label>
+              </input>
+              <input ref="/data/hh/person/about/age">
+                <label>Age</label>
+              </input>
+              <select1 ref="/data/hh/person/about/mother">
+                <label>Who is the mother?</label>
+                <itemset nodeset="..[ ./age  &gt;  ././././hh/minage  and  ./pname  !=  ././././hh/guest ]">
+                  <value ref="pname"/>
+                  <label ref="pname"/>
+                </itemset>
+              </select1>
+              <group ref="/data/hh/person/about/more">
+                <label>More</label>
+                <select1 ref="/data/hh/person/about/more/father">
+                  <label>Who is the father?</label>
+                  <itemset nodeset="../..[ ./age  &gt;  ././../hh/minage  and  ./pname  !=  ././../hh/guest ]">
+                    <value ref="pname"/>
+                    <label ref="pname"/>
+                  </itemset>
+                </select1>
+              </group>
+            </group>
+            <select1 ref="/data/hh/person/carer">
+              <label>Who cares?</label>
+              <itemset nodeset="../about[ ./age  &gt;  current()/../../../hh/minage  and  ./pname  !=  current()/../../../hh/guest ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <group ref="/data/hh/person/help">
+              <label>Help</label>
+              <select ref="/data/hh/person/help/helpers">
+                <label>Who helps?</label>
+                <itemset nodeset="../../about[ ./age  &gt;  current()/../../../../hh/minage  and  ./pname  !=  current()/../../../../hh/guest ]">
+                  <value ref="pname"/>
+                  <label ref="pname"/>
+                </itemset>
+              </select>
+            </group>
+          </repeat>
+        </group>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>

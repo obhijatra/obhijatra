@@ -44,6 +44,18 @@
           "record": { "/data/house[1]/came": "2026-12-26", "/data/house[2]/came": "2026-12-26" }
         }
       ]
+    },
+    {
+      "name": "taking out an entry while a page of an entry within it is open leads to the overview",
+      "steps": [
+        { "add": "/data/house" },
+        { "set": { "/data/house[2]/rooms": "2" } },
+        { "go": "/data/house[2]/room[2]/door" },
+        { "remove": "/data/house[2]", "page": "/data/house" },
+        { "undo": true },
+        { "go": "/data/house[2]/room" },
+        { "remove": "/data/house[2]", "page": "/data/house" }
+      ]
     }
   ]
 }

@@ -19,7 +19,7 @@ Newest first. Facts only: what was built, how it was checked, what is still open
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Among them: a stand-in for ODK Collect, written from what that app is known to send; every request that the description names, compared with what the server really answers; and names that lead to another address between two looks.
-- NNP tests open public forms in a browser, and NNO use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+- 37 tests open public forms in a browser, and 48 use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
 
 **Found by separate automatic reviews, and corrected**
 
@@ -39,6 +39,42 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - Programs read records through the API or through files; there is no ready connection for spreadsheets and dashboards that want OData.
 - A closed page sends nothing. Answers that wait go out when somebody opens the link again.
 - The Bangla wording is a draft.
+
+## 1 January 2027: faults of the browser app, corrected
+
+A close comparison of the browser app with the form engine of the phone, and of what it says about sending with what really happens, found faults that no test had shown. They are corrected, each with a test.
+
+**Filling in forms**
+
+- Codes and identity numbers are compared letter by letter, as on the phone: `007` is no longer the same as `7`, and two long numbers that differ in the last digit are no longer equal.
+- Where a list offers the people of a household, or a condition reads an answer of it, both apps take the own household. Before, the browser could take the first one, or all, and the Android app refused forms in which people choose each other, such as the mother of a child, or offered no choices as soon as there was a second household. This holds too where the names stand in a group of their own.
+- `indexed-repeat(${name}, ${person}, 1)`, the first person of a household, gave the browser the first person of the first household. It is that of the own one now, as on the phone.
+- `0.7 + 0.2 + 0.1` is 1. Totals and shares are right after an entry was changed or taken out.
+- An answer whose choice has left the list for a moment is not lost when its entry is taken out and put back.
+- Words of the form in a calculation follow the language that is chosen. Numbers in labels with HTML or code stand there as they are.
+- Choices in random order with a number of one's own (`seed=${number}`) have the order of the person that is asked, on both.
+- The area or the length of a way over places that are walked one by one leaves out a place that is still empty. The Android app took it for a point in the Atlantic, and a field had hundreds of square kilometres. That app also understands now when a condition is only a path, such as `${job}[hours > 3]`: whoever has such a job. A number 0 says no there, on both.
+- 37 more small stories in `conformance/`, 281 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
+
+**Sending**
+
+- After a break the app looks at the connection as soon as the wait is over, and it keeps a wait that the server asked for. One press of "Send now" ends the waits once.
+- News from the office and large files take turns, so neither holds up the other for good on a poor line.
+- The app says what is true: whether only large files are left of a record, whether they wait for Wi-Fi, when it tries again, and that a device was cut off by the office. Nothing is green while something needs a person.
+- A part of the app that the browser loses on the way is asked for again; before, its place on the screen stayed empty until the page was loaded anew.
+- When somebody joins again with an earlier store on the phone, the office's last orders for it are heard before its records are brought over, and a record that had arrived does not stand as not sent.
+
+**Forms from a spreadsheet**
+
+- The converter names a shared list whose row pyxform would leave out without a word.
+- The form builder names more formulas over repeated groups that find nothing, and says nothing where no other way is certain. It gives the right way for a common wish, a name that may stand there only once: `count(${person}[name = current()/.]) <= 1`.
+
+**Open**
+
+- Everything that `conformance/differences.md` lists under "Left as they are".
+- When a person has put a calculation right by hand and an entry is added in the middle, the browser keeps what the person wrote and the Android app works it out anew. What is wanted has not been decided.
+- In the choice filter of a list, `count(${person}[…])` counts the people of all households, in both apps, because the converter writes it so. And where the names stand in a group and the filter asks for something outside of this group, the converter takes the answer of the person who is asked and not of the one who is offered. Put what the filter needs into the same group.
+- The new Bangla wording is a draft. Nothing was tried on a real phone.
 
 ## 31 December 2026: live sessions, second part
 
@@ -98,9 +134,13 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
 - Hidden questions with which a form makes a new row of a shared list show as calculations.
 - A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
-- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry. The same goes for a repeat that stands in no other: from inside it, `count(${member}[id = ${id}])` is always 0, and `count(${member}[id = current()/../id])` is what is meant. From inside any repeat, a formula that begins with a question of the same entry, such as `count(${name}[. = ${name}])`, finds only that one answer; it has to begin with the repeat, as in `count(${member}[name = current()/../name])`. And in "Accept only if", a question that is compared with the other entries of its repeat is not named: on a phone they still hold the answer from before.
-- When a question outside of an inner repeat is saved to a shared list, and the wording of the row names an answer from inside that inner repeat, the converter (pyxform 5.0.0) leaves the row out without a word. The builder and the converter should say so.
-- The engine of the browser takes the codes `10` and `010` for the same when it compares them, the one of the phone does not. The correction is in work.
+- Where the row of a shared list takes an answer from a repeat further inside, the builder advises `sum(${age})` in that same field. If no group holds the saved answers, the converter then still refuses the form, and says that the sum belongs in a calculation of its own.
+- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat or in another one, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry; `max(../member/age)` is right there.
+- Some formulas over repeated groups give one answer in the browser and another one on a phone, and nothing warns about them. `${member}[position() = count(${member})]/name`, the name of the last entry, gives the first one on a phone; `count(../member)` in the square brackets is right in both.
+- From inside both of two nested repeats, a formula that begins with the outer one and goes on to the inner one, such as `count(${member}/illness[cost > 5])`, looks only at the illnesses of the same member, and nothing says so. `count(../../../member/illness[cost > 5])` takes those of all members when the question stands directly in the inner repeat.
+- From a group or a repeat further inside, a formula that begins with one answer of the entry around it and names another one, such as `sum(${age}[${sex} = 'f'])`, finds nothing. The builder does not say so, because it cannot know whether that one answer is meant or those of all entries. The same holds from a repeat further inside for `count(${member}[age > max(${cost})])`: `max(illness/cost)` is the highest cost of the member that is looked at, `max(current()/../../illness/cost)` that of the member with the formula.
+- From inside a repeat, `sum(${age})` and `sum(${member}/age)` take only the one age of the same entry, and the builder does not say so when no condition stands behind them. The sum of all is `sum(${member}[true()]/age)` there.
+- When no answer at all is saved to a shared list, its row belongs to the repeat of the answers that name it. The builder still says there that the answer comes from a repeat, although it is right.
 
 ## 31 December 2026: installing, updating and going back
 
