@@ -11,6 +11,7 @@ import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
@@ -249,6 +250,18 @@ abstract class OfficeCertificateCases {
         // Four count.
         refuses(office.chain, OfficeAuthorities("site", listOf("", "", "", "", office.top.listed)))
         refuses(office.chain, OfficeAuthorities("site", wrong))
+    }
+
+    @Test
+    fun passesOverAnAuthorityThatIsTooLarge() {
+        fun withLimits(count: Int): MadeUp {
+            val limits = listOf("localhost") + (1..count).map { "no-$it.example" }
+            return MadeUp.root(Wanted("Many limits", isAuthority = true, limits = limits))
+        }
+        val (fits, large) = listOf(300, 500).map(::withLimits)
+        assertTrue(fits.certificate.encoded.size < 8 * 1024 && large.certificate.encoded.size > 8 * 1024)
+        believes(listOf(fits.signs(office.server)), named(fits))
+        refuses(listOf(large.signs(office.server)), named(large))
     }
 
     // ---- Connections ----
