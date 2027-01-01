@@ -70,7 +70,6 @@ beforeEach(async () => {
         revisions: [revision(1, 'uuid:a', 0)],
         events: [],
         same_instance: [],
-        link_name: '',
         link_person: '',
     };
     const blob = '1'.repeat(64);

@@ -41,7 +41,7 @@ async function kept(address: string): Promise<Response | undefined> {
 
 /** The newest page, unless the server does not answer in time. */
 async function page(request: Request): Promise<Response> {
-    const copy = await kept(PAGE);
+    const copy = await kept(PAGE).catch(() => undefined);
     if (!copy) return fetch(request);
     const late = new Promise<Response>((done) => setTimeout(() => done(copy), PATIENCE));
     const now = fetch(request).then(
@@ -54,12 +54,17 @@ async function page(request: Request): Promise<Response> {
 
 /** Their names change with their content, so a copy is as good as the file. */
 async function asset(request: Request, address: string): Promise<Response> {
-    const copy = await kept(address);
+    const copy = await kept(address).catch(() => undefined);
     if (copy) return copy;
     const got = await fetch(request);
-    const [name] = await ours();
-    if (got.ok && got.type === 'basic' && name) await (await caches.open(name)).put(address, got.clone());
+    // A browser without room keeps no more of it, and shows it all the same.
+    if (got.ok && got.type === 'basic') await keep(address, got.clone()).catch(() => {});
     return got;
+}
+
+async function keep(address: string, file: Response): Promise<void> {
+    const [name] = await ours();
+    if (name) await (await caches.open(name)).put(address, file);
 }
 
 self.addEventListener('fetch', (e) => {

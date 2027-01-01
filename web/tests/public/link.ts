@@ -139,5 +139,23 @@ export const test = base.extend<{ office: Someone }>({
     },
 });
 
+/** Enters the result of the sum on the page, or one that is wrong. */
+export async function solve(page: Page, off = 0): Promise<void> {
+    const sum = page.getByLabel(/What is \d+ \+ \d+\?/);
+    const [a, b] = (await page.getByText(/What is \d+ \+ \d+\?/).innerText()).match(/\d+/g)!.map(Number);
+    await sum.fill(String(a! + b! + off));
+    await page.keyboard.press('Enter');
+}
+
+/** Presses "Delete" and says yes. */
+export async function discard(page: Page): Promise<void> {
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+}
+
+/** The connection is back, as the browser says it. */
+export const online = (page: Page) => page.evaluate(() => void dispatchEvent(new Event('online')));
+
 /** Waits until the page has written down what was answered. */
 export const saved = (page: Page, answer: string) => expect.poll(() => kept(page)).toContain(answer);

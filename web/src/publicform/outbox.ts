@@ -3,7 +3,7 @@
 
 import { reactive } from 'vue';
 import { type Opening, Refusal, refusalOf, Server, type Sum } from './server';
-import type { Store, WaitingRow } from './store';
+import type { Fate, Store, WaitingFile, WaitingRow } from './store';
 
 // Sends finished records, one after the other, until the server has said of each that it has it. Only then does the
 // browser forget them. What does not get through is tried again by itself, later and later, and at once when the
@@ -14,13 +14,35 @@ export interface Parcel {
     readonly link: string;
     readonly title: string;
     readonly finished: number;
+    /** Only this page has it, because the browser keeps nothing or has no room: closing the page loses it. */
+    readonly loose: boolean;
     /** Bytes of files that have left, and of all. */
     sent: number;
     total: number;
-    /** `waiting`: it is tried again by itself. `refused`: only a person can do something about it. */
-    state: 'waiting' | 'sending' | 'sent' | 'refused';
+    /**
+     * `waiting`: it is tried again by itself. `refused`: only a person can do something about it. `deleted`: somebody
+     * has taken it back in another tab.
+     */
+    state: 'waiting' | 'sending' | 'sent' | 'refused' | 'deleted';
     /** Why it is still here. */
     why: string;
+    /** All of it has left once, and no answer came: the server may have it. */
+    left: boolean;
+}
+
+/** A sum that has to be solved before the records of a link can go: their pass is used up or too old. */
+export interface Asked {
+    readonly token: string;
+    readonly link: string;
+    readonly sum: Sum;
+}
+
+/** A record that the browser does not keep. */
+export interface Loose {
+    /** Its sealed files, by their fingerprints. */
+    readonly files: ReadonlyMap<string, Blob>;
+    /** Called once it has arrived or was taken back. */
+    readonly gone?: () => Promise<unknown>;
 }
 
 /** A page that stays open for long tries at least this often. */
@@ -28,11 +50,20 @@ const LONGEST = 5 * 60_000;
 const SHORTEST = 4_000;
 const LOCK = 'obhijatra-forms-send';
 
+/** With these the server says that it does not have a record (contracts/public-v1.md, section 5). */
+const NOT_THERE = ['link_closed', 'link_paused', 'link_full', 'already_answered', 'files_missing'];
+
+/** The record is no longer one that waits: another tab has sent it, or its person has taken it back. */
+class Gone extends Error {
+    constructor(readonly fate: 'sent' | 'deleted') {
+        super(fate);
+    }
+}
+
 export class Outbox {
     readonly view = reactive({
         parcels: [] as Parcel[],
-        /** Before these can go, a sum has to be solved again: the pass is used up or too old. */
-        sum: null as { token: string; link: string; sum: Sum } | null,
+        sum: null as Asked | null,
     });
     private running = false;
     private again = false;
@@ -40,19 +71,23 @@ export class Outbox {
     private failures = 0;
     /** In the order of finishing: what an earlier visit has left comes first. */
     private rows: WaitingRow[] = [];
+    private readonly loose = new Map<string, Loose>();
+    /** Somebody is taking these back, and no more of them may leave. */
+    private readonly unwanted = new Set<string>();
+    /** What is on its way now. */
+    private going: { id: string; stop: AbortController } | null = null;
 
     constructor(
         /** Null where the browser keeps nothing. */
         private readonly store: Store | null,
-        private readonly files: (record: string, sha256: string) => Promise<Blob | undefined>,
         private readonly server = (token: string) => new Server(token),
     ) {}
 
     /** Takes up what earlier visits have left, also those whose answers the server did not want then. */
     async start(): Promise<void> {
-        for (const row of (await this.store?.waiting()) ?? []) this.take({ ...row, refused: '' });
         addEventListener('online', this.now);
         document.addEventListener('visibilitychange', this.now);
+        for (const row of (await this.store?.waiting()) ?? []) this.take({ ...row, refused: '' });
         this.now();
     }
 
@@ -63,27 +98,12 @@ export class Outbox {
     }
 
     /** A record has just been finished. */
-    add(row: WaitingRow): Parcel {
+    add(row: WaitingRow, loose?: Loose): Parcel {
+        if (loose) this.loose.set(row.id, loose);
         const parcel = this.take(row);
         this.failures = 0;
         this.now();
         return parcel;
-    }
-
-    /** Sends a record now, where the browser cannot keep it: it is finished only when the server has it. */
-    async deliver(row: WaitingRow): Promise<Parcel> {
-        const parcel = this.take(row);
-        try {
-            parcel.state = 'sending';
-            await this.send(row, parcel);
-            this.done(row, parcel);
-            return parcel;
-        } catch (e) {
-            await this.remove(row.id);
-            const why = refusalOf(e);
-            if (why.more.sum) this.view.sum = { token: row.token, link: row.link, sum: why.more.sum };
-            throw why;
-        }
     }
 
     private take(row: WaitingRow): Parcel {
@@ -94,16 +114,26 @@ export class Outbox {
                 link: row.link,
                 title: row.title,
                 finished: row.finished,
+                loose: this.loose.has(row.id),
                 sent: 0,
                 total: row.files.reduce((n, f) => n + f.size, 0),
                 state: 'waiting',
                 why: '',
+                left: row.left === true,
             });
         }
         return this.parcel(row.id)!;
     }
 
     parcel = (id: string): Parcel | undefined => this.view.parcels.find((p) => p.id === id);
+
+    /** Whether a record of this link is here that has not arrived. */
+    holds = (link: string): boolean => this.rows.some((r) => r.link === link);
+
+    /** Whether closing the page would lose a finished record. */
+    get wouldLose(): boolean {
+        return this.rows.some((r) => this.loose.has(r.id));
+    }
 
     /** Tries everything that waits. */
     readonly now = (): void => {
@@ -125,16 +155,34 @@ export class Outbox {
         this.now();
     }
 
-    async remove(id: string): Promise<void> {
-        await this.store?.forget(id);
-        this.rows = this.rows.filter((r) => r.id !== id);
-        this.view.parcels = this.view.parcels.filter((p) => p.id !== id);
+    /**
+     * Takes a record back. Gives whether the server has it all the same: it may, when all of it had left before an
+     * answer came.
+     */
+    async remove(id: string): Promise<'no' | 'maybe' | 'yes'> {
+        const row = this.rows.find((r) => r.id === id);
+        if (!row) return this.parcel(id)?.state === 'sent' ? 'yes' : 'no';
+        this.unwanted.add(id);
+        try {
+            if (this.going?.id === id) this.going.stop.abort();
+            const { sent, left } = (await this.store?.forget(row)) ?? {
+                sent: false,
+                left: row.left === true,
+            };
+            this.drop(row, sent ? 'sent' : 'deleted');
+            this.view.parcels = this.view.parcels.filter((p) => p.id !== id);
+            return sent ? 'yes' : left ? 'maybe' : 'no';
+        } finally {
+            this.unwanted.delete(id);
+            // It could not be taken back, so it goes on.
+            if (this.rows.includes(row)) this.now();
+        }
     }
 
     /** The sum is solved: what waited for it goes on. */
     async passed(link: string, pass: string): Promise<void> {
         if (this.view.sum?.link === link) this.view.sum = null;
-        await this.store?.changeLink(link, { pass });
+        await this.store?.changeLink(link, { pass }).catch(() => {});
         for (const row of this.rows.filter((r) => r.link === link)) await this.change(row, { pass });
         this.now();
     }
@@ -155,27 +203,32 @@ export class Outbox {
         let wait = 0;
         for (const row of this.rows.slice()) {
             const parcel = this.parcel(row.id);
-            if (!parcel || row.refused || this.view.sum?.link === row.link) continue;
-            // Another tab may have sent it meanwhile, or its person has deleted it there.
-            if (this.store && !(await this.store.waits(row.id).catch(() => true))) {
-                this.done(row, parcel);
+            if (!parcel || row.refused || this.unwanted.has(row.id) || this.view.sum?.link === row.link)
                 continue;
-            }
-            Object.assign(parcel, { state: 'sending', sent: 0 });
+            const stop = new AbortController();
+            this.going = { id: row.id, stop };
             try {
-                await this.send(row, parcel);
-                await this.store?.forget(row.id).catch(() => {});
-                this.done(row, parcel);
+                await this.send(row, parcel, stop.signal);
+                await this.store?.arrived(row.id).catch(() => {});
+                this.drop(row, 'sent');
                 this.failures = 0;
             } catch (e) {
+                if (e instanceof Gone) {
+                    this.drop(row, e.fate);
+                    continue;
+                }
+                if (stop.signal.aborted) {
+                    parcel.state = 'waiting';
+                    continue;
+                }
                 const why = refusalOf(e);
-                const later = why.passes || why.code === 'link_paused' || why.code === 'link_early';
                 const { sum } = why.more;
                 if (why.code === 'pass_needed' && sum) {
                     await this.store?.changeLink(row.link, { pass: '' }).catch(() => {});
-                    this.view.sum = { token: row.token, link: row.link, sum };
+                    // One sum at a time. The records of another link ask for theirs when this one is solved.
+                    this.view.sum ??= { token: row.token, link: row.link, sum };
                     Object.assign(parcel, { state: 'waiting', why: 'pass_needed' });
-                } else if (later) {
+                } else if (why.passes || why.code === 'link_paused' || why.code === 'link_early') {
                     Object.assign(parcel, { state: 'waiting', why: why.code });
                     this.failures++;
                     wait = Math.max(wait, why.wait, Math.min(LONGEST, SHORTEST * 2 ** this.failures));
@@ -188,49 +241,56 @@ export class Outbox {
                     await this.change(row, { refused: why.code });
                     Object.assign(parcel, { state: 'refused', why: why.code });
                 }
+            } finally {
+                this.going = null;
             }
         }
         // Not everybody in a hall asks again at the same moment.
         return Math.round(wait * (0.8 + 0.4 * Math.random()));
     }
 
-    private done(row: WaitingRow, parcel: Parcel): void {
+    /** It waits no more. */
+    private drop(row: WaitingRow, state: 'sent' | 'deleted'): void {
+        if (!this.rows.includes(row)) return;
         this.rows = this.rows.filter((r) => r !== row);
-        Object.assign(parcel, { state: 'sent', why: '', sent: parcel.total });
+        const parcel = this.parcel(row.id);
+        if (parcel) Object.assign(parcel, { state, why: '' }, state === 'sent' && { sent: parcel.total });
+        void this.loose.get(row.id)?.gone?.();
+        this.loose.delete(row.id);
+        // A sum that nothing waits for would only be in the way.
+        if (this.view.sum && !this.holds(this.view.sum.link)) this.view.sum = null;
     }
 
-    private async send(row: WaitingRow, parcel: Parcel): Promise<void> {
+    private async fate(row: WaitingRow): Promise<Fate> {
+        if (!this.store || this.loose.has(row.id)) return 'waits';
+        return this.store.fate(row.id).catch((): Fate => 'waits');
+    }
+
+    /** Before anything leaves: another tab may have sent the record meanwhile, or its person has deleted it there. */
+    private async ask(row: WaitingRow): Promise<void> {
+        const fate = await this.fate(row);
+        if (fate !== 'waits') throw new Gone(fate);
+    }
+
+    private async send(row: WaitingRow, parcel: Parcel, stop: AbortSignal): Promise<void> {
         const server = this.server(row.token);
+        await this.ask(row);
         // A pass can have been used up by the record before this one, and files can have waited for too long.
         for (let tries = 1; ; tries++) {
+            Object.assign(parcel, { state: 'sending', sent: 0 });
+            let full: Refusal | null = null;
             try {
-                for (const [i, f] of row.files.entries()) {
-                    if (!f.receipt) {
-                        const bytes = await this.files(row.id, f.sha256);
-                        // The browser has lost it, and without it the record is not what its person sent.
-                        if (!bytes) throw new Refusal('record_lost', 410);
-                        const before = parcel.sent;
-                        const receipt = await server.upload(f.sha256, bytes, row.pass, (n) => {
-                            parcel.sent = before + Math.min(n, f.size);
-                        });
-                        const files = row.files.map((x, j) => (j === i ? { ...x, receipt } : x));
-                        await this.change(row, { files });
-                        parcel.sent = before;
-                    }
+                for (const f of row.files) {
+                    if (!f.receipt && !full) full = await this.sendFile(row, f, parcel, server, stop);
                     parcel.sent += f.size;
                 }
-                await server.record({
-                    pass: row.pass,
-                    instance: row.id,
-                    version_id: row.version,
-                    mode: row.mode,
-                    content: row.content,
-                    files: row.files.map((f) => f.receipt),
-                    finished_ago: Math.max(0, Date.now() - row.finished),
-                });
+                await this.sendRecord(row, parcel, server, stop);
                 return;
             } catch (e) {
+                if (e instanceof Gone || stop.aborted) throw e;
                 const why = refusalOf(e);
+                // Files that the server does not want cannot be sent again either.
+                if (full && why.code === 'files_missing') throw full;
                 if (tries > 2) throw why;
                 if (why.code === 'pass_needed') await this.newPass(row, server);
                 else if (why.code === 'files_missing') {
@@ -238,8 +298,72 @@ export class Outbox {
                     const files = row.files.map((f, i) => (gone.has(i) ? { ...f, receipt: '' } : f));
                     await this.change(row, { files });
                 } else throw why;
-                parcel.sent = 0;
             }
+        }
+    }
+
+    /**
+     * Sends one file and writes down its receipt. Gives why the server wants no more files, if the link is full or
+     * used. The record may be there all the same, when only its receipt was lost: the answer to the record tells.
+     */
+    private async sendFile(
+        row: WaitingRow,
+        { sha256 }: WaitingFile,
+        parcel: Parcel,
+        server: Server,
+        stop: AbortSignal,
+    ): Promise<Refusal | null> {
+        await this.ask(row);
+        const loose = this.loose.get(row.id);
+        const bytes = loose ? loose.files.get(sha256) : await this.store?.sealed(row.id, sha256);
+        // The browser has lost it, and without it the record is not what its person sent.
+        if (!bytes) throw new Refusal('record_lost', 410);
+        const before = parcel.sent;
+        try {
+            const receipt = await server.upload(sha256, bytes, row.pass, {
+                stop,
+                onProgress: (n) => (parcel.sent = before + Math.min(n, bytes.size)),
+            });
+            const files = row.files.map((f) => (f.sha256 === sha256 ? { ...f, receipt } : f));
+            await this.change(row, { files });
+            return null;
+        } catch (e) {
+            const why = refusalOf(e);
+            if (why.code !== 'link_full' && why.code !== 'already_answered') throw e;
+            return why;
+        } finally {
+            parcel.sent = before;
+        }
+    }
+
+    private async sendRecord(
+        row: WaitingRow,
+        parcel: Parcel,
+        server: Server,
+        stop: AbortSignal,
+    ): Promise<void> {
+        await this.ask(row);
+        const mark = async (left: boolean) => {
+            if (parcel.left === left) return;
+            parcel.left = left;
+            await this.change(row, { left });
+        };
+        try {
+            await server.record(
+                {
+                    instance: row.id,
+                    version_id: row.version,
+                    mode: row.mode,
+                    content: row.content,
+                    files: row.files.map((f) => f.receipt),
+                    finished_ago: Math.max(0, Date.now() - row.finished),
+                },
+                row.pass,
+                { stop, onLeft: () => void mark(true) },
+            );
+        } catch (e) {
+            if (e instanceof Refusal && NOT_THERE.includes(e.code)) await mark(false);
+            throw e;
         }
     }
 
@@ -252,10 +376,10 @@ export class Outbox {
 
     private async change(
         row: WaitingRow,
-        change: Partial<Pick<WaitingRow, 'files' | 'pass' | 'refused'>>,
+        change: Partial<Pick<WaitingRow, 'files' | 'pass' | 'refused' | 'left'>>,
     ): Promise<void> {
         Object.assign(row, change);
         // If it cannot be written down, the next visit does a little more work.
-        await this.store?.changeWaiting(row.id, change).catch(() => {});
+        if (!this.loose.has(row.id)) await this.store?.changeWaiting(row.id, change).catch(() => {});
     }
 }

@@ -10,9 +10,9 @@ import { locale } from '@/lib/i18n/locale';
 import { showLocale } from '@/lib/i18n/strings';
 import { type Address, readAddress } from './address';
 import { keepPage } from './offline';
-import { Outbox, type Parcel } from './outbox';
+import { type Asked, Outbox, type Parcel } from './outbox';
 import { type LinkedForm, type Opening, Refusal, refusalOf, Server } from './server';
-import { type DraftRow, Store } from './store';
+import { type DraftRow, type LinkRow, Store, type WaitingRow } from './store';
 
 // What the page of a link is doing. The screens show it and call the functions at the end.
 
@@ -42,8 +42,12 @@ export const page = shallowReactive({
     opening: null as Opening | null,
     /** The form is the copy that this browser has kept: the server cannot be reached. */
     offline: false,
+    /** First answers that the address holds: whoever wrote it may know who opens it. */
+    given: [] as readonly { name: string; value: string }[],
     /** Unfinished answers from earlier. */
     drafts: [] as readonly DraftRow[],
+    /** They can still be finished, although the link may take nobody new. */
+    goesOn: false,
     /** Some of them are open in another tab. */
     elsewhere: 0,
     task: null as Task | null,
@@ -59,67 +63,119 @@ export const page = shallowReactive({
 export let store: Store | null = null;
 export let outbox: Outbox;
 let address: Address;
-let server: Server;
+let server: Server | undefined;
 let link = '';
-/** Sealed files of records that only this page has, where the browser keeps nothing. */
-const inMemory = new Map<string, Blob>();
+
+/** A link gives those who have begun in time so long to finish (contracts/public-v1.md, section 3). */
+const GRACE = 24 * 60 * 60_000;
 
 const draftLock = (id: string) => `obhijatra-form-draft|${id}`;
-let letGo = () => {};
+/** Lets other tabs open the answers that are open here. */
+let letGo: () => Promise<unknown> = async () => {};
+/** Drafts whose records are on their way, where there is no room to keep those: they go when the record is there. */
+const onTheirWay = new Set<string>();
+
+/** What this page needs of a browser, apart from a place to keep things. */
+function obstacle(): 'not_secure' | 'old_browser' | null {
+    if (!globalThis.isSecureContext) return 'not_secure';
+    return navigator.locks && globalThis.crypto.subtle && 'WebAssembly' in globalThis ? null : 'old_browser';
+}
 
 /** Reads the address and looks up the link. Loading the page again begins anew. */
 export async function start(): Promise<void> {
     addEventListener('hashchange', () => location.reload());
+    const no = obstacle();
+    if (no) {
+        Object.assign(page, { stage: 'problem', problem: new Refusal(no, 400) });
+        return;
+    }
     store = await Store.open();
-    outbox = new Outbox(store, async (record, sha) =>
-        store ? store.sealed(record, sha) : inMemory.get(`${record}|${sha}`),
-    );
-    void outbox.start();
+    outbox = new Outbox(store);
+    await outbox.start().catch(() => {});
     const read = readAddress(location.hash);
     if (!read) {
         page.stage = 'none';
         return;
     }
     address = read;
-    server = new Server(read.token);
-    link = await sha256(read.token);
-    if (read.language) await showLocale(read.language.slice(0, 2).toLowerCase());
+    page.given = Object.entries(read.prefill).map(([path, value]) => ({ name: nameOf(path), value }));
+    // Without the wording of this language the page goes on in the other one.
+    if (read.language) await showLocale(read.language.slice(0, 2).toLowerCase()).catch(() => {});
     await look();
 }
+
+const nameOf = (path: string): string => path.split('/').findLast(Boolean) ?? path;
 
 /** Asks the server about the link. Without a connection the copy of the last visit has to do. */
 export async function look(): Promise<void> {
     page.busy = true;
-    page.problem = null;
-    const kept = await store?.link(link).catch(() => undefined);
-    const copy =
-        kept?.opening?.form && (await store!.form(kept.opening.form.version_id)) ? kept.opening : null;
-    let opening: Opening;
-    let pass = kept?.pass ?? '';
     try {
-        opening = await server.opening(copy ? 8_000 : undefined);
-        if (store) pass = (await store.opened(link, opening)).pass;
-        else pass = opening.pass;
-        page.offline = false;
+        server ??= new Server(address.token);
+        link ||= await sha256(address.token);
+        await lookUp(server);
     } catch (e) {
-        const why = refusalOf(e);
-        // Any word of the server about this link counts more than a copy. That it cannot be reached does not.
-        if (!copy || !why.passes) {
-            Object.assign(page, { stage: 'problem', problem: why, busy: false });
-            return;
-        }
-        opening = copy;
-        page.offline = true;
+        Object.assign(page, { stage: 'problem', problem: refusalOf(e), goesOn: false });
+    } finally {
+        page.busy = false;
     }
-    Object.assign(page, { opening, pass: opening.pass || pass, busy: false });
-    const answered = opening.answered || (opening.mode === 'once' && (kept?.answered ?? 0) > 0);
-    if (!answered) await findDrafts();
-    page.stage = answered ? 'answered' : 'door';
+}
+
+async function lookUp(at: Server): Promise<void> {
+    let kept = await store?.link(link).catch(() => undefined);
+    const copy = (await hasForm(kept)) ? kept!.opening : null;
+    let opening = copy;
+    let problem: Refusal | null = null;
+    let offline = false;
+    try {
+        opening = await at.opening(copy ? 8_000 : undefined);
+        kept = await remember(opening, kept);
+    } catch (e) {
+        problem = refusalOf(e);
+        // Any word of the server about this link counts more than a copy. That it cannot be reached does not.
+        if (copy && problem.passes) {
+            offline = true;
+            problem = over(copy);
+        }
+    }
+    const pass = opening?.pass || kept?.pass || '';
+    const answered =
+        opening !== null &&
+        (opening.answered || (opening.mode !== 'open' && (outbox.holds(link) || (kept?.answered ?? 0) > 0)));
+    const goesOn =
+        !answered &&
+        (!problem ||
+            (copy !== null &&
+                (problem.code === 'link_paused' || (problem.more.begun === true && pass !== ''))));
+    await findDrafts();
+    Object.assign(page, { opening, pass, offline, problem, goesOn });
+    page.stage = problem ? 'problem' : answered ? 'answered' : 'door';
+}
+
+const hasForm = async (kept: LinkRow | undefined): Promise<boolean> =>
+    kept?.opening?.form !== undefined &&
+    (await store!.form(kept.opening.form.version_id).catch(() => undefined)) !== undefined;
+
+/** Writes down what the server has said. What the browser has no room for, the page can still show. */
+async function remember(opening: Opening, kept: LinkRow | undefined): Promise<LinkRow | undefined> {
+    const row = (await store?.opened(link, opening).catch(() => undefined)) ?? kept;
+    // For a personal link the server knows better than a note that was written down here.
+    if (!row?.answered || opening.mode !== 'person' || opening.answered || outbox.holds(link)) return row;
+    await store?.changeLink(link, { answered: 0 }).catch(() => {});
+    return { ...row, answered: 0 };
+}
+
+/** Without a word from the server the clock of this device has to say whether the time of a link is over. */
+function over({ closes_at }: Opening): Refusal | null {
+    const late = closes_at > 0 ? Date.now() - closes_at : -1;
+    return late < 0
+        ? null
+        : new Refusal('link_closed', 410, 0, late < GRACE ? { begun: true, until: closes_at + GRACE } : {});
 }
 
 /** Looks up unfinished answers. What is open in another tab is only counted. */
 export async function findDrafts(): Promise<void> {
-    const rows = (await store?.drafts(link).catch(() => [])) ?? [];
+    const all = (await store?.drafts(link).catch(() => [])) ?? [];
+    const rows = all.filter((d) => !onTheirWay.has(d.id));
     const { held = [] } = await navigator.locks.query();
     const open = new Set(held.map((l) => l.name));
     page.drafts = rows.filter((d) => !open.has(draftLock(d.id)));
@@ -129,7 +185,7 @@ export async function findDrafts(): Promise<void> {
 /** Fetches what belongs to a version of the form, or takes what is kept. */
 async function sourceOf(form: LinkedForm, kept: string | undefined): Promise<FormSource> {
     const keeps = page.opening!.keep_drafts;
-    const xform = kept ?? (await (await server.file(form.xform)).text());
+    const xform = kept ?? (await (await server!.file(form.xform)).text());
     if (keeps && kept === undefined) await store?.keepForm(form, xform).catch(() => {});
     const got = new Map<string, Promise<Blob | null>>();
     const fetchFile = async (name: string): Promise<Blob | null> => {
@@ -139,7 +195,7 @@ async function sourceOf(form: LinkedForm, kept: string | undefined): Promise<For
         // The rows of a shared list change; a picture never does.
         if (copy && !f.list) return copy;
         try {
-            const blob = await server.file(f);
+            const blob = await server!.file(f);
             if (keeps) await store?.keepFile(link, f, blob).catch(() => {});
             return blob;
         } catch (e) {
@@ -166,9 +222,15 @@ async function sourceOf(form: LinkedForm, kept: string | undefined): Promise<For
 export async function begin(draft?: DraftRow): Promise<void> {
     if (page.busy) return;
     page.busy = true;
-    page.problem = null;
+    if (page.stage === 'door') page.problem = null;
     try {
         const opening = page.opening!;
+        // Somebody who taps a link twice has two tabs, and may have answered in the other one.
+        if (opening.mode !== 'open' && (await store?.link(link).catch(() => undefined))?.answered) {
+            page.stage = 'answered';
+            page.goesOn = false;
+            return await findDrafts();
+        }
         const id = draft?.id ?? crypto.randomUUID();
         const release = await hold(id);
         if (!release) return await findDrafts();
@@ -186,9 +248,10 @@ export async function begin(draft?: DraftRow): Promise<void> {
             letGo = release;
             page.task = { id, form, source, options };
             page.parcel = null;
+            page.problem = null;
             page.stage = 'filling';
         } catch (e) {
-            release();
+            await release();
             throw e;
         }
     } catch (e) {
@@ -199,11 +262,16 @@ export async function begin(draft?: DraftRow): Promise<void> {
 }
 
 /** Keeps other tabs away from these answers. Null when one of them has them open. */
-const hold = (draft: string): Promise<(() => void) | null> =>
+const hold = (draft: string): Promise<(() => Promise<unknown>) | null> =>
     new Promise((done) => {
-        void navigator.locks.request(draftLock(draft), { ifAvailable: true }, async (lock) => {
+        const held = navigator.locks.request(draftLock(draft), { ifAvailable: true }, async (lock) => {
             if (!lock) return done(null);
-            await new Promise<void>((release) => done(release));
+            await new Promise<void>((release) =>
+                done(() => {
+                    release();
+                    return held;
+                }),
+            );
         });
     });
 
@@ -244,24 +312,27 @@ export async function saveDraft(draft: Draft): Promise<void> {
 
 export async function discardDraft(id: string): Promise<void> {
     await store?.discard(id);
-    if (page.stage === 'door') await findDrafts();
+    if (page.stage !== 'filling') await findDrafts();
 }
 
 /**
- * Seals the finished record and puts it on its way. Where the browser keeps nothing, this waits until the server has
- * it: closing the page would lose it.
+ * Seals the finished record and puts it on its way. Where the browser keeps nothing or has no room, the page itself
+ * holds it until the server has it, and says that it must stay open.
  */
 export async function finish(record: Finished): Promise<void> {
     const { id, form } = page.task!;
     const opening = page.opening!;
     const { sealRecord } = await import('./seal');
-    const files: { sha256: string; size: number; receipt: string }[] = [];
+    const files: WaitingRow['files'] = [];
+    /** The sealed files, once the browser has refused to keep one. */
+    let loose: Map<string, Blob> | null = store ? null : new Map();
     const content = await sealRecord(record, opening, document.documentElement.lang, async (f) => {
+        if (!loose && !(await keeps(store!.keepSealed(record.instanceId, f.sha256, f.bytes))))
+            loose = await takeOut(record.instanceId, files);
+        loose?.set(f.sha256, new Blob([f.bytes]));
         files.push({ sha256: f.sha256, size: f.bytes.length, receipt: '' });
-        if (store) await store.keepSealed(record.instanceId, f.sha256, f.bytes);
-        else inMemory.set(`${record.instanceId}|${f.sha256}`, new Blob([f.bytes]));
     });
-    const row = {
+    const row: WaitingRow = {
         id: record.instanceId,
         link,
         token: address.token,
@@ -274,19 +345,65 @@ export async function finish(record: Finished): Promise<void> {
         finished: Date.now(),
         refused: '',
     };
-    if (store) {
-        await store.keepWaiting(row, id, opening.mode === 'once');
-        page.parcel = outbox.add(row);
-    } else {
-        page.parcel = await outbox.deliver(row);
-        for (const f of files) inMemory.delete(`${row.id}|${f.sha256}`);
+    const single = opening.mode !== 'open';
+    if (!loose) {
+        const free = await store!.keepWaiting(row, id, single).catch(() => null);
+        if (free === false) return await tooLate(row.id);
+        if (free === null) loose = await takeOut(row.id, files);
     }
-    letGo();
+    if (!loose) {
+        page.parcel = outbox.add(row);
+        await letGo();
+        return;
+    }
+    // Until the server has the record, the draft is all that outlives this page, and no other tab may open it.
+    const release = letGo;
+    letGo = async () => {};
+    onTheirWay.add(id);
+    if (single) await store?.changeLink(link, { answered: row.finished }).catch(() => {});
+    page.parcel = outbox.add(row, {
+        files: loose,
+        gone: async () => {
+            await store?.discard(id).catch(() => {});
+            onTheirWay.delete(id);
+            await release();
+        },
+    });
+}
+
+/** Whether the browser has written something down. It may be full, or its owner may have cleared it just now. */
+const keeps = (work: Promise<unknown>): Promise<boolean> =>
+    work.then(
+        () => true,
+        () => false,
+    );
+
+/** Takes sealed files that were kept already out of the full browser: each try would leave another copy there. */
+async function takeOut(record: string, files: WaitingRow['files']): Promise<Map<string, Blob>> {
+    const out = new Map<string, Blob>();
+    for (const { sha256: sha } of files) {
+        const blob = await store!.sealed(record, sha);
+        if (!blob) throw new Refusal('record_lost', 410);
+        out.set(sha, blob);
+    }
+    await store!.dropSealed(record).catch(() => {});
+    return out;
+}
+
+/** The link takes one record, and another tab was faster. What was answered here stays until its person deletes it. */
+async function tooLate(record: string): Promise<never> {
+    await store!.dropSealed(record).catch(() => {});
+    await letGo();
+    page.task = null;
+    page.goesOn = false;
+    await findDrafts();
+    page.stage = 'answered';
+    throw new DOMException('This link takes one answer', 'AbortError');
 }
 
 /** Back to the first page of the link. */
 export async function leave(): Promise<void> {
-    letGo();
+    await letGo();
     page.task = null;
     page.parcel = null;
     await look();
@@ -295,23 +412,32 @@ export async function leave(): Promise<void> {
 /** An empty form at once, unless there is something to read or to solve first. */
 export async function another(): Promise<void> {
     await leave();
-    if (page.stage === 'door' && !page.drafts.length && (page.pass || !page.opening!.sum)) await begin();
+    if (page.stage === 'door' && !page.drafts.length && !sumHere()) await begin();
 }
 
-/** Solves a sum. Gives the next one when the answer was wrong. */
-export async function solve(answer: number): Promise<void> {
+/**
+ * The sum before an empty form, if there is one. What waits to be sent by the same link may ask for one too; then it
+ * is the same, because the pass for it serves both.
+ */
+export function sumHere(): Asked | null {
     const waiting = outbox.view.sum;
-    const sum = waiting?.link === link || !waiting ? (waiting?.sum ?? page.opening!.sum!) : waiting.sum;
-    const to = waiting ? new Server(waiting.token) : server;
+    if (waiting?.link === link) return waiting;
+    const sum = page.opening?.sum;
+    return page.pass === '' && sum ? { token: address.token, link, sum } : null;
+}
+
+/** Solves a sum. There is another one when the answer was wrong. */
+export async function solve({ token, link: of, sum }: Asked, answer: number): Promise<void> {
     try {
-        const pass = await to.solve(sum.ticket, answer);
-        if (!waiting || waiting.link === link) page.pass = pass;
-        await outbox.passed(waiting?.link ?? link, pass);
+        const pass = await new Server(token).solve(sum.ticket, answer);
+        if (of === link) page.pass = pass;
+        await outbox.passed(of, pass);
     } catch (e) {
         const why = refusalOf(e);
-        if (why.more.sum) {
-            if (waiting) outbox.view.sum = { ...waiting, sum: why.more.sum };
-            else page.opening = { ...page.opening!, sum: why.more.sum };
+        const next = why.more.sum;
+        if (next) {
+            if (outbox.view.sum?.link === of) outbox.view.sum = { token, link: of, sum: next };
+            if (of === link && page.opening) page.opening = { ...page.opening, sum: next };
         }
         throw why;
     }

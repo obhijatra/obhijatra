@@ -16,6 +16,7 @@ let asked = false;
 export async function keepPage(): Promise<void> {
     if (asked || import.meta.env.DEV || !('caches' in globalThis) || !navigator.serviceWorker) return;
     asked = true;
+    let name = '';
     try {
         await navigator.serviceWorker.register('/f/sw.js', { scope: '/f/', updateViaCache: 'none' });
         const page = await fetch(PAGE, { cache: 'no-cache', credentials: 'omit' });
@@ -23,7 +24,7 @@ export async function keepPage(): Promise<void> {
         const mine = [...document.querySelectorAll<HTMLScriptElement>('script[type=module][src]')];
         // The server has been updated since this page was opened: the next visit keeps the new one.
         if (!page.ok || page.redirected || !mine.every((s) => html.includes(s.getAttribute('src')!))) return;
-        const name = PREFIX + (await sha256(html)).slice(0, 12);
+        name = PREFIX + (await sha256(html)).slice(0, 12);
         const cache = await caches.open(name);
         const files = new Set(
             performance
@@ -39,7 +40,9 @@ export async function keepPage(): Promise<void> {
         for (const old of await caches.keys())
             if (old.startsWith(PREFIX) && old !== name) await caches.delete(old);
     } catch {
-        // It then opens only with a connection.
+        // It then opens only with a connection. What half a page would take up is of no use to anybody.
         asked = false;
+        if (name && !(await caches.match(PAGE, { cacheName: name }).catch(() => true)))
+            await caches.delete(name).catch(() => false);
     }
 }

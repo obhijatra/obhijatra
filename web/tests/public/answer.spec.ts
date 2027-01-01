@@ -40,7 +40,9 @@ test('somebody without an account answers a form, and then another one', async (
             expect.objectContaining({ owner: 'Rahima Khatun', depth: 120, state: 'good' }),
         ]),
     );
-    expect(records[0]).toMatchObject({ link_name: 'Poster at the market', record: { source: 'public' } });
+    expect(records[0]).toMatchObject({
+        record: { source: 'public', link_name: 'Poster at the market' },
+    });
     // No cookie, and nothing about who it was.
     expect(await page.context().cookies()).toEqual([]);
 });
@@ -215,6 +217,11 @@ test('first answers and the language come with the address', async ({ office, op
     ]);
     const page = await open(null, `${link.address}?${more}`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'bn-BD');
+    // The address says more than the form will ask, and whoever opens it reads that before they begin.
+    await expect(page.getByText('কিছুতেই বোঝা যায় না আপনি কে')).toHaveCount(0);
+    await expect(page.getByText('সেগুলো থেকে বোঝা যেতে পারে আপনি কে')).toBeVisible();
+    for (const given of ['owner: রহিমা & sons', 'depth: 140', 'nobody_asks: x'])
+        await expect(page.getByRole('listitem').filter({ hasText: given })).toBeVisible();
     await page.getByRole('button', { name: 'শুরু করুন' }).click();
     await expect(page.getByLabel('নলকূপটি কার?')).toHaveValue('রহিমা & sons');
     await page.getByRole('button', { name: 'পরের', exact: false }).click();

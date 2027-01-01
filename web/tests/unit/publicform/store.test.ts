@@ -5,7 +5,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft } from '@/engine/types';
 import type { LinkedForm, Opening } from '@/publicform/server';
-import { Store } from '@/publicform/store';
+import { Store, type WaitingRow } from '@/publicform/store';
 
 const DAY = 86_400_000;
 const form = (version: string): LinkedForm => ({
@@ -85,6 +85,47 @@ test('a finished record takes the place of its draft in one step', async () => {
     await later(400);
     expect((await store.waiting()).map((r) => r.id)).toEqual(['r']);
     expect((await store.sealed('r', 'aa'))!.size).toBe(3);
+});
+
+test('a link for one answer is used up once, and is free again when the answers never left', async () => {
+    await store.opened('a', opening('v1', { mode: 'once' }));
+    const made = (id: string, finished: number) =>
+        ({ id, link: 'a', finished, files: [], refused: '' }) as unknown as WaitingRow;
+    const [first, second] = [made('one', 5), made('two', 6)];
+    await store.saveDraft({ id: 'd', link: 'a', version: 'v1' }, draft());
+    expect(await store.keepWaiting(first, '', true)).toBe(true);
+    // The other tab is too late, and nothing of its answers is lost.
+    expect(await store.keepWaiting(second, 'd', true)).toBe(false);
+    expect((await store.waiting()).map((r) => r.id)).toEqual(['one']);
+    expect((await store.drafts('a')).map((r) => r.id)).toEqual(['d']);
+
+    expect(await store.forget(first)).toEqual({ sent: false, left: false });
+    expect((await store.link('a'))!.answered).toBe(0);
+    expect(await store.fate('one')).toBe('deleted');
+    expect(await store.keepWaiting(second, 'd', true)).toBe(true);
+    await store.changeWaiting('two', { left: true });
+    expect(await store.forget(second)).toEqual({ sent: false, left: true });
+    expect((await store.link('a'))!.answered).toBe(6);
+});
+
+test('a record that has arrived is not taken for a deleted one', async () => {
+    const row = { id: 'r', link: 'a', finished: 5, files: [], refused: '' } as unknown as WaitingRow;
+    await store.keepWaiting(row, '', false);
+    expect(await store.fate('r')).toBe('waits');
+    await store.arrived('r');
+    expect(await store.fate('r')).toBe('sent');
+    expect(await store.forget(row)).toEqual({ sent: true, left: false });
+    await later(31);
+    expect(await store.fate('r')).toBe('deleted');
+});
+
+test('a browser that cannot tidy up still shows what is there', async () => {
+    await store.saveDraft({ id: 'd', link: 'a', version: 'v1' }, draft());
+    vi.spyOn(IDBObjectStore.prototype, 'getAllKeys').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+    });
+    await later(1);
+    expect((await store.drafts('a')).map((d) => d.id)).toEqual(['d']);
 });
 
 test('what nobody opens goes after thirty days, and what a draft needs stays', async () => {

@@ -80,6 +80,13 @@ for (const look of LOOKS) {
         await page.reload();
         await page.getByRole('heading', { name: w('drafts_title') }).waitFor();
         await inspect(page, 'public-waiting', look);
+        await link.change({ closes_at: Date.now() - 1000 });
+        await page.reload();
+        await page.getByText(w('why_link_closed')).waitFor();
+        await inspect(page, 'public-closed', look);
+        await link.change({ closes_at: 0 });
+        await page.reload();
+        await page.getByRole('button', { name: w('start_new') }).waitFor();
         await press(page, 'draft_delete');
         await page.getByRole('alertdialog').waitFor();
         await inspect(page, 'public-delete', look);
@@ -99,7 +106,8 @@ for (const look of LOOKS) {
 
     test(`a sum, and doors that stay closed: ${title}`, async ({ office, open }) => {
         const link = await make(office, look, { question: true, keep_drafts: false });
-        const page = await open(null, again(link), look);
+        const more = new URLSearchParams({ 'd[owner]': 'রহিমা খাতুন', 'd[visit/village]': '12' });
+        const page = await open(null, `${again(link)}&${more}`, look);
         await page.getByRole('heading', { name: w('sum_title') }).waitFor();
         await page.getByRole('textbox').fill('1');
         await page.keyboard.press('Enter');

@@ -98,6 +98,17 @@
     color: var(--kds-color-on-surface-variant);
 }
 
+.f-given {
+    padding-inline-start: var(--kds-space-24);
+}
+
+/* Whoever wrote the address can have put anything here. */
+.f-given li {
+    max-block-size: 4lh;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
 .f-sum {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

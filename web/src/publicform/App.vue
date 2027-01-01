@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, watchEffect } from 'vue';
 import type { Draft, Finished } from '@/engine/types';
 import { OpenForm } from '@/fill';
 import { whereNow } from '@/fill/controls/whereabouts';
@@ -13,11 +13,12 @@ import PageOverlays from '@/ui/PageOverlays.vue';
 import SegmentedControl from '@/ui/SegmentedControl.vue';
 import Spinner from '@/ui/Spinner.vue';
 import Door from './parts/Door.vue';
+import Drafts from './parts/Drafts.vue';
 import FollowLink from './parts/FollowLink.vue';
 import Notice from './parts/Notice.vue';
 import Thanks from './parts/Thanks.vue';
 import Waiting from './parts/Waiting.vue';
-import { discardDraft, finish, leave, look, opened, page, saveDraft, store } from './state';
+import { discardDraft, finish, leave, look, opened, outbox, page, saveDraft, store } from './state';
 import { useAnotherTry } from './another';
 import { w, whyText } from './words';
 
@@ -43,6 +44,19 @@ const early = computed(() => page.problem?.more.opens_at ?? 0);
 const icon = computed(() =>
     early.value ? iconSchedule : page.problem?.status === 0 ? iconWifi : iconLinkOff,
 );
+const answered = computed(() => {
+    const { mode, answered: used } = page.opening!;
+    if (!used && outbox.view.parcels.some((p) => p.state === 'waiting' || p.state === 'sending'))
+        return 'answered_waits';
+    return mode === 'person' ? 'answered_person' : 'answered_once';
+});
+/** What another look cannot change. */
+const final = computed(() => ['not_secure', 'old_browser'].includes(page.problem?.code ?? ''));
+
+/** Answers that only this page has are lost with it. */
+const closing = (e: BeforeUnloadEvent) => outbox?.wouldLose && e.preventDefault();
+addEventListener('beforeunload', closing);
+onBeforeUnmount(() => removeEventListener('beforeunload', closing));
 </script>
 
 <template>
@@ -85,13 +99,13 @@ const icon = computed(() =>
             >
                 {{ whyText(page.problem.code) }}
                 <template v-if="early">{{ w('opens_on', { when: formatDateTime(early) }) }}</template>
-                <template #actions>
+                <template v-if="!final" #actions>
                     <Button kind="tonal" :busy="page.busy" @click="look">{{ common('try_again') }}</Button>
                 </template>
             </Notice>
             <template v-else-if="page.stage === 'answered' && page.opening">
                 <Notice :icon="iconCheckCircle" :heading="w('answered_title')">
-                    {{ w(page.opening.mode === 'person' ? 'answered_person' : 'answered_once') }}
+                    {{ w(answered) }}
                     <template v-if="page.opening.follow" #actions>
                         <FollowLink :to="page.opening.follow" />
                     </template>
@@ -101,7 +115,8 @@ const icon = computed(() =>
                 <Spinner />
                 <p>{{ w('looking') }}</p>
             </div>
-            <Waiting v-if="page.stage !== 'looking'" />
+            <Drafts v-if="page.stage === 'problem' || page.stage === 'answered'" />
+            <Waiting v-if="outbox && page.stage !== 'looking'" />
         </main>
     </div>
     <PageOverlays />

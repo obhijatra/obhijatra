@@ -51,7 +51,6 @@ export interface Opening {
 }
 
 export interface RecordToSend {
-    readonly pass: string;
     readonly instance: string;
     readonly version_id: string;
     readonly mode: string;
@@ -63,6 +62,9 @@ export interface RecordToSend {
 /** What goes with a `code` of the server. */
 interface More {
     readonly opens_at?: number;
+    /** The link is closed, but whoever has begun in time may still send, until `until` if that is known. */
+    readonly begun?: boolean;
+    readonly until?: number;
     readonly sum?: Sum;
     readonly files?: readonly number[];
 }
@@ -86,7 +88,8 @@ export class Refusal extends Error {
     }
 }
 
-export const refusalOf = (e: unknown): Refusal => (e instanceof Refusal ? e : new Refusal('internal', 500));
+/** What no server has said is a fault of this page or of its browser; doing it again may help. */
+export const refusalOf = (e: unknown): Refusal => (e instanceof Refusal ? e : new Refusal('unknown', 500));
 
 function problemOf(status: number, text: string, after: string | null): Refusal {
     let code = status >= 500 ? 'busy' : 'internal';
@@ -103,6 +106,18 @@ function problemOf(status: number, text: string, after: string | null): Refusal 
 
 /** Without a word from the server for so long, the connection counts as broken. */
 const PATIENCE = 30_000;
+/** Opening a large record and writing it down can take the server two minutes. */
+const FOR_A_RECORD = 150_000;
+
+/** What happens to something on its way. */
+export interface Way {
+    /** Stops it, as long as it has not left. */
+    readonly stop?: AbortSignal;
+    /** So many bytes have left. */
+    onProgress?(sent: number): void;
+    /** All of it has left: the server may have it, even if no answer comes. */
+    onLeft?(): void;
+}
 
 /** One link, as the server knows it. */
 export class Server {
@@ -136,45 +151,69 @@ export class Server {
         }
     }
 
-    async record(r: RecordToSend): Promise<'accepted' | 'duplicate' | 'held'> {
-        const res = await this.ask('records', this.json(r), 120_000);
-        return ((await res.json()) as { status: 'accepted' | 'duplicate' | 'held' }).status;
+    async record(r: RecordToSend, pass: string, way: Way = {}): Promise<'accepted' | 'duplicate' | 'held'> {
+        const body = new Blob([JSON.stringify(r)], { type: 'application/json' });
+        const got = await this.send('POST', 'records', pass, body, FOR_A_RECORD, way);
+        return (got as { status: 'accepted' | 'duplicate' | 'held' }).status;
+    }
+
+    /** Sends a sealed file and gives its receipt. */
+    async upload(sha256: string, bytes: Blob, pass: string, way: Way = {}): Promise<string> {
+        const body = new Blob([bytes], { type: 'application/octet-stream' });
+        const got = await this.send('PUT', `files/${sha256}`, pass, body, 2 * PATIENCE, way);
+        return (got as { receipt: string }).receipt;
     }
 
     /**
-     * Sends a sealed file and gives its receipt. Not with fetch(), which does not say how far it has come: a slow
-     * line could then not be told from a broken one.
+     * Not with fetch(), which says neither how far it has come nor whether all of it has left: a slow line could not
+     * be told from a broken one, and answers that never left not from those whose receipt was lost.
      */
-    upload(sha256: string, bytes: Blob, pass: string, onProgress: (sent: number) => void): Promise<string> {
+    private send(
+        method: 'POST' | 'PUT',
+        path: string,
+        pass: string,
+        body: Blob,
+        patience: number,
+        { stop, onProgress, onLeft }: Way,
+    ): Promise<unknown> {
         return new Promise((done, failed) => {
             const x = new XMLHttpRequest();
-            let timer: ReturnType<typeof setTimeout>;
-            const alive = () => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const end = () => x.abort();
+            const within = (ms: number) => {
                 clearTimeout(timer);
-                timer = setTimeout(() => x.abort(), 2 * PATIENCE);
+                timer = setTimeout(end, ms);
             };
-            x.open('PUT', `/public/v1/files/${sha256}`);
+            const left = () => {
+                within(patience);
+                onLeft?.();
+            };
+            x.open(method, `/public/v1/${path}`);
             x.setRequestHeader('Authorization', `Link ${this.token}`);
             x.setRequestHeader('Obhijatra-Pass', pass);
-            x.setRequestHeader('Content-Type', 'application/octet-stream');
             x.upload.addEventListener('progress', (e) => {
-                alive();
-                onProgress(e.loaded);
+                within(2 * PATIENCE);
+                onProgress?.(e.loaded);
+                // Firefox says "load" only when the answer begins.
+                if (e.loaded === e.total) left();
             });
+            x.upload.addEventListener('load', left);
             x.addEventListener('loadend', () => {
                 clearTimeout(timer);
-                if (x.status === 200) {
-                    try {
-                        return done((JSON.parse(x.responseText) as { receipt: string }).receipt);
-                    } catch {
-                        return failed(new Refusal('no_connection'));
-                    }
-                }
+                stop?.removeEventListener('abort', end);
                 if (x.status === 0) return failed(new Refusal('no_connection'));
-                failed(problemOf(x.status, x.responseText, x.getResponseHeader('Retry-After')));
+                if (x.status !== 200)
+                    return failed(problemOf(x.status, x.responseText, x.getResponseHeader('Retry-After')));
+                try {
+                    done(JSON.parse(x.responseText));
+                } catch {
+                    failed(new Refusal('no_connection'));
+                }
             });
-            alive();
-            x.send(bytes);
+            if (stop?.aborted) return failed(new Refusal('no_connection'));
+            stop?.addEventListener('abort', end);
+            within(2 * PATIENCE);
+            x.send(body);
         });
     }
 

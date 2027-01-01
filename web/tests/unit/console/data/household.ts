@@ -138,6 +138,7 @@ export const recordOf = (id: string, more: Partial<RecordOut> = {}): RecordOut =
     account: 'karim',
     collector: 'Karim Ali',
     source: 'device',
+    link_name: '',
     review: 'received',
     revision: 1,
     files: 0,

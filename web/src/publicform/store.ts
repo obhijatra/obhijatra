@@ -16,7 +16,7 @@ export interface LinkRow {
     /** What the server said last. Null when the office wants that nothing stays here. */
     opening: Opening | null;
     opened: number;
-    /** When somebody finished answering here; 0: nobody has. */
+    /** When the record was finished that used the link up here; 0: none has. Not for a link that takes many. */
     answered: number;
     /** A pass that was earned with a sum is good for several records. */
     pass: string;
@@ -80,7 +80,14 @@ export interface WaitingRow {
     finished: number;
     /** Why the server did not take it, if it said so for good. */
     refused: string;
+    /** All of it has left once, and no answer came: the server may have it. */
+    left?: boolean;
 }
+
+type Change = Partial<Pick<WaitingRow, 'files' | 'pass' | 'refused' | 'left'>>;
+
+/** What has become of a record that waited: it has arrived, or its person has taken it back. */
+export type Fate = 'waits' | 'sent' | 'deleted';
 
 interface SealedRow {
     record: string;
@@ -97,6 +104,8 @@ interface Schema extends DBSchema {
     draftfiles: { key: [string, string]; value: DraftFileRow };
     waiting: { key: string; value: WaitingRow };
     sealed: { key: [string, string]; value: SealedRow };
+    /** The IDs of records that have arrived, so that another tab does not take them for deleted ones. */
+    sent: { key: string; value: { id: string; at: number } };
 }
 
 const DAY = 86_400_000;
@@ -115,7 +124,7 @@ export class Store {
         try {
             const db = await openDB<Schema>(name, 1, {
                 upgrade(d) {
-                    for (const s of ['links', 'forms', 'files', 'drafts', 'waiting'] as const)
+                    for (const s of ['links', 'forms', 'files', 'drafts', 'waiting', 'sent'] as const)
                         d.createObjectStore(s, { keyPath: 'id' });
                     d.createObjectStore('draftfiles', { keyPath: ['draft', 'name'] });
                     d.createObjectStore('sealed', { keyPath: ['record', 'sha256'] });
@@ -123,7 +132,8 @@ export class Store {
                 blocking: (_, __, e) => (e.target as IDBDatabase).close(),
             });
             const store = new Store(db);
-            await store.tidy();
+            // A browser that cannot tidy up may still have answers that somebody is looking for.
+            await store.tidy().catch(() => {});
             return store;
         } catch {
             return null;
@@ -254,48 +264,83 @@ export class Store {
         return row && new Blob([row.bytes]);
     }
 
-    /** From here on the record waits, and the draft that it was made from is gone. */
-    async keepWaiting(row: WaitingRow, draft: string, once: boolean): Promise<void> {
+    /**
+     * From here on the record waits, and the draft that it was made from is gone. False when the link takes only one
+     * record and another tab was faster; then nothing has changed.
+     */
+    async keepWaiting(row: WaitingRow, draft: string, once: boolean): Promise<boolean> {
         const tx = this.db.transaction(['waiting', 'drafts', 'draftfiles', 'links'], 'readwrite', {
             durability: 'strict',
         });
-        void tx.objectStore('waiting').put(row);
-        void tx.objectStore('drafts').delete(draft);
-        void tx.objectStore('draftfiles').delete(all(draft));
         const link = await tx.objectStore('links').get(row.link);
-        if (link && once) void tx.objectStore('links').put({ ...link, answered: row.finished });
+        const free = !once || !link?.answered;
+        if (free) {
+            void tx.objectStore('waiting').put(row);
+            void tx.objectStore('drafts').delete(draft);
+            void tx.objectStore('draftfiles').delete(all(draft));
+            if (link && once) void tx.objectStore('links').put({ ...link, answered: row.finished });
+        }
         await tx.done;
+        return free;
     }
 
     async waiting(): Promise<WaitingRow[]> {
         return (await this.db.getAll('waiting')).sort((a, b) => a.finished - b.finished);
     }
 
-    waits = async (id: string): Promise<boolean> => (await this.db.getKey('waiting', id)) !== undefined;
+    async fate(id: string): Promise<Fate> {
+        const tx = this.db.transaction(['waiting', 'sent']);
+        const waits = await tx.objectStore('waiting').getKey(id);
+        const sent = await tx.objectStore('sent').getKey(id);
+        await tx.done;
+        return waits !== undefined ? 'waits' : sent !== undefined ? 'sent' : 'deleted';
+    }
 
-    async changeWaiting(
-        id: string,
-        change: Partial<Pick<WaitingRow, 'files' | 'pass' | 'refused'>>,
-    ): Promise<void> {
+    async changeWaiting(id: string, change: Change): Promise<void> {
         const tx = this.db.transaction('waiting', 'readwrite');
         const old = await tx.store.get(id);
         if (old) await tx.store.put({ ...old, ...change });
         await tx.done;
     }
 
-    /** The server has it, or the person wants it gone. */
-    async forget(record: string): Promise<void> {
-        const tx = this.db.transaction(['waiting', 'sealed'], 'readwrite');
+    /** The server has it. */
+    async arrived(record: string): Promise<void> {
+        const tx = this.db.transaction(['waiting', 'sealed', 'sent'], 'readwrite');
         void tx.objectStore('waiting').delete(record);
         void tx.objectStore('sealed').delete(all(record));
+        void tx.objectStore('sent').put({ id: record, at: Date.now() });
         await tx.done;
+    }
+
+    /**
+     * Its person wants it gone. If it has not left, the link is as good as before. Gives what this browser knows:
+     * that it has arrived after all, or that it may have.
+     */
+    async forget(row: WaitingRow): Promise<{ sent: boolean; left: boolean }> {
+        const tx = this.db.transaction(['waiting', 'sealed', 'sent', 'links'], 'readwrite');
+        const sent = (await tx.objectStore('sent').getKey(row.id)) !== undefined;
+        // Another tab may be the one that has sent it.
+        const left =
+            ((await tx.objectStore('waiting').get(row.id)) ?? row).left === true || row.left === true;
+        void tx.objectStore('waiting').delete(row.id);
+        void tx.objectStore('sealed').delete(all(row.id));
+        const link = await tx.objectStore('links').get(row.link);
+        if (link && link.answered === row.finished && !sent && !left)
+            void tx.objectStore('links').put({ ...link, answered: 0 });
+        await tx.done;
+        return { sent, left };
+    }
+
+    /** Sealed files of a record that never came to wait. */
+    async dropSealed(record: string): Promise<void> {
+        await this.db.delete('sealed', all(record));
     }
 
     /** Takes away what nobody needs any more. */
     private async tidy(): Promise<void> {
         const now = Date.now();
         const tx = this.db.transaction(
-            ['drafts', 'draftfiles', 'forms', 'files', 'links', 'waiting', 'sealed'],
+            ['drafts', 'draftfiles', 'forms', 'files', 'links', 'waiting', 'sealed', 'sent'],
             'readwrite',
         );
         const needed = new Set<string>();
@@ -321,6 +366,8 @@ export class Store {
             const at = id.indexOf('|');
             if (!files.has(at < 0 ? id : id.slice(at))) void tx.objectStore('files').delete(id);
         }
+        for (const s of await tx.objectStore('sent').getAll())
+            if (now - s.at > KEEP) void tx.objectStore('sent').delete(s.id);
         // Sealing was cut short: the answers are still in the draft.
         const waits = new Set(await tx.objectStore('waiting').getAllKeys());
         for (const [record, sha256] of await tx.objectStore('sealed').getAllKeys()) {

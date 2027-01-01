@@ -4,11 +4,11 @@
 import { onBeforeUnmount, watch } from 'vue';
 import type { Refusal } from './server';
 
-/** Does the same again after a while and as soon as a connection is back, for as long as `why` may pass by itself. */
+/** Does the same again as soon as a connection is back, and after a while if `why` may pass by itself. */
 export function useAnotherTry(why: () => Refusal | null, again: () => void): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let tries = 0;
-    const online = () => why()?.passes && again();
+    const online = () => why() && again();
     watch(why, (e) => {
         clearTimeout(timer);
         if (!e) return;

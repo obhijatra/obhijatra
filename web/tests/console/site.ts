@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { type AddressInfo, connect, createServer, type Server as TcpServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Transform } from 'node:stream';
 import {
     type APIRequestContext,
     type Browser,
@@ -247,6 +248,7 @@ const expected = new RegExp(
 export class Line {
     private readonly ends = new Set<Socket>();
     private isCut = false;
+    private isDeaf = false;
 
     private constructor(
         private readonly line: TcpServer,
@@ -279,7 +281,18 @@ export class Line {
             end.on('close', () => this.ends.delete(end) && other.destroy());
         }
         if (this.isCut) return void near.destroy();
-        near.pipe(far).pipe(near);
+        const back = new Transform({
+            transform: (piece, _, go) => {
+                if (this.isDeaf) setTimeout(() => near.destroy(), 300);
+                else go(null, piece);
+            },
+        });
+        near.pipe(far).pipe(back).pipe(near);
+    }
+
+    /** From now on everything reaches the server, and no answer comes back. */
+    deafen(): void {
+        this.isDeaf = true;
     }
 
     cut(): void {
@@ -289,6 +302,7 @@ export class Line {
 
     mend(): void {
         this.isCut = false;
+        this.isDeaf = false;
     }
 
     close(): void {

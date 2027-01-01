@@ -5,30 +5,27 @@ import { computed, ref } from 'vue';
 import { formatDateTime } from '@/lib/i18n/format';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
-import { confirm } from '@/ui/dialogs';
-import { begin, discardDraft, page, store } from '../state';
+import { begin, page, store, sumHere } from '../state';
 import { w, whyText } from '../words';
+import Drafts from './Drafts.vue';
 import SumForm from './SumForm.vue';
 
 // What the form is about, and what happens with the answers, before anybody gives one.
 const opening = computed(() => page.opening!);
-const needsSum = computed(() => page.pass === '' && opening.value.sum !== null);
-const pressed = ref('');
+const sum = computed(sumHere);
+const pressed = ref(false);
 const keeps = store !== null && opening.value.keep_drafts;
+/** Who it is can stand in the answers that come with the link. */
+const whose = computed(() =>
+    opening.value.mode === 'person' ? 'kept_person' : page.given.length ? 'kept_given' : 'kept_nameless',
+);
 
-function go(draft?: (typeof page.drafts)[number]) {
-    pressed.value = draft?.id ?? 'new';
-    void begin(draft);
+async function go() {
+    pressed.value = true;
+    await begin();
+    pressed.value = false;
 }
 
-const discard = (id: string) =>
-    confirm({
-        title: w('draft_delete_ask'),
-        text: w('draft_delete_text'),
-        confirm: w('draft_delete'),
-        danger: true,
-        work: () => discardDraft(id),
-    });
 /** Whoever has unfinished answers chooses after the sum; everybody else goes straight on to the form. */
 const solved = () => !page.drafts.length && go();
 </script>
@@ -44,43 +41,28 @@ const solved = () => !page.drafts.length && go();
         </div>
         <Banner v-if="page.offline" tone="info">{{ w('offline_copy') }}</Banner>
         <Banner v-if="page.problem" tone="error">{{ whyText(page.problem.code) }}</Banner>
-        <SumForm v-if="needsSum" :sum="opening.sum!" :solved="solved" />
+        <SumForm v-if="sum" :asked="sum" :solved="solved" />
         <template v-else>
-            <section v-if="page.drafts.length" class="ui-stack">
-                <h2 class="ui-title">{{ w('drafts_title') }}</h2>
-                <ul class="f-rows">
-                    <li v-for="(d, i) in page.drafts" :key="d.id" class="f-row">
-                        <span class="f-row-text">{{
-                            w('draft_from', { when: formatDateTime(d.begun) })
-                        }}</span>
-                        <span class="f-row-actions">
-                            <Button
-                                :kind="i === 0 ? 'filled' : 'tonal'"
-                                :busy="page.busy && pressed === d.id"
-                                @click="go(d)"
-                                >{{ w('draft_go_on') }}</Button
-                            >
-                            <Button kind="danger-text" @click="discard(d.id)">{{ w('draft_delete') }}</Button>
-                        </span>
-                    </li>
-                </ul>
-            </section>
-            <p v-if="page.elsewhere" class="ui-muted">{{ w('draft_elsewhere', { n: page.elsewhere }) }}</p>
+            <Drafts />
             <div>
                 <Button
                     :kind="page.drafts.length ? 'outlined' : 'filled'"
                     size="l"
-                    :busy="page.busy && pressed === 'new'"
-                    @click="go()"
+                    :busy="page.busy && pressed"
+                    @click="go"
                     >{{ w(page.drafts.length ? 'start_new' : 'start') }}</Button
                 >
             </div>
         </template>
         <section class="ui-stack-s f-kept">
             <h2 class="ui-title-s">{{ w('kept_title') }}</h2>
-            <p>
-                {{ w(opening.mode === 'person' ? 'kept_person' : 'kept_nameless', { site: opening.site }) }}
-            </p>
+            <p>{{ w(whose, { site: opening.site }) }}</p>
+            <div v-if="page.given.length">
+                <p>{{ w('given_title') }}</p>
+                <ul class="f-given">
+                    <li v-for="(g, i) in page.given" :key="i" dir="auto">{{ g.name }}: {{ g.value }}</li>
+                </ul>
+            </div>
             <p v-if="opening.seal?.mode === 'e2ee'">{{ w('kept_locked', { site: opening.site }) }}</p>
             <p>{{ w('kept_not') }}</p>
             <p>{{ w(keeps ? 'kept_drafts' : 'kept_nothing') }}</p>

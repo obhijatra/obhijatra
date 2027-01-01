@@ -6,13 +6,14 @@ import { plainDigits } from '@/fill/typed';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import TextField from '@/ui/TextField.vue';
-import { refusalOf, type Sum } from '../server';
+import type { Asked } from '../outbox';
+import { refusalOf } from '../server';
 import { solve } from '../state';
 import { w, whyText } from '../words';
 
 // A small sum that programs do not expect. Digits of either language are right.
 const props = defineProps<{
-    sum: Sum;
+    asked: Asked;
     /** No event, because this form has left the page by then, and Vue drops the events of such a part. */
     solved?: () => void;
 }>();
@@ -22,7 +23,7 @@ const other = ref('');
 const busy = ref(false);
 const field = useTemplateRef<{ focus(): void }>('field');
 watch(
-    () => props.sum.ticket,
+    () => props.asked.sum.ticket,
     () => (typed.value = ''),
 );
 
@@ -33,7 +34,7 @@ async function go() {
     if (!wrong.value) {
         busy.value = true;
         try {
-            await solve(Number(number));
+            await solve(props.asked, Number(number));
             props.solved?.();
             return;
         } catch (e) {
@@ -59,7 +60,7 @@ async function go() {
             ref="field"
             v-model="typed"
             width="s"
-            :label="w('sum_label', { a: sum.a, b: sum.b })"
+            :label="w('sum_label', { a: asked.sum.a, b: asked.sum.b })"
             :error="wrong || undefined"
             inputmode="numeric"
             autocomplete="off"
