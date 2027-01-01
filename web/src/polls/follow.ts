@@ -100,6 +100,24 @@ export class Follower {
         if (Date.now() - this.heardAt > WAIT.stale) this.turn?.abort(NUDGED);
     }
 
+    /**
+     * Asks at once what holds now, beside the stream, which a network may hold back or which may have died without a
+     * word. Fails when no answer comes in time.
+     */
+    async look(ms = WAIT.answer): Promise<void> {
+        if (this.link.value === 'lost') this.wake?.();
+        try {
+            await this.once(
+                this.room.rev ? `changes?after=${this.room.rev}` : 'state',
+                new AbortController(),
+                ms,
+            );
+        } catch (e) {
+            if (!(e instanceof ApiError) || e.status === 0) this.doubt();
+            throw e;
+        }
+    }
+
     /** Another request got no answer. A stream that is dead says so only much later, so it starts afresh. */
     doubt(): void {
         if (!this.running || this.link.value === 'lost') return;
@@ -176,15 +194,20 @@ export class Follower {
         };
     }
 
-    private async once(path: string, turn: AbortController): Promise<void> {
+    private async once(path: string, turn: AbortController, ms = WAIT.answer): Promise<void> {
         const patience = this.patience(turn);
-        patience.until(WAIT.answer);
+        const known = this.room.rev;
+        patience.until(ms);
         try {
             const res = await this.ask(path, turn.signal);
             if (res.status === 204) {
                 this.heardAt = Date.now();
                 this.link.value = 'here';
-            } else this.take((await res.json()) as LiveState);
+            } else {
+                const news = (await res.json()) as LiveState;
+                // Something newer may have come another way in the meantime.
+                if (this.room.rev === known || news.rev >= this.room.rev) this.take(news);
+            }
         } finally {
             patience.end();
         }

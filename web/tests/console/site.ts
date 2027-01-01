@@ -253,8 +253,11 @@ const expected = new RegExp(
  */
 export class Line {
     private readonly ends = new Set<Socket>();
+    /** The answers of the server, and where they go. */
+    private readonly answers = new Map<Transform, Socket>();
     private isCut = false;
     private isDeaf = false;
+    private isMute = false;
 
     private constructor(
         private readonly line: TcpServer,
@@ -293,12 +296,22 @@ export class Line {
                 else go(null, piece);
             },
         });
-        near.pipe(far).pipe(back).pipe(near);
+        near.pipe(far).pipe(back);
+        this.answers.set(back, near);
+        far.on('close', () => this.answers.delete(back));
+        if (this.isMute) back.resume();
+        else back.pipe(near);
     }
 
-    /** From now on everything reaches the server, and no answer comes back. */
+    /** From now on everything reaches the server, and a connection breaks at its first answer. */
     deafen(): void {
         this.isDeaf = true;
+    }
+
+    /** From now on no answer arrives, while the server still hears everything: so a weak network fades. */
+    mute(): void {
+        this.isMute = true;
+        for (const [back, near] of this.answers) back.unpipe(near).resume();
     }
 
     cut(): void {
@@ -307,8 +320,9 @@ export class Line {
     }
 
     mend(): void {
-        this.isCut = false;
-        this.isDeaf = false;
+        // A connection from which something is missing is of no use any more.
+        if (this.isMute) for (const end of this.ends) end.destroy();
+        this.isCut = this.isDeaf = this.isMute = false;
     }
 
     close(): void {
@@ -362,7 +376,7 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     if (kind === 'firefox') await context.addInitScript(errorsInWords);
     if (kind !== 'chromium') openPatiently(context);
     const page = await context.newPage();
-    const cutOff = kind === 'chromium' ? () => false : cutOffIn(page);
+    const cutOff = cutOffIn(page, kind, new URL(site.url).host);
     page.on('pageerror', (e) => {
         if (!cutOff(e.message)) expect(e.message, 'an error on the page').toBe('');
     });
@@ -374,28 +388,32 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
     return page;
 }
 
-/** What a page, Firefox for its service worker, or WebKit says of one of its files that did not arrive. */
-const CUT_OFF = new RegExp(
-    [
-        '^TypeError: error loading dynamically imported module',
-        '^Error: Unable to preload CSS for ',
-        '^\\[JavaScript Error: "Failed to load ‘http://localhost:\\d+/assets/[^’]+’\\. A ServiceWorker intercepted the request',
-        '^/localhost:\\d+/assets/\\S+ due to access control checks\\.$',
-    ].join('|'),
-);
-
 /**
- * When a test opens another address while a page still fetches one of its files, Firefox and WebKit cut that off,
- * and it is reported in the moment before the page is gone. That is harmless, but only while the test goes
- * elsewhere. The same words about a file of the new page pass as well until it has loaded; Chromium reports those.
+ * When a test opens another address while a page still fetches something, the browser cuts that off. Firefox lets the
+ * page, or itself for its service worker, report one of its files in the moment before it is gone. WebKit reports any
+ * request, such as the stream of a live session, as an error of the page. That is harmless, but only while the test
+ * goes elsewhere. The same words about something of the new page pass as well until it has loaded; Chromium reports
+ * those. WebKit says the same of a request to another website that is not allowed, so there only the server's own
+ * address passes.
  */
-function cutOffIn(page: Page): (text: string) => boolean {
+function cutOffIn(page: Page, kind: string, host: string): (text: string) => boolean {
+    const lost = (t: string) =>
+        /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /.test(t);
+    const words = {
+        firefox: (t: string) =>
+            lost(t) ||
+            (t.startsWith(`[JavaScript Error: "Failed to load ‘http://${host}/assets/`) &&
+                t.includes('. A ServiceWorker intercepted the request')),
+        webkit: (t: string) =>
+            lost(t) || (t.startsWith(`/${host}/`) && t.endsWith(' due to access control checks.')),
+    }[kind];
+    if (!words) return () => false;
     let leaving = false;
     const { goto, reload } = page;
     const over = () => void (leaving = false);
     page.goto = (...a) => ((leaving = true), goto.apply(page, a).finally(over));
     page.reload = (...a) => ((leaving = true), reload.apply(page, a).finally(over));
-    return (text) => leaving && CUT_OFF.test(text);
+    return (text) => leaving && words(text);
 }
 
 /** Of an error that a page writes in the console of Firefox, Playwright tells only "Error". This gives its text. */

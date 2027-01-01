@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watchEffect } from 'vue';
-import { call, send } from '@/lib/api/client';
+import { ApiError, call, send } from '@/lib/api/client';
 import { Attempt } from '@/lib/api/attempt';
 import { errorText, showLocale } from '@/lib/i18n';
 import { common } from '@/lib/i18n/common';
@@ -138,22 +138,56 @@ if (fits && !framed)
 
 type Choice = (now: typeof room) => Move | null;
 let busy = false;
+/** Keys do nothing while a step is on its way, so a request without an answer is given up after this, and said so. */
+const PATIENCE = 8_000;
+const soon = () => AbortSignal.timeout(PATIENCE);
+const unheard = new ApiError(0, 'no_connection');
+/** Where the session is, as the wall shows it or as hosts see it. */
+const place = (at: Pick<typeof room, 'session' | 'interactions'> = room) => {
+    const p = focusOf(at);
+    return p
+        ? [
+              p.id,
+              p.state,
+              p.results,
+              phaseOf(p),
+              p.step?.n,
+              p.step?.part,
+              p.step?.large,
+              p.step?.revealed,
+          ].join()
+        : '';
+};
 async function lead(choose: Choice) {
-    if (busy || !mayLead.value) return;
+    if (busy || !mayLead.value || link.value === 'starting') return;
     busy = true;
+    const seen = place();
     try {
         // Hosts see drafts too, and the screen does not know them.
-        const now = await call('GET /api/v1/live/{session}/state', { path: { session } });
-        const move = choose(merged(emptyRoom(), now));
+        const [news] = await Promise.all([
+            call('GET /api/v1/live/{session}/state', { path: { session }, signal: soon() }),
+            follower.look(PATIENCE),
+        ]);
+        const now = merged(emptyRoom(), news);
+        // Something may have changed between the two answers.
+        if (place(now) !== seen) await follower.look(PATIENCE);
+        // The wall was behind, and the key was meant for what stood there.
+        if (place() !== seen) return;
+        const move = choose(now);
         if (!move) return;
         await call('POST /api/v1/live/{session}/control', {
             path: { session },
             body: wholeMove(move),
             attempt: new Attempt(),
+            signal: soon(),
         });
-        follower.nudge();
+        // Until the wall shows this step, no key takes the next one.
+        await follower.look(PATIENCE);
     } catch (e) {
-        showSnack(errorText(e));
+        const silent = e instanceof DOMException || (e instanceof ApiError && e.status === 0);
+        // It may have arrived all the same, so the screen asks what holds now.
+        if (silent) follower.doubt();
+        showSnack(errorText(silent ? unheard : e));
     } finally {
         busy = false;
     }
