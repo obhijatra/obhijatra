@@ -132,8 +132,8 @@ type (
 		stored                     string // the fingerprint under which it lies on the disk
 		size, at                   int64
 	}
-	// room is how much of the disk the files of strangers may take in all, and how much a single record may bring: by
-	// this link, and by any.
+	// room is how much more of the disk strangers may take, less than nothing if it is too full, and how much a single
+	// record may bring: by this link, and by any.
 	room struct{ disk, record, largest int64 }
 )
 
@@ -142,6 +142,8 @@ const (
 	unusedFor = 25 * time.Hour
 	// unusedRest is how long they stay at least after the last sign of their record.
 	unusedRest = 2 * time.Hour
+	// unusedLeast is how long every file stays, as somebody else may just be storing the same one.
+	unusedLeast = 10 * time.Minute
 	// Small files fill no disk, but each needs a place in its directory and in this account.
 	mostOfAll, mostOfLink = 100_000, 50_000
 )
@@ -154,8 +156,9 @@ func newUnused(c clock.Clock) *unused {
 // became of the file, and deletes those that had to make way.
 //
 // All such files together may have half of the room that they could take, and those of one link half of that. One
-// network gets no more than half of either. It may have more by now, because the disk has filled up since; but then
-// it still counts with half. So what comes from one address never keeps those at another address from sending.
+// network gets no more than half of either, and never more than half of the room that is there now. It may have more
+// by now, because the disk has filled up since; but then it counts with half, and the rest makes way. So what comes
+// from one address never keeps those at another address from sending.
 //
 // rest is how much the same record still brings after this file. Room for the first is given only where the others
 // would fit as well. So of many who send at the same moment the one who got room last can go on to the end, and then
@@ -169,36 +172,60 @@ func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []u
 	for e := u.order.Front(); e != nil && now-e.Value.(*unusedFile).at >= unusedFor.Milliseconds(); e = u.order.Front() {
 		u.drop(e)
 	}
-	if u.files[f.link+f.sha] != nil {
-		u.sign(f, 0, 1)
-		return false, true, nil // the same one again, because the answer was lost
+	if u.files[f.link+f.sha] != nil { // the same one again, because the answer was lost
+		if gone, ok = u.fit(f, f.size, r, false); ok {
+			u.sign(f, 0, 1)
+		}
+		return false, ok, gone
 	}
-	if r.disk += u.lie; r.disk > u.had || now < u.since || now-u.since >= unusedRest.Milliseconds() {
-		u.had, u.since = r.disk, now
+	if gone, ok = u.fit(f, max(f.size, min(f.size+rest, r.record)), r, true); ok {
+		u.count(f, 1)
+		u.sign(f, 1, 1)
 	}
-	comes := max(f.size, min(f.size+rest, r.record))
-	all := u.all.seen(f.network, comes, heap{mostOfAll, min(max(u.had/2, 2*r.largest), u.had)})
-	link := u.links[f.link].seen(f.network, comes, heap{mostOfLink, min(max(u.had/4, 2*r.record), u.had)})
+	return ok, ok, gone
+}
+
+// content makes room on the disk for a record itself. It takes no part in what its files may have.
+func (u *unused) content(link, network, instance string, size int64, r room) (gone []unusedFile, ok bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	f := unusedFile{link: link, network: network, record: instance}
+	u.sign(f, 0, 1)
+	u.sign(f, 0, -1)
+	return u.fit(f, size, r, false)
+}
+
+// fit takes files off the account until so many bytes more have room, on the disk and if shares is set also in what
+// their network and link may have. If that cannot be reached, all of them stay.
+func (u *unused) fit(f unusedFile, comes int64, r room, shares bool) (gone []unusedFile, ok bool) {
+	now, disk := u.now(), max(r.disk+u.lie, 0)
+	if disk > u.had || now < u.since || now-u.since >= unusedRest.Milliseconds() {
+		u.had, u.since = disk, now
+	}
+	all := u.all.seen(f.network, comes, heap{mostOfAll, min(max(u.had/2, 2*r.largest), disk)})
+	link := u.links[f.link].seen(f.network, comes, heap{mostOfLink, min(max(u.had/4, 2*r.record), disk)})
 	var old []*chain.Element
-	for e := u.order.Front(); all.full() || link.full(); e = e.Next() {
-		if e == nil || now-e.Value.(*unusedFile).at < unusedRest.Milliseconds() {
-			return false, false, nil
+	for e := u.order.Front(); r.disk < comes || shares && (all.full() || link.full()); e = e.Next() {
+		if e == nil || now-e.Value.(*unusedFile).at < unusedLeast.Milliseconds() {
+			return nil, false
 		}
 		one := e.Value.(*unusedFile)
-		if one.owner() != f.owner() && u.waits(one, now) && (all.helps(one) || one.link == f.link && link.helps(one)) {
-			old = append(old, e)
-			all.without(one)
-			if one.link == f.link {
-				link.without(one)
-			}
+		same := one.link == f.link
+		helps := r.disk < comes || shares && (all.helps(one) || same && link.helps(one))
+		if !helps || one.owner() == f.owner() || !u.waits(one, now) && !all.over(one) {
+			continue
+		}
+		old = append(old, e)
+		r.disk += one.size
+		all.without(one)
+		if same {
+			link.without(one)
 		}
 	}
 	for _, e := range old {
 		gone = append(gone, *u.drop(e))
 	}
-	u.count(f, 1)
-	u.sign(f, 1, 1)
-	return true, true, gone
+	return gone, true
 }
 
 // seen is a shelf as one network sees it that wants to bring so many bytes: what it has there itself, and what all
@@ -234,6 +261,12 @@ func (v *seen) full() bool { return !v.alone() || !v.together() }
 
 func (v *seen) helps(f *unusedFile) bool {
 	return !v.together() || !v.alone() && f.network == v.network
+}
+
+// over reports whether somebody else has more than their share.
+func (v *seen) over(f *unusedFile) bool {
+	has, half := v.shelf[f.network].plus(v.less[f.network], -1), v.most.half()
+	return f.network != v.network && (has.files > half.files || has.bytes > half.bytes)
 }
 
 func (v *seen) without(f *unusedFile) {
@@ -285,20 +318,6 @@ func (u *unused) end(f unusedFile, took, stored bool) {
 	u.sign(f, 0, -1)
 }
 
-// old takes some files off the account that have to make way because the disk is nearly full.
-func (u *unused) old() (gone []unusedFile) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	now := u.now()
-	for e := u.order.Front(); e != nil && len(gone) < 100 && now-e.Value.(*unusedFile).at >= unusedRest.Milliseconds(); {
-		one := e
-		if e = e.Next(); u.waits(one.Value.(*unusedFile), now) {
-			gone = append(gone, *u.drop(one))
-		}
-	}
-	return gone
-}
-
 // back puts a file on the account again that had to make way and could not be deleted.
 func (u *unused) back(f unusedFile) {
 	u.mu.Lock()
@@ -318,15 +337,6 @@ func (u *unused) used(link, sha string) {
 	if e := u.files[link+sha]; e != nil {
 		u.drop(e)
 	}
-}
-
-// alive says that somebody is still busy with a record.
-func (u *unused) alive(link, network, record string) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	f := unusedFile{link: link, network: network, record: record}
-	u.sign(f, 0, 1)
-	u.sign(f, 0, -1)
 }
 
 // waits reports whether nothing of a file's record has come for so long that the file may make way.

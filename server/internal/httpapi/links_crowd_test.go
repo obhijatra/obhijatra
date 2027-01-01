@@ -306,7 +306,7 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 			p := photo{name: "front.jpg", plain: []byte(text), sealed: v.seal([]byte(text))}
 			_, out, problem := v.do("PUT", "files/"+hashOf(p.sealed), "application/octet-stream", p.sealed, map[string]string{"Obhijatra-Pass": v.open.Pass, "Obhijatra-Record": record})
 			if problem.Code != want {
-				t.Errorf("%s: %q, not %q", text, problem.Code, want)
+				t.Errorf("%.20s: %q, not %q", text, problem.Code, want)
 			}
 			var got struct{ Receipt string }
 			_ = json.Unmarshal(out, &got)
@@ -315,7 +315,7 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 		}
 		put("somebody", "no mark of a record", "record_invalid")
 		busy, late := "uuid:"+id.New(), "uuid:"+id.New()
-		left, first, whole := put("", "left behind", ""), put(busy, "the first", ""), put(late, "the whole", "")
+		left, first, whole := put("", "left behind", ""), put(busy, strings.Repeat("the first", 50_000), ""), put(late, "the whole", "")
 		c.Add(90 * time.Minute)
 		put(busy, "the second", "")
 		c.Add(90 * time.Minute)
@@ -333,7 +333,7 @@ func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
 			t.Helper()
 			for i, p := range []photo{left, first, whole} {
 				if s.Blobs.Has(hashOf(p.plain)) != want[i] {
-					t.Errorf("%s is on the disk: %v", p.plain, !want[i])
+					t.Errorf("%.20s is on the disk: %v", p.plain, !want[i])
 				}
 			}
 		}

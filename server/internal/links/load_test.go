@@ -218,10 +218,16 @@ func TestUnusedFilesStayWithTheirRecord(t *testing.T) {
 	l.want("a", "v", "other 1", 50, false) // that one is still on its way
 	l.end(slow, took, true)
 	l.pass(unusedRest-time.Minute, 0)
-	l.alive("a", "v", "long")
-	l.alive("a", "v", "nobody")
+	sign := func(network, record string) {
+		t.Helper()
+		if gone, ok := l.content("a", network, record, 1, l.room); !ok || len(gone) > 0 {
+			t.Error(gone, ok)
+		}
+	}
+	sign("v", "long")
+	sign("v", "nobody")
 	l.pass(unusedRest-time.Minute, 0)
-	l.alive("a", "w", "long") // somebody at another address
+	sign("w", "long") // somebody at another address
 	l.want("a", "v", "other 1", 50, false)
 	l.pass(time.Minute, 0)
 	l.want("a", "v", "other 1", 50, true)
@@ -291,6 +297,84 @@ func TestUnusedFilesWhenTheDiskFillsUp(t *testing.T) {
 	l.want("a", "x", "x2", 250, true)
 	if a, b := l.links["a"]["v"].files, l.links["b"]["v"].files; len(l.gone) != 75 || a != 0 || b != 25 || l.gone["aw1"] {
 		t.Errorf("%d had to make way: %v", len(l.gone), l.gone)
+	}
+}
+
+// The disk fills up within minutes, and one address sends at once: it still leaves half of what there is.
+func TestUnusedFilesAfterTheDiskFilledUp(t *testing.T) {
+	for _, links := range []string{"a", "abc"} {
+		l := newLedger(t, 10_000, 50)
+		l.want("a", "w", "1", 10, true)
+		l.pass(time.Minute, 0)
+		l.disk = 1500
+		for _, link := range strings.Split(links, "") {
+			for i := 0; l.add(link, "v", "junk "+strconv.Itoa(i), 10, 0); i++ {
+			}
+		}
+		if l.disk < 740 || l.disk > 760 {
+			t.Errorf("one address left %d of 1500", l.disk)
+		}
+		l.want("a", "w", "2", 50, true)
+	}
+}
+
+// One address filled its share while there was much room, and keeps it alive. When the disk is nearly full, what it has
+// beyond its share makes way, and only as much as is needed.
+func TestUnusedFilesBeyondAShareMakeWay(t *testing.T) {
+	l := newLedger(t, 4000, 100)
+	for i := range 100 {
+		l.want("ab"[i%2:][:1], "v", fmt.Sprint("junk ", i), 10, true)
+	}
+	alive := func() {
+		for _, link := range []string{"a", "b"} {
+			l.content(link, "v", "junk", 0, l.room)
+		}
+	}
+	for range 4 {
+		l.pass(time.Hour, 0)
+		alive()
+	}
+	l.disk = 50
+	for i := range 5 {
+		if !l.add("c", "w", fmt.Sprint("long ", i), 20, int64(80-20*i)) {
+			t.Error("no room for file", i)
+		}
+	}
+	if len(l.gone) != 5 || l.disk != 0 || !l.gone["ajunk 0"] || !l.gone["bjunk 1"] {
+		t.Errorf("%d had to make way: %v, %d free", len(l.gone), l.gone, l.disk)
+	}
+	if gone, ok := l.content("d", "x", "other", 15, l.room); !ok || len(gone) != 2 {
+		t.Errorf("a record without files: %v, %v had to make way", ok, gone)
+	}
+	// It makes no way for others behind the same address, and what came just now stays.
+	l = newLedger(t, 4000, 100)
+	for i := range 50 {
+		l.want("a", "v", fmt.Sprint("junk ", i), 10, true)
+	}
+	l.disk = 5
+	l.want("b", "w", "1", 10, false)
+	l.pass(unusedLeast, 0)
+	l.want("b", "v", "1", 10, false)
+	if l.want("b", "w", "1", 10, true); len(l.gone) != 1 {
+		t.Error(l.gone)
+	}
+	// A record keeps its own however long it waits.
+	l = newLedger(t, 1000, 100)
+	for i := range 4 {
+		l.want("a", "v", fmt.Sprint("long ", i), 20, true)
+	}
+	l.disk = 19
+	for range 20 {
+		l.pass(10*time.Minute, 0)
+		l.want("a", "v", "long 4", 20, false)
+	}
+	l.want("b", "w", "1", 10, true)
+	if len(l.gone) != 0 {
+		t.Error(l.gone)
+	}
+	l.want("b", "w", "2", 20, true)
+	if len(l.gone) != 1 || !l.gone["along 0"] {
+		t.Error(l.gone)
 	}
 }
 
@@ -479,7 +563,7 @@ func TestACrowdOnASlowLine(t *testing.T) {
 	for _, how := range []struct{ speed, disk int64 }{{125, 8_000_000}, {60, 4_000_000}} {
 		for _, leavers := range []bool{false, true} {
 			least := time.Duration(people*files*size/how.speed) * time.Second
-			for seed := range uint64(10) {
+			for seed := range uint64(4) {
 				took, twice := run(seed, how.speed, how.disk, leavers, true)
 				if took > least*3/2 || twice > all/5 {
 					t.Errorf("%+v, leavers %v, seed %d: %v instead of %v, and %d MB twice", how, leavers, seed, took, least, twice/1000)

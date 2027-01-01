@@ -80,9 +80,6 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	case r.ContentLength > sealedLimit(limits.File):
 		return errTooLarge
 	}
-	if err := s.roomLeft(r.Context()); err != nil {
-		return err
-	}
 	room := s.files.hold(v.link.ID, v.network)
 	defer room.free()
 	if err := room.grow(loadFile); err != nil {
@@ -96,9 +93,14 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err := s.fast(pace, perHour, perHour, float64(coming.size)); err != nil {
 		return err
 	}
-	took, ok, gone := s.unused.take(coming, rest, s.roomFor(limits))
+	disk := s.roomFor(limits)
+	took, ok, gone := s.unused.take(coming, rest, disk)
 	if !ok {
-		s.pace.Give(pace, float64(coming.size))
+		// Asking is work, and costs as much as a small file.
+		s.pace.Give(pace, float64(coming.size-smallFile))
+		if disk.disk <= 0 {
+			return errDisk
+		}
 		return errRoom
 	}
 	stored := false
@@ -140,21 +142,22 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	}{s.paper("receipt", out)})
 }
 
-// roomFor is how much of the disk the files of strangers may take. Where the server does not look after its disk, a
+// roomFor is how much of the disk strangers may take. They have to stop earlier than devices and people with an
+// account. Where the server does not look after its disk, a
 // small one is assumed.
 func (s *Service) roomFor(l limitsOut) room {
 	disk := int64(20 << 30)
 	if free, known := s.Site.FreeSpace(); known {
-		disk = max(free-s.stopAt(), 0)
+		disk = free - s.stopAt()
 	}
 	return room{disk: disk, record: sealedLimit(l.Record), largest: sealedLimit(max(s.Site.Settings().Policy.MaxFileBytes, maxRecord))}
 }
 
-// makeWay deletes files whose records have not come for a while. What cannot be deleted goes back on the account.
+// makeWay deletes files that had to make way. What cannot be deleted goes back on the account.
 func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 	for _, f := range old {
 		if err == nil {
-			_, err = s.Site.RemoveFileAfter(ctx, f.stored, unusedRest)
+			_, err = s.Site.RemoveFileAfter(ctx, f.stored, unusedLeast)
 		}
 		if err != nil {
 			s.unused.back(f)
@@ -246,8 +249,9 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 	if len(in.Files) > data.MaxFiles {
 		return errRecord
 	}
-	s.unused.alive(v.link.ID, v.network, in.Instance)
-	if err := s.roomLeft(r.Context()); err != nil {
+	if gone, ok := s.unused.content(v.link.ID, v.network, in.Instance, int64(len(content)), s.roomFor(s.limits(v.settings))); !ok {
+		return errDisk
+	} else if err := s.makeWay(r.Context(), gone); err != nil {
 		return err
 	}
 	// Opening a record is work, also when it turns out to be here already.
