@@ -96,16 +96,13 @@ test('the rows of a list come once for all its forms, and then only those that h
     await office.form('Cut a tree', visit.replace('id="entity-change"', 'id="entity-cut"'), files);
     const { url } = await office.collector('Rina Das');
     const rina = phone();
-    const page = await rina.open('/collect/licences.txt');
     const came: string[] = [];
-    page.on('response', async (answer) => {
-        if (new URL(answer.url()).pathname !== '/osp/v1/pull' || !answer.ok()) return;
-        const { items } = (await answer.json()) as { items: { kind: string; id: string }[] };
+    office.road.hears = (path, answer) => {
+        if (!path.startsWith('/osp/v1/pull?')) return;
+        const { items } = JSON.parse(answer) as { items: { kind: string; id: string }[] };
         came.push(...items.filter((i) => i.kind === 'entity').map((i) => i.id));
-    });
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Join', exact: true }).click();
-    await rina.choosePin();
+    };
+    const page = await rina.join(url);
     await page.getByRole('link', { name: 'Visit a tree' }).waitFor();
     await page.getByRole('link', { name: 'Cut a tree' }).waitFor();
     await expect.poll(() => [came.length, new Set(came).size]).toEqual([300, 300]);

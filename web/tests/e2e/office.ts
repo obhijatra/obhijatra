@@ -50,6 +50,8 @@ export class Road {
     private policy = '';
     /** Changes a file of the website on its way, for example into that of a newer version. */
     change: ((path: string, file: string) => string) | undefined;
+    /** Is told what the server answers to devices. Of the browser one cannot always learn it: it may have let go of it. */
+    hears: ((path: string, answer: string) => void) | undefined;
 
     private constructor(
         private readonly http: Server,
@@ -129,6 +131,12 @@ export class Road {
                         res.end(change(path, Buffer.concat(file).toString('utf8')));
                     });
                 return;
+            }
+            const { hears } = this;
+            if (hears && talk && answer.statusCode === 200) {
+                const said: Buffer[] = [];
+                answer.on('data', (part: Buffer) => said.push(part));
+                answer.on('end', () => hears(path, Buffer.concat(said).toString('utf8')));
             }
             res.writeHead(answer.statusCode ?? 502, answer.headers);
             answer.pipe(res);

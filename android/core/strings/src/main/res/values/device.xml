@@ -18,7 +18,7 @@
     <string name="device_wiped" formatted="false">The office had your drafts and records from before deleted from this device, so they cannot be brought here any more. Ask your supervisor whether something has to be filled in again.</string>
     <string name="device_wiped_still_sent" formatted="false">The office had your drafts from before deleted from this device. Finished records that were still waiting are sent by themselves, so do not fill them in again.</string>
     <string name="device_open_elsewhere" formatted="false">This record is open already. Close it there first.</string>
-    <string name="device_copies_in_use" formatted="false">A form of what you want to delete is open in another tab or window. Close the form there, then try again.</string>
+    <string name="device_copies_in_use" formatted="false">A form of what you want to delete is open. Close it first, then try again.</string>
     <string name="device_no_connection" formatted="false">The server cannot be reached now. Nothing is lost: records are sent as soon as there is a connection.</string>
     <string name="device_server_error" formatted="false">The server had a problem. The app tries again by itself.</string>
     <string name="device_busy" formatted="false">The server is busy. The app tries again by itself in a while.</string>
