@@ -70,11 +70,11 @@ class RealOfficeTest {
         folder.deleteRecursively()
     }
 
-    /** The server whose data is in this folder begins to work at the one address. */
-    private fun serve(name: String): ServerProgram {
+    /** The server whose data is in this folder begins to work at the one address, unless another [port] is named. */
+    private fun serve(name: String, port: Int = this.port, vararg more: String): ServerProgram {
         running?.close()
         val data = File(folder, name).apply { mkdirs() }
-        val options = arrayOf("--office", "127.0.0.1", "--office-page", "off")
+        val options = arrayOf("--office", "127.0.0.1", "--office-page", "off", *more)
         return ServerProgram(System.getProperty("OBHIJATRA_BIN"), data, port, *options).also { running = it }
     }
 
@@ -254,6 +254,29 @@ class RealOfficeTest {
         serve("server")
         engine.sendNow(overMobileData = true)
         assertEquals(listOf("Karim", "Rahima"), arrived().map { it.first })
+    }
+
+    /** The old address is gone, so only whoever answers at the new one can say that there is a new authority. */
+    @Test
+    fun `a phone finds the server at the next address that it has named, also with a new authority`() = runBlocking {
+        join(readLink(office.collector("First").link))
+        val other = generateSequence { ServerProgram.freePort() }.first { it != port }
+        val next = "https://127.0.0.1:$other"
+        serve("server", port, "--url", next)
+        record("Rahima")
+        send()
+        assertEquals(address, engine.vault.personRow().url)
+
+        running?.close()
+        phone.questions = 0
+        assertTrue(File(folder, "server/data/certificates/office").delete())
+        serve("server", other)
+        record("Karim")
+        send()
+        assertEquals(next, engine.vault.personRow().url)
+        assertEquals(1, phone.questions)
+        office = office.movedTo(next, withItsOwnCertificate(OkHttpHttp(), next))
+        assertEquals(listOf("Karim" to 0L, "Rahima" to 0L), arrived())
     }
 
     /** With the program's own command for that. */

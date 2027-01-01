@@ -101,6 +101,12 @@ class Office private constructor(private val address: String, private val way: (
     private var cookie = ""
     private var project = ""
 
+    /** The same people after the server has moved: they go on at its new address. */
+    fun movedTo(address: String, way: (HttpRequest) -> Said): Office = Office(address, way).also {
+        it.cookie = cookie
+        it.project = project
+    }
+
     // ---- Preparing work ----
 
     /** Makes a shared list with these properties and gives its ID. */

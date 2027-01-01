@@ -308,12 +308,16 @@ internal class Turns(
         val following = async { followSite(vault, client) }
         val known = vault.personRow().office.authorities
         var now = monitor.check()
-        // What was found out about the old address says nothing about the new one.
-        if (following.await() && now != Connection.GOOD) now = monitor.check()
+        val followed = following.await()
+        if (followed == Followed.DONE && now != Connection.GOOD) {
+            // What was found out about the old address says nothing about the new one.
+            monitor.giveAnotherChance()
+            now = monitor.check()
+        }
         // Somebody else at the site may have learned of new authorities in the middle of it.
         val isLate = now != Connection.GOOD && vault.personRow().office.authorities != known
-        val isUnknown = !monitor.gotThrough && client.barrier() == Code.CERTIFICATE_UNKNOWN
-        if (isLate || (isUnknown && learnsMore())) {
+        if (isLate || (!monitor.gotThrough && learnsMore(followed))) {
+            followSite(vault, client)
             // The line was never at fault. Counted against it, these refusals would hold everything up for ten minutes.
             monitor.giveAnotherChance()
             now = monitor.check()
@@ -335,12 +339,20 @@ internal class Turns(
         if (isBetter) startAfresh(byPerson = false)
     }
 
-    /** True if the site has named authorities that this phone did not know. Asks at most once for every check. */
-    private suspend fun learnsMore(): Boolean {
-        if (!questions.isOver) return false
+    /**
+     * True if the site has named authorities that this phone did not know. Asks whoever answers without a certificate
+     * that fits, at the server's address and, if it was [followed] to there, at the one that it has announced: nobody
+     * may be left at the old one who could say so. At most once for every check.
+     */
+    private suspend fun learnsMore(followed: Followed): Boolean {
+        val strangers = listOfNotNull(
+            client.url.takeIf { client.barrier() == Code.CERTIFICATE_UNKNOWN },
+            vault.personRow().movedTo.takeIf { followed == Followed.CERTIFICATE_UNKNOWN }
+        )
+        if (strangers.isEmpty() || !questions.isOver) return false
         // Before the question, so that a fault in the middle of it ends in a pause as well.
         questions.begin(DeviceError(Code.CERTIFICATE_UNKNOWN))
-        return askForAuthorities(vault, client.url).also { if (it) questions.end() }
+        return strangers.any { askForAuthorities(vault, it) }.also { if (it) questions.end() }
     }
 
     /** Nothing is wrong with the line itself, so what the check has seen of it is worth nothing. */

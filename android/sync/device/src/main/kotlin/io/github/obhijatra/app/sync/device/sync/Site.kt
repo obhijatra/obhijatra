@@ -6,6 +6,7 @@ import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.Kind
 import io.github.obhijatra.app.core.crypto.verifyAny
 import io.github.obhijatra.app.sync.device.DeviceError
+import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.vault.OfficeRow
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Vault
@@ -64,9 +65,9 @@ private suspend fun learnAuthorities(vault: Vault, message: String) {
 }
 
 /**
- * Nobody vouches for whoever answers at the server's address. The server may have made a new authority, so this asks
- * him for the description of the site once, over a connection that cannot be checked. True if that names authorities
- * that were not known, so that it is worth trying again.
+ * Nobody vouches for whoever answers at [url], the server's address or the one that it has announced. The server may
+ * have made a new authority, so this asks him for the description of the site once, over a connection that cannot be
+ * checked. True if that names authorities that were not known, so that it is worth trying again.
  */
 internal suspend fun askForAuthorities(vault: Vault, url: String): Boolean {
     val before = vault.personRow().office.forRequests()
@@ -82,21 +83,33 @@ internal fun PersonRow.isHome(hello: Hello): Boolean =
 internal val PersonRow.movedTo: String?
     get() = announced.takeIf { it.isNotEmpty() && it != url && it != firstUrl }
 
+/** What came of looking for the server at the address that it has announced. */
+internal enum class Followed {
+    /** There is no other address, or the server does not answer there yet. */
+    NONE,
+
+    /** It is there, and from now on that is its address. */
+    DONE,
+
+    /** Nobody vouches for whoever answers there. It may be the server with a new authority, or a stranger. */
+    CERTIFICATE_UNKNOWN
+}
+
 /**
  * Goes over to the server's new address once the server really answers there. Until then the old one is used, and
- * this is asked again at the next check of the connection. True if the address has changed.
+ * this is asked again at the next check of the connection.
  */
-internal suspend fun followSite(vault: Vault, client: Client): Boolean {
-    val address = vault.personRow().movedTo ?: return false
+internal suspend fun followSite(vault: Vault, client: Client): Followed {
+    val address = vault.personRow().movedTo ?: return Followed.NONE
     val hello = try {
         sayHello(vault.phone, address, PROBE_TIMEOUT_MS, vault.personRow().office.forRequests())
-    } catch (_: DeviceError) {
-        return false
+    } catch (e: DeviceError) {
+        return if (e.code == Code.CERTIFICATE_UNKNOWN) Followed.CERTIFICATE_UNKNOWN else Followed.NONE
     }
     // From now on this is the address of which a change is news.
     vault.changePerson { row ->
         if (row.movedTo == address && row.isHome(hello)) row.copy(url = address, firstUrl = address) else row
     }
     client.url = vault.personRow().url
-    return client.url == address
+    return if (client.url == address) Followed.DONE else Followed.NONE
 }
