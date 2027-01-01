@@ -354,6 +354,7 @@ func TestAnswerByLink(t *testing.T) {
 			t.Errorf("%q %v", rows, err)
 		}
 
+		hook := w.addHook(w.project)
 		first := v.fill("Asha", v.sendFile("front.jpg", "a photograph"))
 		if got := v.send(first); got != "accepted" {
 			t.Fatal(got)
@@ -377,6 +378,12 @@ func TestAnswerByLink(t *testing.T) {
 		if l.Records != 1 || l.LastRecordAt != c.Now().UnixMilli() {
 			t.Errorf("%+v", l)
 		}
+		// Other programs hear of it as of any other record, and once.
+		var told HookMessages
+		w.office.ok("GET", hookAt(hook)+"/messages", nil, &told)
+		if len(told.Messages) != 1 || told.Messages[0].Kind != data.HookReceived || told.Messages[0].Record != rs[0].ID {
+			t.Errorf("%+v", told)
+		}
 
 		// What a stranger asks of a shared list waits for a person.
 		var lists []ListOut
@@ -386,10 +393,10 @@ func TestAnswerByLink(t *testing.T) {
 			t.Errorf("rows %d, held %d", *homes.Rows, *homes.Held)
 		}
 
-		// Nothing about the visitor is kept.
+		// Nothing about the visitor is kept. The address of the webhook above looks the same.
 		for table, rows := range testkit.Rows(t, s.DB) {
 			for _, row := range rows {
-				if table != "sessions" && table != "audit_log" && strings.Contains(row, "127.0.0.1") {
+				if table != "sessions" && table != "audit_log" && table != "hooks" && strings.Contains(row, "127.0.0.1") {
 					t.Errorf("%s holds an address: %s", table, row)
 				}
 				if strings.Contains(row, v.token) {
