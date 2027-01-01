@@ -209,7 +209,8 @@ export class RuleWriter {
      * `current()/../../../hh/size`.
      */
     private offered(e: Expression): Expression {
-        if (e.kind === 'call') return { ...e, args: e.args.map((a) => this.offered(a)) };
+        // In `randomize(${name}, ${seed})` only the first is the list, and the seed that of the own entry.
+        if (e.kind === 'call') return { ...e, args: e.args.map((a, at) => (at ? a : this.offered(a))) };
         const own = e.kind === 'path' ? fromHere(e) : null;
         const names = own ? leading(own) : [];
         const path = names.join('');

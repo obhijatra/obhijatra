@@ -35,6 +35,7 @@ internal enum class Content { TEXT, NUMBER, CALCULATED, YES_OR_NO }
  * - `../../hh/age`, within an entry of `hh`, means the age in this entry where one value is needed. The engine would
  *   stop as soon as there is a second household;
  * - `./job[hours > 3]`, as pyxform writes it in the filter of a list, without the dot, at which the engine stops;
+ * - `person[income]` and `person[job[hours > 3]]`, a path for a condition, mean those that have one;
  * - ODK's help adds days with `date(decimal-date-time(x) + 30)`. East of Greenwich that would be a day too early,
  *   because the day there begins before the one in Greenwich. The calendar here is what is meant.
  */
@@ -183,13 +184,37 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
                 is Step.Predicate -> {
                     val at = if (e.head == null) pathFrom(place.at, plain.toString()) else null
-                    Step.Predicate(read(step.rule, false, Place(at, isInPredicate = true)))
+                    Step.Predicate(read(step.rule, isPath(step.rule), Place(at, isInPredicate = true)))
                 }
             }
         }
         val read = Path(e.head?.let { read(it, false, place.copy(isOfAll = true)) }, steps)
         val path = inOwnEntry(read, place) ?: if (e.head == null) localised(read, place) else read
-        return if (decides) filledIn(path, contentOf(e, place)) else path
+        if (!decides) return path
+        val content = contentOf(e, place)
+        return when {
+            content == Content.CALCULATED || content == Content.YES_OR_NO -> filledIn(path)
+            place.isInPredicate || e.steps.lastOrNull() is Step.Predicate -> found(path, place)
+            else -> path
+        }
+    }
+
+    /**
+     * `job[hours > 3]` on its own asks whether there is such a job, and `person[income]` is everybody whose income is
+     * known. The engine finds such a path neither yes nor no, and nothing would come of it.
+     */
+    private fun found(path: Path, place: Place): Expression {
+        val isFromField = (path.head as? Call)?.name == "current"
+        val isInRecord = isFromField || (path.head == null && (place.at != null || XPath.leading(path).startsWith("/")))
+        val count = when {
+            isInRecord -> "count-non-empty"
+
+            // These two can also be asked in other lists.
+            path.steps.lastOrNull() is Step.Predicate -> "count"
+
+            else -> "string-length"
+        }
+        return Brackets(Binary(">", Call(count, listOf(path)), Constant("0")))
     }
 
     /**
@@ -214,7 +239,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     }
 
     /** `/data/person/age` as the age in this entry, in the filter of another list. */
-    private fun localised(e: Path, place: Place): Expression {
+    private fun localised(e: Path, place: Place): Path {
         if (place.at != null || !place.isInPredicate) return e
         val path = XPath.leading(e)
         if (!path.startsWith('/') || path.startsWith("//")) return e
@@ -227,8 +252,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     private fun contentOf(e: Expression, place: Place): Content? =
         XPath.plainPath(e)?.let { pathFrom(place.at, it) }?.let { facts.fields[it] }
 
-    private fun filledIn(e: Expression, content: Content?): Expression {
-        if (content != Content.CALCULATED && content != Content.YES_OR_NO) return e
+    private fun filledIn(e: Expression): Expression {
         val path = XPath.write(e)
         return XPath.read("(string-length($path) > 0 and $path != 0)")
     }
@@ -293,6 +317,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
             is Call -> e.name in NUMBERS
             is Path -> false
         }
+
+        private fun isPath(e: Expression): Boolean = e is Path || (e is Brackets && isPath(e.inside))
 
         /** Functions, and the operator `|`, that would come to nothing. */
         private fun unknownIn(rule: Expression): Set<String> {

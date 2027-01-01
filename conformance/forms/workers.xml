@@ -19,6 +19,10 @@
               </job>
               <earner/>
               <anyone/>
+              <worker/>
+              <other/>
+              <busy/>
+              <free/>
             </person>
             <person>
               <pname/>
@@ -27,8 +31,15 @@
               </job>
               <earner/>
               <anyone/>
+              <worker/>
+              <other/>
+              <busy/>
+              <free/>
             </person>
             <head/>
+            <named/>
+            <with_work/>
+            <kind/>
           </hh>
           <hh>
             <guest/>
@@ -39,20 +50,52 @@
               </job>
               <earner/>
               <anyone/>
+              <worker/>
+              <other/>
+              <busy/>
+              <free/>
             </person>
             <head/>
+            <named/>
+            <with_work/>
+            <kind/>
           </hh>
           <meta>
             <instanceID/>
           </meta>
         </data>
       </instance>
+      <instance id="kind">
+        <root>
+          <item>
+            <name>field</name>
+            <label>In the field</label>
+            <daily>1</daily>
+          </item>
+          <item>
+            <name>shop</name>
+            <label>In a shop</label>
+            <daily>0</daily>
+          </item>
+          <item>
+            <name>boat</name>
+            <label>On a boat</label>
+          </item>
+        </root>
+      </instance>
       <bind nodeset="/data/hh/guest" type="string"/>
       <bind nodeset="/data/hh/person/pname" type="string"/>
       <bind nodeset="/data/hh/person/job/hours" type="int"/>
       <bind nodeset="/data/hh/person/earner" type="string"/>
       <bind nodeset="/data/hh/person/anyone" type="string"/>
+      <bind nodeset="/data/hh/person/worker" type="string"/>
+      <bind nodeset="/data/hh/person/other" type="string"/>
+      <bind nodeset="/data/hh/person/busy" type="string" calculate="if( ../job [hours &gt; 3], 'yes', 'no')"/>
+      <bind nodeset="/data/hh/person/free" type="string" calculate="if(not( ../job [hours &gt; 3]), 'yes', 'no')"/>
       <bind nodeset="/data/hh/head" type="string"/>
+      <bind nodeset="/data/hh/named" type="string" calculate="count( ../person [ ../person/pname ])"/>
+      <bind nodeset="/data/hh/with_work" type="string" calculate="count( ../person [job/hours])"/>
+      <bind nodeset="/data/hh/kind" type="string"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
     </model>
   </h:head>
@@ -91,6 +134,20 @@
                 <label ref="pname"/>
               </itemset>
             </select1>
+            <select1 ref="/data/hh/person/worker">
+              <label>Who works long?</label>
+              <itemset nodeset="..[ ./job [hours &gt; 3]]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
+            <select1 ref="/data/hh/person/other">
+              <label>Who else works long?</label>
+              <itemset nodeset="..[ ./job [hours &gt; 3] and  ./pname  !=  ./././hh/guest ]">
+                <value ref="pname"/>
+                <label ref="pname"/>
+              </itemset>
+            </select1>
           </repeat>
         </group>
         <select1 ref="/data/hh/head">
@@ -98,6 +155,13 @@
           <itemset nodeset="../person[count( ./job [hours &gt; 3]) &gt; 0]">
             <value ref="pname"/>
             <label ref="pname"/>
+          </itemset>
+        </select1>
+        <select1 ref="/data/hh/kind">
+          <label>What kind of work?</label>
+          <itemset nodeset="instance('kind')/root/item[daily]">
+            <value ref="name"/>
+            <label ref="label"/>
           </itemset>
         </select1>
       </repeat>

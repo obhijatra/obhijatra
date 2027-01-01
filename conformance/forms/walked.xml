@@ -13,13 +13,17 @@
               <gps/>
               <so_far/>
               <area/>
+              <way/>
             </corner>
             <corner>
               <gps/>
               <so_far/>
               <area/>
+              <way/>
             </corner>
             <whole/>
+            <gate/>
+            <to_gate/>
           </plot>
           <plot>
             <owner/>
@@ -27,8 +31,11 @@
               <gps/>
               <so_far/>
               <area/>
+              <way/>
             </corner>
             <whole/>
+            <gate/>
+            <to_gate/>
           </plot>
           <meta>
             <instanceID/>
@@ -39,7 +46,10 @@
       <bind nodeset="/data/plot/corner/gps" type="geopoint"/>
       <bind nodeset="/data/plot/corner/so_far" type="string" calculate="round(enclosed-area( ../../corner /gps), 0)"/>
       <bind nodeset="/data/plot/corner/area" type="string" calculate="round(area( ../../corner /gps), 0)"/>
+      <bind nodeset="/data/plot/corner/way" type="string" calculate="round(distance( ../../corner /gps), 0)"/>
       <bind nodeset="/data/plot/whole" type="string" calculate="round(enclosed-area( ../corner/gps ), 0)"/>
+      <bind nodeset="/data/plot/gate" type="geopoint"/>
+      <bind nodeset="/data/plot/to_gate" type="string" calculate="round(distance( ../corner[position() = 1]/gps ,  ../gate ), 0)"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
     </model>
   </h:head>
@@ -58,6 +68,9 @@
             </input>
           </repeat>
         </group>
+        <input ref="/data/plot/gate">
+          <label>Gate</label>
+        </input>
       </repeat>
     </group>
   </h:body>

@@ -465,6 +465,18 @@ describe('names in square brackets for a formula in the same repeat', () => {
         expect(onFarm("${owner}[. = ${owner}] = 'a'", 'plot_total')).toBe(
             'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../owner]',
         );
+        // All trees of those plots. On a phone the way from within a tree would lead to this one alone.
+        const trees = 'sum(${owner}[. = ${owner}]/../tree/fruit)';
+        expect(onFarm(trees, 'plot_total')).toBe(
+            'warning brackets_with_itself owner sum(${plot}[owner = current()/../owner]/tree/fruit)',
+        );
+        expect(onFarm(trees, 'tree_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../../owner]',
+        );
+        // Behind a plot a phone knows no way back.
+        expect(onFarm('count(${owner}[. = ${owner}]/../../plot)', 'plot_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../owner]',
+        );
         // The example fits the place of both questions.
         expect(onFarm('string-length(${depth}[. > ${depth}])', 'tree_total')).toBe(
             'warning brackets_with_itself_unclear depth ${plot}[soil/depth = current()/../../soil/depth]',

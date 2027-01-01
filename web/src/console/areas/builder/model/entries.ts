@@ -234,6 +234,9 @@ export function astrayIn(
             side.kind !== 'binary' && askedIn(side, repeat, false).includes(repeat);
         return its.operator === '=' && sides.some(isNumber);
     };
+    /** Whether a path, in which no [ ] stand behind this repeat, leads to one entry of it: to that of the formula. */
+    const keepsTo = (steps: Path['steps'], repeat: Item): boolean =>
+        isInside(own, repeat) && typeof steps[steps.indexOf(repeat.name) + 1] !== 'object';
     /**
      * From inside an entry, count(${name}[. = ${name}]) looks at the one name of this entry. Its [ ] only make sense
      * for the names of all entries: for those the path begins with the repeat, ${member}[name = ${name}].
@@ -274,6 +277,12 @@ export function astrayIn(
             behind = behind.slice(2);
         }
         const path: Path = { kind: 'path', head: null, steps: ['/', word, moved, ...way, ...behind] };
+        // On a phone ${member}[…]/illness/cost keeps to the illness in which the formula stands, and behind what else
+        // stands there .. leads nowhere.
+        const last = behind.reduce(next, way.length ? entry : repeat);
+        const its = repeatsOf(last)[0];
+        const keeps = isFromTop(repeat) && !!its && its !== repeat && keepsTo(path.steps, its);
+        if (keeps || behind.includes('..')) isKnown = false;
         const entries = `\${${repeat.name}}[${from(entry)} = current()/${relativePath(pathOf(own), pathOf(entry))}]`;
         isKnown &&= !!taker || picksOne(moved, repeat);
         return { path, isKnown, name: entry.name, entries };
@@ -473,8 +482,7 @@ export function astrayIn(
             const all = [word, ...lost.map((one) => one.word)];
             // On a phone, ${member}[…]/illness/cost keeps to the illness in which the formula stands.
             const its = repeatsOf(item)[0];
-            const isPicked = !!its && typeof begun.steps[begun.steps.indexOf(its.name) + 1] === 'object';
-            const keeps = isTop && !!its && its !== named && isInside(own, its) && !isPicked;
+            const keeps = isTop && !!its && its !== named && keepsTo(begun.steps, its);
             if (!keeps && lost.every((one) => one.isKnown))
                 parts.push({ word: first, name, with: all, example: asWritten(path, names), ...both });
             lost = [];

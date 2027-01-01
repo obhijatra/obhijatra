@@ -251,6 +251,11 @@ function replaceFinders({ add, number, adapt }: Tools, functions: Functions, abo
         // One place is a way of no length. Between two places of which one is missing nothing can be said.
         return args.length === 1 ? metres || 0 : metres;
     });
+    // A corner that is still empty is not one yet: the area is that of the others, as with `distance()`.
+    adapt(own('area'), (its, context, [places]) => {
+        const all = [...(places!.evaluate(context) as Nodes & Iterable<Value>)];
+        return its(context, [known(all.filter((place) => place.toString().trim() !== '') as object)]);
+    });
     adapt(own('indexed-repeat'), (its, context, args) => its(context, indexed(context, args)));
     adapt(own('join'), (its, context, args) => its(context, joined(context, args, nothing)));
     adapt(own('coalesce'), (_, context, args) => firstFilled(context, args, nothing));

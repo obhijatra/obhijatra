@@ -150,6 +150,10 @@ test('an answer whose receipt was lost on the way is not counted twice', async (
     await send(page);
     await expect(page.getByText('Sent', { exact: true })).toBeVisible();
     expect(lost).toBeGreaterThan(1);
+    const people = async () => (await e.state()).interactions![0]!.totals!.people;
+    await expect.poll(people).toBe(1);
+    // The server adds up once a second. By now what came last is in it, too.
+    await page.waitForTimeout(1500);
     const { totals } = (await e.state()).interactions![0]!;
     expect(totals!.people).toBe(1);
     expect(totals!.words!.map((x) => [x.text, x.n])).toEqual([['water', 1]]);

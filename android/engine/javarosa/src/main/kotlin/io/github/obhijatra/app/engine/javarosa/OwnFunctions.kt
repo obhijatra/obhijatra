@@ -9,9 +9,12 @@ import kotlin.math.abs
 import kotlin.math.floor
 import org.javarosa.core.model.condition.EvaluationContext
 import org.javarosa.core.model.condition.IFunctionHandler
+import org.javarosa.core.model.data.GeoPointData
+import org.javarosa.core.model.data.UncastData
 import org.javarosa.core.model.instance.AbstractTreeElement
 import org.javarosa.core.model.instance.TreeElement
 import org.javarosa.core.model.instance.TreeReference
+import org.javarosa.core.util.GeoUtils
 import org.javarosa.xpath.XPathNodeset
 import org.javarosa.xpath.expr.XPathFuncExpr
 
@@ -31,6 +34,10 @@ internal val OWN_NAMES: Map<String, String> = mapOf(
     "concat" to "plain-concat",
     "join" to "plain-join",
     "string" to "plain-string",
+    // The engine takes a place that is missing for 0, 0 in the Atlantic.
+    "area" to "walked-area",
+    "enclosed-area" to "walked-area",
+    "distance" to "walked-distance",
     // The engine works out the whole list for each name, and changes the answer while it does.
     "jr:choice-name" to "listed-choice-name"
 )
@@ -93,6 +100,14 @@ internal fun ownFunctions(around: RuleSurroundings): List<IFunctionHandler> {
             joined(eachOf(args.drop(1), context), textOf(args[0], context))
         },
         own("string", 1..1) { args, context -> textOf(args[0], context) },
+        own("area", 1..1) { args, context ->
+            GeoUtils.calculateAreaOfGPSPolygonOnEarthInSquareMeters(placesIn(args, context))
+        },
+        own("distance", 1..Int.MAX_VALUE) { args, context ->
+            val places = placesIn(args, context)
+            // One place is a way of no length. Between two places of which one is missing nothing can be said.
+            if (places.size < 2 && args.size > 1) Double.NaN else GeoUtils.calculateDistance(places)
+        },
         own("jr:choice-name", 2..2) { args, context ->
             around.choiceName(textOf(args[0], context), textOf(args[1], context), context)
         },
@@ -141,6 +156,16 @@ private fun startOfDay(now: Long): Date {
 private fun eachOf(args: List<Any>, context: EvaluationContext): List<String> {
     val nodes = args.singleOrNull() as? XPathNodeset ?: return args.map { textOf(it, context) }
     return nodes.references.map { writtenAt(it, context) }
+}
+
+/** The places that are there: of each question, of the corners of one line or area, or of the values. */
+private fun placesIn(args: Array<out Any>, context: EvaluationContext): List<GeoUtils.LatLong> {
+    val texts = args.flatMap { eachOf(listOf(it), context) }.filter(String::isNotBlank)
+    val all = texts.singleOrNull()?.split(';')?.filter(String::isNotBlank) ?: texts
+    return all.map { text ->
+        val place = GeoPointData().cast(UncastData(text.trim()))
+        GeoUtils.LatLong(place.getPart(0), place.getPart(1))
+    }
 }
 
 /** Forty rules that each double the text of the one before would fill the memory of any phone. */
