@@ -368,6 +368,21 @@ function keys(e: KeyboardEvent) {
     column-gap: var(--kds-space-8);
 }
 
+/* Turned round, its lowest would be at the top. */
+[dir='rtl'] .fill-range-up {
+    direction: ltr;
+    inline-size: min(100%, 16rem);
+    margin-inline-start: auto;
+}
+
+[dir='rtl'] .fill-range-up > .fill-range-line > .fill-range-done {
+    background-position: left;
+}
+
+[dir='rtl'] .fill-range-up > .fill-range-marks {
+    text-align: left;
+}
+
 .fill-range-up > .fill-range-value {
     grid-column: 1 / -1;
 }

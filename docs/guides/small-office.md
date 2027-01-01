@@ -16,6 +16,7 @@ For an office that wants to keep its data in its own room. You need no internet 
 | **A computer that stays switched on** | An old laptop or office computer with Windows 10 or 11, Linux or macOS, with 4 GB of memory or more. Or a small one such as a Raspberry Pi 4 or 5 with at least 2 GB. |
 | **A router with Wi-Fi** | The one you have. Best is a cable from the computer to it. |
 | **A memory stick or a second disk** | For the backups. Twice as large as all your photos will be. |
+| **Phones, and a computer to work on** | With a browser that is not too old: [which ones](browsers.md). |
 | **Paper and a pen** | For one code that you must not lose. |
 
 The memory card of a Raspberry Pi wears out when much is written to it. Use a good one, and never leave out the backups (step 6).

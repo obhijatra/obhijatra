@@ -1,0 +1,62 @@
+{
+  "form": "no-first-entry.xml",
+  "cases": [
+    {
+      "name": "a new record has none",
+      "steps": [
+        {
+          "set": {
+            "/data/farm": "yes"
+          }
+        },
+        {
+          "expect": {
+            "/data/land/field": {
+              "entries": 0
+            }
+          }
+        },
+        {
+          "add": "/data/land/field"
+        },
+        {
+          "expect": {
+            "/data/land/field": {
+              "entries": 1
+            },
+            "/data/land/field[1]/crop": {
+              "value": "rice"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "nor has a correction in which the group applies after all",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"no-first-entry\"><farm>no</farm><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        {
+          "set": {
+            "/data/farm": "yes"
+          }
+        },
+        {
+          "expect": {
+            "/data/land/field": {
+              "entries": 0
+            }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/land/field": null
+          }
+        }
+      ]
+    }
+  ]
+}

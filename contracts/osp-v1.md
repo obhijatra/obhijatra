@@ -290,7 +290,7 @@ JWS kind `package`, signed with the device record key:
 }
 ```
 
-A manifest contains nothing a relay should not see: no answers, names or file names. `form` and `version` are the `id` and the `version_id` of the form item; `instance` is the record's `instanceID`; `iat` is the device's clock. `replaces` is present only for an edit of an earlier record. `files` may be empty but not absent, and names no file twice; `content` is not in it.
+A manifest contains nothing a relay should not see: no answers, names or file names. `form` and `version` are the `id` and the `version_id` of the form item; `instance` is the record's `instanceID`, in which a form that makes it from an answer puts that answer; `iat` is the device's clock. `replaces` is present only for an edit of an earlier record. `files` may be empty but not absent, and names no file twice; `content` is not in it.
 
 The server notes `iat` as the time the record was completed. When the device's clock is far off at the time of sending (section 2), it takes the same difference off. A time that still cannot be right counts as unknown.
 

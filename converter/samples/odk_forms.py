@@ -14,7 +14,7 @@ FORMS = [
             "survey": """
 type | name | label | hint | required
 text | full_name | What is your name? | As on the card | yes
-integer | age | How old are you? | |
+integer | age | How old are you? | ${full_name}, in whole years |
 decimal | weight | Weight in kilograms | |
 date | born | Date of birth | |
 time | wakes | When do you get up? | |
@@ -100,6 +100,7 @@ range | pain | How much does it hurt? | start=0 end=10 step=1 |
 range | depth | Depth in metres | start=0.5 end=5 step=0.5 | vertical
 range | mood | How do you feel? | start=1 end=5 step=1 | rating
 range | hours | Hours of work | start=0 end=12 step=1 | picker
+range | noise | How loud is the street? | |
 range | trust | How much do you trust the well? | start=1 end=5 step=1 tick_labelset=trust | no-ticks
 """,
             "choices": """
@@ -132,6 +133,8 @@ calculate | stamp | | uuid() | | | | ${price}
             "survey": """
 type | name | label | appearance | parameters
 text | phone | Phone number | numbers |
+text | abroad | Phone number abroad | numbers numbers-phone |
+text | weight | Weight | numbers numbers-decimal |
 text | story | Tell us more | multiline | rows=5
 integer | income | Income | thousands-sep |
 integer | taps | Tap to count | counter |
@@ -409,6 +412,21 @@ trees | | ${tree}
         },
     ),
     Sample(
+        "entities_upsert",
+        {
+            "survey": """
+type | name | label | calculation | trigger | save_to
+select_one_from_file trees.csv | tree | Which tree? Leave it out for a new one. | | |
+text | tree_name | Name of the tree | instance('trees')/root/item[name = ${tree}]/label | ${tree} | species
+integer | height | Height now | | | height
+""",
+            "entities": """
+list_name | label | entity_id | create_if | update_if
+trees | ${tree_name} | coalesce(${tree}, uuid()) | ${tree} = '' | ${tree} != '' and ${height} > 0
+""",
+        },
+    ),
+    Sample(
         "entities_repeat",
         {
             "survey": """
@@ -429,9 +447,9 @@ animals | ${animal_name}
         "languages",
         {
             "survey": """
-type | name | label::English (en) | label::বাংলা (bn) | hint::English (en) | hint::বাংলা (bn) | constraint | constraint_message::English (en) | constraint_message::বাংলা (bn) | required | required_message::English (en) | required_message::বাংলা (bn) | media::image::English (en) | media::image::বাংলা (bn) | guidance_hint::English (en) | guidance_hint::বাংলা (bn)
-text | name | Name | নাম | Full name | পুরো নাম | string-length(.) > 1 | Too short | খুব ছোট | yes | Please write a name | নাম লিখুন | name_en.png | name_bn.png | Ask politely | ভদ্রভাবে জিজ্ঞাসা করুন
-select_one yes_no | pond | Do you have a pond? | আপনার কি পুকুর আছে? | Any size | যেকোনো আকার | | | | | | | pond_en.png | pond_bn.png | Also a shared one | যৌথ হলেও
+type | name | label::English (en) | label::বাংলা (bn) | hint::English (en) | hint::বাংলা (bn) | constraint | constraint_message::English (en) | constraint_message::বাংলা (bn) | required | required_message::English (en) | required_message::বাংলা (bn) | media::image::English (en) | media::image::বাংলা (bn) | guidance_hint::English (en) | guidance_hint::বাংলা (bn) | big-image::English (en) | big-image::বাংলা (bn) | audio::English (en) | audio::বাংলা (bn) | video::English (en) | video::বাংলা (bn)
+text | name | Name | নাম | Full name | পুরো নাম | string-length(.) > 1 | Too short | খুব ছোট | yes | Please write a name | নাম লিখুন | name_en.png | name_bn.png | Ask politely | ভদ্রভাবে জিজ্ঞাসা করুন | name_large_en.png | name_large_bn.png | name_en.mp3 | name_bn.mp3 | name_en.mp4 | name_bn.mp4
+select_one yes_no | pond | Do you have a pond? | আপনার কি পুকুর আছে? | Any size | যেকোনো আকার | | | | | | | pond_en.png | pond_bn.png | Also a shared one | যৌথ হলেও | | | | | |
 """,
             "choices": """
 list_name | name | label::English (en) | label::বাংলা (bn)
@@ -541,9 +559,9 @@ select_one animal | seen | Which animal did you see? | yard.png | yard_large.png
 note | film | Watch this | | | | how_to.mp4 |
 """,
             "choices": """
-list_name | name | label | image | audio
-animal | cow | Cow | cow.png | cow.mp3
-animal | goat | | goat.png |
+list_name | name | label | image | big-image | audio | video
+animal | cow | Cow | cow.png | cow_large.png | cow.mp3 | cow.mp4
+animal | goat | | goat.png | | |
 """,
         },
     ),

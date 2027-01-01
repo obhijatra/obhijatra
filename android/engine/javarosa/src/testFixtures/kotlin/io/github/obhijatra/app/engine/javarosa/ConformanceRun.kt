@@ -13,6 +13,7 @@ import io.github.obhijatra.app.engine.api.FormNode
 import io.github.obhijatra.app.engine.api.FormSession
 import io.github.obhijatra.app.engine.api.GeoPoint
 import io.github.obhijatra.app.engine.api.GroupNode
+import io.github.obhijatra.app.engine.api.Media
 import io.github.obhijatra.app.engine.api.Move
 import io.github.obhijatra.app.engine.api.NodeId
 import io.github.obhijatra.app.engine.api.NoteNode
@@ -39,6 +40,10 @@ internal class ConformanceRun(
     private lateinit var session: FormSession
     private var removal: Removal? = null
     private var finished = ""
+    private var now = timeIn(start["now"] as String? ?: "2026-12-26T10:00:00+06:00")
+
+    /** The orders in which the choices of a question were seen. */
+    private val orders = HashMap<String, List<List<*>>>()
 
     suspend fun run(steps: List<Map<String, Any?>>) {
         form = load(emptyMap())
@@ -54,7 +59,6 @@ internal class ConformanceRun(
     }
 
     private suspend fun open(mode: SessionMode, record: String?, draft: Draft?) {
-        val now = OffsetDateTime.parse(start.text("now") ?: "2026-12-26T10:00:00+06:00").toInstant().toEpochMilli()
         val user = start.map("user")
         session = form.open(
             SessionOptions(
@@ -83,6 +87,7 @@ internal class ConformanceRun(
     }
 
     private suspend fun step(step: Json) {
+        step.text("now")?.let { now = timeIn(it) }
         for ((path, text) in step.map("set")) give(path, text as String?)
         for ((path, text) in step.map("refuse")) mustRefuse(path, text as String)
         for ((path, type) in step.map("file")) giveFile(path, type as String?)
@@ -203,18 +208,25 @@ internal class ConformanceRun(
         if (expected.has("value")) mustFit(path, valueOf(node), expected.any("value"))
         text("label", node.label)
         check("the entries", "entries", (node as? RepeatNode)?.entries?.size?.toString())
+
+        fun media(media: Media) {
+            check("image", "image", media.image)
+            check("the larger picture", "bigImage", media.bigImage)
+            check("audio", "audio", media.audio)
+            check("video", "video", media.video)
+        }
         when (node) {
             is QuestionNode -> {
                 text("hint", node.hint)
                 text("guidance", node.guidance)
-                check("image", "image", node.media.image)
+                media(node.media)
                 lookAtQuestion(path, node, expected)
             }
 
             is NoteNode -> {
                 text("hint", node.hint)
                 text("guidance", node.guidance)
-                check("image", "image", node.media.image)
+                media(node.media)
             }
 
             is GroupNode, is RepeatNode, is EntryNode -> Unit
@@ -227,12 +239,23 @@ internal class ConformanceRun(
         }
         check("required", node.isRequired.toString())
         check("readonly", node.isReadOnly.toString())
-        check("choices", node.choices.map { it.value })
+        val choices = node.choices.map { it.value }
+        if (expected.has("mixed")) lookAtOrder(path, choices, expected) else check("choices", choices)
         check("choiceLabels", node.choices.map { it.label.plain })
         check("gone", node.choices.filter { it.isGone }.map { it.value })
         check("problem", node.problem?.kind?.name?.lowercase())
         if (expected.has("message")) mustFit("$path: message", node.problem?.message?.plain, expected.any("message"))
         check("shown", (node.error != null).toString())
+    }
+
+    private fun lookAtOrder(path: String, actual: List<String>, expected: Json) {
+        val all = checkNotNull(expected.texts("choices")) { "$path: \"mixed\" needs the choices" }
+        same("$path: all choices", actual.sorted(), all.sorted())
+        val seen = orders[path] ?: listOf(all)
+        val mixed = expected.text("mixed")
+        val fits = if (mixed == "anew") actual !in seen else actual == seen.last()
+        check(fits) { "$path: the order is $actual, not $mixed; seen were $seen" }
+        orders[path] = seen + listOf(actual)
     }
 
     private fun valueOf(node: FormNode): String? = when (node) {
@@ -245,13 +268,15 @@ internal class ConformanceRun(
         private val START_KEYS =
             setOf("now", "zone", "language", "user", "device", "prefill", "location", "lastSaved", "record", "mode")
         private val STEP_KEYS = setOf(
-            "set", "refuse", "file", "next", "leave", "back", "go", "add", "after", "remove", "undo", "language",
-            "lists", "reopen", "finalise", "edit", "page", "pages", "problems", "expect", "record", "xml"
+            "now", "set", "refuse", "file", "next", "leave", "back", "go", "add", "after", "remove", "undo",
+            "language", "lists", "reopen", "finalise", "edit", "page", "pages", "problems", "expect", "record", "xml"
         )
         private val FIELD_KEYS = setOf(
             "value", "relevant", "required", "readonly", "label", "hint", "guidance", "choices", "choiceLabels",
-            "gone", "problem", "message", "shown", "image", "entries"
+            "mixed", "gone", "problem", "message", "shown", "image", "bigImage", "audio", "video", "entries"
         )
+
+        private fun timeIn(text: String): Long = OffsetDateTime.parse(text).toInstant().toEpochMilli()
 
         fun same(what: String, actual: Any?, expected: Any?) {
             check(actual == expected) { "$what is $actual, not $expected" }

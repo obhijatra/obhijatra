@@ -94,6 +94,59 @@
       ]
     },
     {
+      "name": "the beginning, the end and the spaces within a text",
+      "steps": [
+        { "set": { "/data/t": "b  আ   a" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/f_starts": "0", "/data/f_ends": "1", "/data/f_normal": "b আ a end" }
+        }
+      ]
+    },
+    {
+      "name": "which words mean yes",
+      "steps": [
+        { "set": { "/data/t": "true" } },
+        { "finalise": "ok", "record": { "/data/f_said": "1", "/data/f_boolean": "1" } },
+        { "set": { "/data/t": "1" } },
+        { "finalise": "ok", "record": { "/data/f_said": "1", "/data/f_boolean": "1" } },
+        { "set": { "/data/t": "false" } },
+        { "finalise": "ok", "record": { "/data/f_said": "0", "/data/f_boolean": "1" } },
+        { "set": { "/data/t": "yes" } },
+        { "finalise": "ok", "record": { "/data/f_said": "0", "/data/f_boolean": "1" } },
+        { "set": { "/data/t": "0" } },
+        { "finalise": "ok", "record": { "/data/f_said": "0" } },
+        { "set": { "/data/t": null } },
+        { "finalise": "ok", "record": { "/data/f_said": "0", "/data/f_boolean": "0" } }
+      ]
+    },
+    {
+      "name": "how many of several things are so, and what they weigh together",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": { "/data/f_some": "0", "/data/f_open": "0", "/data/f_heavy": "0" }
+        },
+        { "set": { "/data/m": "rice" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/f_some": "1", "/data/f_open": "0", "/data/f_heavy": "1" }
+        },
+        { "set": { "/data/m": "rice jute" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/f_some": "1", "/data/f_open": "1", "/data/f_heavy": "1" }
+        },
+        { "set": { "/data/m": "rice jute lentil" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/f_some": "0", "/data/f_open": "1", "/data/f_heavy": "0" }
+        },
+        { "set": { "/data/m": "jute" } },
+        { "finalise": "ok", "record": { "/data/f_heavy": "0" } }
+      ]
+    },
+    {
       "name": "text functions without text",
       "steps": [
         {
@@ -165,7 +218,11 @@
       "steps": [
         {
           "finalise": "ok",
-          "record": { "/data/f_today": "2026-12-26", "/data/f_clock": "2026-12-26 10:00:00" }
+          "record": {
+            "/data/f_today": "2026-12-26",
+            "/data/f_clock": "2026-12-26 10:00:00",
+            "/data/f_now": "2026-12-26T10:00:00.000+06:00"
+          }
         }
       ]
     },
@@ -199,6 +256,34 @@
         },
         { "set": { "/data/p": "25 90 0 0" } },
         { "finalise": "ok", "record": { "/data/f_inside": "0" } }
+      ]
+    },
+    {
+      "name": "the length of a way and of the edge of a field",
+      "steps": [
+        { "finalise": "ok", "record": { "/data/f_line": "0", "/data/f_edge": "0" } },
+        {
+          "set": {
+            "/data/l": "23 90 0 0;23.001 90 0 0;23.001 90.001 0 0",
+            "/data/s": "23 90 0 0;23.001 90 0 0;23.001 90.001 0 0;23 90.001 0 0;23 90 0 0"
+          }
+        },
+        { "finalise": "ok", "record": { "/data/f_line": "214", "/data/f_edge": "428" } }
+      ]
+    },
+    {
+      "name": "the same place twice is no way at all",
+      "steps": [
+        {
+          "set": {
+            "/data/p": "23.81 90.4 0 0",
+            "/data/q": "23.81 90.4 0 0",
+            "/data/l": "23.81 90.4 0 0;23.81 90.4 0 0;23.811 90.4 0 0;23.811 90.4 0 0"
+          }
+        },
+        { "finalise": "ok", "record": { "/data/f_distance": "0", "/data/f_line": "111" } },
+        { "set": { "/data/q": null } },
+        { "finalise": "ok", "record": { "/data/f_distance": "" } }
       ]
     },
     {

@@ -38,8 +38,11 @@
           "record": {
             "/data/chance": { "matches": "0\\.\\d+(E-?\\d+)?" },
             "/data/short_id": { "matches": "[A-Za-z0-9-]{12}" },
-            "/data/long_id": { "matches": "[0-9a-f-]{36}" },
-            "/data/first_id": { "matches": "[0-9a-f-]{36}" }
+            "/data/long_id": {
+              "matches": "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+            },
+            "/data/first_id": { "matches": "[0-9a-f-]{36}" },
+            "/data/apart": "apart"
           }
         }
       ]
@@ -61,6 +64,22 @@
           }
         }
       ]
+    },
+    {
+      "name": "logarithms and angles, each by itself",
+      "steps": [
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/natural": "2.718 2.303 3.14159",
+            "/data/angles": "0.841 0.54 1.557 0.524 1.047 1.107 0.464"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bangla in base64",
+      "steps": [{ "finalise": "ok", "record": { "/data/bangla": "অভিযাত্রা" } }]
     },
     {
       "name": "yes and no inside other functions",

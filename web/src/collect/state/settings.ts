@@ -13,6 +13,11 @@ export const policy = ref<Policy | null>(null);
 export const swipe = ref(false);
 /** Large files are to wait for Wi-Fi: the organisation says so, or the person. */
 export const wifiOnly = ref(false);
+/** After so many milliseconds the app looks for news by itself. */
+export const newsEvery = ref(0);
+/** How the drafts are sorted. */
+export const draftOrder = ref<DraftOrder>('changed');
+type DraftOrder = 'changed' | 'name';
 
 /** The browser says what kind of line there is. Only those on Android do. */
 export const knowsLine = (navigator as { connection?: { type?: string } }).connection?.type !== undefined;
@@ -26,6 +31,8 @@ watch(
             policy.value = await vault.policy();
             swipe.value = (await vault.library.setting<boolean>('swipe')) ?? false;
             wifiOnly.value = policy.value.media_network === 'wifi' || (await vault.wifiOnly());
+            newsEvery.value = await vault.newsEvery();
+            draftOrder.value = (await vault.library.setting<DraftOrder>('draft-order')) ?? 'changed';
         };
         // Locked in the middle: it is read again after the next unlock.
         const again = () => void read().catch(() => {});
@@ -43,4 +50,12 @@ export async function setSwipe(on: boolean): Promise<void> {
 
 export async function setWifiOnly(on: boolean): Promise<void> {
     await engine.value?.vault.setWifiOnly(on);
+}
+
+export async function setNewsEvery(ms: number): Promise<void> {
+    await engine.value?.vault.setNewsEvery(ms);
+}
+
+export async function setDraftOrder(order: DraftOrder): Promise<void> {
+    await engine.value?.vault.library.setSetting('draft-order', order);
 }

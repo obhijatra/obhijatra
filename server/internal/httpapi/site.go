@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"net/http"
 	"reflect"
 	"slices"
 	"strconv"
@@ -109,12 +110,18 @@ func (a *API) siteRoutes() {
 		}
 		return settingsOut(in.Settings), err
 	})
+	asked := func(r *Req) audit.Query {
+		// Cut, because an export notes them in the log. Everything that is really there is shorter.
+		get := func(name string) string { return truncate(r.URL.Query().Get(name), 100) }
+		return audit.Query{Action: get("action"), Actor: get("actor"), Object: get("object"), Project: get("project")}
+	}
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}
-		q := r.URL.Query()
-		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		q := asked(r)
+		q.Before, _ = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		q.Limit = 100
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-			es, names, err := audit.List(t, audit.Query{Before: before, Action: q.Get("action"), Actor: q.Get("actor"), Object: q.Get("object"), Project: q.Get("project"), Limit: 100})
+			es, names, err := audit.List(t, q)
 			for _, e := range es {
 				out.Entries = append(out.Entries, AuditEntry{e.Seq, e.At, e.ActorKind, e.ActorID, names[e.ActorID], e.Action, e.ObjectKind, e.ObjectID, names[e.ObjectID], e.Project, json.RawMessage(e.Details), e.IP})
 			}
@@ -124,6 +131,27 @@ func (a *API) siteRoutes() {
 			return err
 		})
 		return out, err
+	})
+	// The same choice of entries as in the page, as one file.
+	raw(a, "GET /api/v1/audit/export", Site(authz.AuditRead), func(r *Req) error {
+		attachment(r.W, "audit-log.csv", "text/csv; charset=utf-8")
+		if r.Method == http.MethodHead {
+			return nil
+		}
+		q := asked(r)
+		err := a.Site.DB.Write(r.Ctx(), func(t *store.Tx) error {
+			details := map[string]any{}
+			for name, v := range map[string]string{"action": q.Action, "actor": q.Actor, "object": q.Object} {
+				if v != "" {
+					details[name] = v
+				}
+			}
+			return audit.Append(t, a.Site.Clock.Ms(), r.Who, audit.Event{Action: "audit.exported", Project: q.Project, IP: r.Origin.IP, Details: details})
+		})
+		if err != nil {
+			return err
+		}
+		return audit.WriteCSV(r.Ctx(), a.Site.DB, r.W, q)
 	})
 	route(a, "POST /api/v1/audit/check", Site(authz.AuditRead), func(r *Req, _ None) (out AuditCheck, err error) {
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {

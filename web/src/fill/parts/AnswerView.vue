@@ -74,7 +74,7 @@ const line = computed(() => {
         </Button>
         <p v-else class="ui-muted">{{ t('file_not_here') }}</p>
     </div>
-    <p v-else class="fill-answer">{{ answerText(question) }}</p>
+    <p v-else class="fill-answer" dir="auto">{{ answerText(question) }}</p>
 </template>
 
 <style>

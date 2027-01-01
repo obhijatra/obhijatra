@@ -1016,6 +1016,53 @@ describe('after a request that broke', () => {
     });
 });
 
+describe('an app that stays open and has nothing to send', () => {
+    const often = (f: Field, ms: number) => f.do(() => f.vault.setNewsEvery(ms));
+
+    it.each([
+        ['every hour, when nobody has chosen', null, 60],
+        ['as often as the person wants', 15 * minute, 15],
+        ['every five minutes, and no more often', minute, 5],
+    ])('looks for news %s', async (_, ms, apart) => {
+        const f = await Field.ready();
+        if (ms !== null) await often(f, ms);
+        const asked = whenAsked(f, 'GET', '/pull');
+        await inUse(f, 2.1 * apart * minute);
+        expect(asked).toHaveLength(2);
+        for (const [i, at] of asked.entries()) {
+            // Three questions come first, to see how the line is.
+            expect(at - (asked[i - 1] ?? 0)).toBeGreaterThanOrEqual(apart);
+            expect(at - (asked[i - 1] ?? 0)).toBeLessThan(apart + 0.2);
+        }
+        expect(f.state.locked).toBe(false);
+    });
+
+    it('shows a new form without being touched, and goes by a new choice at once', async () => {
+        const f = await Field.ready();
+        await often(f, 24 * hour);
+        f.server.addForm('form-2');
+        await inUse(f, 70 * minute);
+        const forms = async () => (await f.do(() => f.vault.library.forms())).map((x) => x.id);
+        expect(await forms()).toEqual(['form-1']);
+        await often(f, hour);
+        await f.world.pass(minute);
+        expect(await forms()).toEqual(['form-1', 'form-2']);
+        // It is the same after the app was opened anew.
+        await often(f, 15 * minute);
+        await f.reopen({ unlock: true });
+        expect(await f.do(() => f.vault.newsEvery())).toBe(15 * minute);
+    });
+
+    it('looks for what the office orders although it is locked', async () => {
+        const f = await Field.ready();
+        await f.reopen({ unlock: false });
+        await f.world.pass(minute);
+        const asked = whenAsked(f, 'GET', '/pull');
+        await f.world.pass(150 * minute);
+        expect(asked).toHaveLength(2);
+    });
+});
+
 it('goes on checking the connection while it waits after a long exchange that broke', async () => {
     const f = await Field.ready();
     await f.reopen({ unlock: false });

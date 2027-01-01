@@ -119,8 +119,8 @@ const test = {
     saved: [] as Draft[],
     finished: null as Finished | null,
     left: 0,
-    /** How many of the next saves, and of the next tries to finish, go wrong. */
-    failing: { save: 0, finalise: 0 },
+    /** How many of the next saves, and of the next tries to finish or to throw away, go wrong. */
+    failing: { save: 0, finalise: 0, discard: 0 },
     /** What finishing a record waits for, as it does for the photos to be sealed. */
     sealing: null as Promise<void> | null,
     picture,
@@ -143,7 +143,7 @@ startAppearance();
 await startStrings([common, errors]);
 const { discard, keeps = true, ground, slots, wait, ...rest } = props;
 const open = ref(!wait);
-const fail = (what: 'save' | 'finalise') => {
+const fail = (what: keyof typeof test.failing) => {
     if (test.failing[what]-- > 0) throw new Error('no room');
 };
 const tiles: TileSource = {
@@ -180,7 +180,14 @@ createApp(
                               fail('finalise');
                               test.finished = record;
                           },
-                          ...(discard ? { onDiscard: () => void (test.saved = []) } : {}),
+                          ...(discard
+                              ? {
+                                    onDiscard: () => {
+                                        fail('discard');
+                                        test.saved = [];
+                                    },
+                                }
+                              : {}),
                           onOpened: (opened: { session: FormSession }) =>
                               void (test.session = opened.session),
                           onLeave: () => {

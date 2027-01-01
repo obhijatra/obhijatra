@@ -4,6 +4,7 @@
 import type { AnyNode, AttributeNode, RepeatInstanceNode, RootNode } from '@getodk/xforms-engine';
 import { shallowReactive } from 'vue';
 import { composed } from '@/lib/search';
+import { randomId } from '@/lib/uuid';
 import {
     calculationOf,
     decoded,
@@ -18,7 +19,7 @@ import {
     type EngineRepeat,
 } from './nodes';
 import { givenTo, isFromList, isRuledOut, notOffered, type Narrowing, type Offers } from './offers';
-import { escapeText, firstChild, parseXml, serialiseXml } from './xml';
+import { childElements, escapeText, firstChild, metaIn, parseXml, serialiseXml } from './xml';
 
 /**
  * Answers to questions that do not apply at the moment. The engine leaves them out of the record, rightly, and
@@ -131,12 +132,6 @@ export function openingTagOf(root: RootNode): string {
     return tag.endsWith('/>') ? `${tag.slice(0, -2)}>` : tag;
 }
 
-/** What a record says about itself, whatever prefix its `meta` has. */
-export function metaIn(xml: string, name: 'instanceID' | 'deprecatedID'): string | null {
-    const meta = firstChild(parseXml(xml, { malformed: 'record_not_xml' }).documentElement, 'meta');
-    return (meta && firstChild(meta, name)?.textContent?.trim()) || null;
-}
-
 /**
  * Adds the ID of the record that this one takes the place of. The engine does so when a finished record is
  * changed, but not when a draft of the change is opened again, nor when the record writes `meta` with another
@@ -146,11 +141,33 @@ export function withDeprecatedId(xml: string, id: string): string {
     const doc = parseXml(xml, { malformed: 'record_not_xml' });
     const meta = firstChild(doc.documentElement, 'meta');
     const instanceId = meta && firstChild(meta, 'instanceID');
-    if (!instanceId || firstChild(meta, 'deprecatedID')) return xml;
+    if (!instanceId) return xml;
+    const [own, ...more] = childElements(meta, 'deprecatedID');
+    if (own) {
+        // The form has one of its own, and the engine adds another where the record had none.
+        if (own.textContent === id && more.length === 0) return xml;
+        own.textContent = id;
+        for (const other of more) other.remove();
+        return serialiseXml(doc);
+    }
     const name = instanceId.prefix ? `${instanceId.prefix}:deprecatedID` : 'deprecatedID';
     const deprecatedId = doc.createElementNS(instanceId.namespaceURI, name);
     deprecatedId.textContent = id;
     instanceId.after(deprecatedId);
+    return serialiseXml(doc);
+}
+
+/**
+ * An earlier version of this app gave some drafts of corrections the ID of the record that they take the place of,
+ * and some drafts none.
+ */
+export function withOwnId(xml: string, instead = `uuid:${randomId()}`): string {
+    const own = metaIn(xml, 'instanceID');
+    if (own !== null && own !== metaIn(xml, 'deprecatedID')) return xml;
+    const doc = parseXml(xml);
+    const meta = firstChild(doc.documentElement, 'meta');
+    const id = meta && firstChild(meta, 'instanceID');
+    if (id) id.textContent = instead;
     return serialiseXml(doc);
 }
 

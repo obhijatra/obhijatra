@@ -81,7 +81,7 @@ The converter finds out for which program a spreadsheet was written, or is told 
 | `calculate_here` | `calculate`; refused when the formula uses the clock or chance |
 | `geopoint` with `background`, `accuracy_threshold` | `start-geopoint` at the start of a form, `capture-accuracy` |
 | `count-if`, `sum-if`, `min-if`, `max-if`, `join-if`, `index`, `choice-label`, `item-at`, `item-present`, `count-items`, `distance-between`, `short-geopoint`, `empty`, `lower`, `upper`, `linebreak`, `username` | The same in ODK's functions, where that is exact |
-| `numbers_phone`, `numbers_decimal`, `show_formatted`, `month`, `likert-min`, `likert-mid`, `compact-N`, `quickcompact-N`, `randomized` | The nearest ODK appearance or parameter |
+| `numbers_phone`, `numbers_decimal`, `show_formatted`, `month`, `likert-min`, `likert-mid`, `compact-N`, `quickcompact-N`, `randomized` | The nearest ODK appearance or parameter; `numbers-phone` and `numbers-decimal` beside `numbers` for the keys of a telephone and for a decimal point |
 | `search()` | Kept; only some phone apps know it |
 | `publishable`, `minimum_seconds`, `note`, `response_note`, custom appearances | Left out |
 | `audio audit`, `speed violations …`, `sensor_…`, `comments`, `caseid` | Left out; refused when a formula uses their answer |
@@ -92,7 +92,7 @@ The converter finds out for which program a spreadsheet was written, or is told 
 - .xls files (Excel 2003 and older) are refused with advice to save them as .xlsx: pyxform no longer reads them.
 - The names inside a Kobo matrix follow Kobo's help pages. A server of KoboToolbox may name them in another way.
 - Datasets of SurveyCTO, among them case lists, are files on a server and not part of a form.
-- The oldest browsers that Pyodide supports are Chrome and Edge 119, Firefox 124 and Safari 17.4. The rest of the website works in older ones too. In a browser that is too old, `load` fails with the code `browser`.
+- The oldest browsers that Pyodide supports are Chrome and Edge 119, Firefox 124 and Safari 17.4. The rest of the website works in older ones too: [`docs/guides/browsers.md`](../docs/guides/browsers.md). In a browser that is too old, `load` fails with the code `browser`.
 - ODK Validate is not part of it, because that is a Java program. Our tests open every sample in ODK's web engine instead.
 
 ## Test

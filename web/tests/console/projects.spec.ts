@@ -75,6 +75,46 @@ test('Projects are found, changed, archived and brought back', async ({ open, ow
     await expect(page.getByRole('button', { name: 'Archive the project' })).toBeVisible();
 });
 
+test('The chosen colour is seen, and where the keyboard is, without the newest style rules', async ({
+    open,
+    owner,
+}) => {
+    const project = await owner.project('Tree nurseries');
+    const page = await open(owner, '/projects');
+    // Firefox knows :has() since version 121 only; the oldest that we support is 104.
+    await page.route('**/*.css', async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({
+            response: answer,
+            body: (await answer.text()).replaceAll(':has(', ':not-known('),
+        });
+    });
+    await page.goto(`/projects/${project.id}/settings`);
+    const violet = page.getByText('Violet', { exact: true });
+    const rose = page.getByText('Rose', { exact: true });
+    const look = (of: typeof violet) =>
+        of.evaluate((box) => {
+            const { borderTopColor, backgroundColor, outlineStyle } = getComputedStyle(box);
+            return { borderTopColor, backgroundColor, outlineStyle };
+        });
+    const plain = await look(rose);
+    await page.getByRole('radio', { name: 'Violet' }).check();
+    const chosen = await look(violet);
+    expect(chosen.borderTopColor).not.toBe(plain.borderTopColor);
+    expect(chosen.backgroundColor).not.toBe(plain.backgroundColor);
+    expect(await look(rose)).toEqual(plain);
+
+    await page.getByLabel('What it is about').click();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('radio', { name: 'Violet' })).toBeFocused();
+    expect(await look(violet)).toEqual({ ...chosen, outlineStyle: 'solid' });
+    // No outline is expected here: WebKit draws none around a radio button that an arrow key has led to.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: 'Rose' })).toBeChecked();
+    expect(await look(rose)).toMatchObject({ ...chosen, outlineStyle: expect.any(String) });
+    expect(await look(violet)).toEqual(plain);
+});
+
 test('Who only collects data is sent to the collecting page', async ({ open, owner }) => {
     const project = await owner.project('Rain gauges');
     const mizan = await owner.colleague(

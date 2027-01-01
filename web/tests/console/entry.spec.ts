@@ -67,6 +67,36 @@ test('Signing in leads to the page that was asked for', async ({ open, owner }) 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
+test('After ten wrong passwords signing in is paused, and a new password ends that', async ({
+    open,
+    owner,
+    site,
+}) => {
+    const shirin = await owner.colleague({ name: 'Shirin Akter' });
+    const page = await open(null, '/sign-in');
+    await signIn(page, shirin.email, 'wrong boat lantern 1');
+    await expect(page.getByText('The e-mail address or the password is not right.')).toBeVisible();
+    // Somebody else, somewhere else, goes on guessing.
+    for (let i = 2; i <= 10; i++)
+        await expect(Someone.enter(site, shirin.email, `wrong boat lantern ${i}`)).rejects.toThrow(
+            'login_failed',
+        );
+    await signIn(page, shirin.email, PASSWORD);
+    await expect(
+        page.getByText(
+            'There were too many wrong tries, so signing in is paused. Wait 15 minutes, or ask your administrator for a new password link.',
+        ),
+    ).toBeVisible();
+
+    const link = await owner.call('POST /api/v1/people/{person}/link', { path: { person: shirin.me.id } });
+    const hers = await open(null, link.url.replace(/^.*\/welcome/, '/welcome'));
+    await hers.getByLabel('Choose a password').fill('seven brown jackfruits');
+    await hers.getByRole('button', { name: 'Save the password and sign in' }).click();
+    await h1(hers, 'Overview');
+    await signIn(page, shirin.email, 'seven brown jackfruits');
+    await h1(page, 'Overview');
+});
+
 test('After signing in nobody is sent to another website', async ({ open }) => {
     const page = await open(null, '/sign-in?next=//example.org/');
     await signIn(page, OWNER.email, OWNER.password);

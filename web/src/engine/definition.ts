@@ -10,7 +10,7 @@ import {
 } from '@getodk/xforms-engine';
 import { markRaw } from 'vue';
 import { Batch } from './batch';
-import { takeAside } from './draft';
+import { takeAside, withOwnId } from './draft';
 import { FormError, fromEngine } from './errors';
 import { EXTERNAL_LISTS, mixList, withOneLabel } from './itemsets';
 import { teachEngine } from './library';
@@ -26,7 +26,7 @@ import type {
     LoadFormOptions,
     SessionOptions,
 } from './types';
-import { parseXml } from './xml';
+import { metaIn, parseXml } from './xml';
 
 const LIST_TYPES: readonly [RegExp, string][] = [
     [/\.csv$/i, 'text/csv'],
@@ -73,7 +73,7 @@ function listsFrom(form: PreparedForm, attachments: Attachments, failures: FormE
     };
 }
 
-/** One version of the form in the engine: for filling in, or with its calculations stopped for looking at. */
+/** One version of the form in the engine: for filling in, for correcting, or for looking at, without calculations. */
 class EngineForm {
     private closed = 0;
     private result: InstantiableLoadFormResult | null = null;
@@ -158,6 +158,7 @@ export class LoadedForm implements FormDefinition {
 
     private readonly attachments: Attachments;
     private readonly fill: EngineForm;
+    private correct: EngineForm | null = null;
     private view: EngineForm | null = null;
     private lastSaved: string | null;
 
@@ -196,13 +197,13 @@ export class LoadedForm implements FormDefinition {
     async open(options: SessionOptions): Promise<FormSession> {
         const existing = options.draft ?? options.record;
         if (existing) this.mustBelong(existing.xml);
-        const engineForm = options.mode === 'view' ? this.viewForm() : this.fill;
+        const engineForm = this.formFor(options);
         const result = await engineForm.use();
         try {
             const offers = new Offers(engineForm.form.ownTexts, options.mode);
             const batch = new Batch();
             const { xml, aside } = options.draft
-                ? takeAside(options.draft.xml)
+                ? takeAside(withOwnId(options.draft.xml))
                 : { xml: options.record?.xml ?? '', aside: {} };
             return new Session({
                 form: engineForm.form,
@@ -221,9 +222,15 @@ export class LoadedForm implements FormDefinition {
         }
     }
 
-    private viewForm(): EngineForm {
-        this.view ??= new EngineForm(prepare(this.options.xform, 'view'), this.attachments, () => null);
-        return this.view;
+    private formFor({ mode, draft }: SessionOptions): EngineForm {
+        const { xform } = this.options;
+        if (mode === 'view')
+            return (this.view ??= new EngineForm(prepare(xform, 'view'), this.attachments, () => null));
+        // A form can take the ID from a field that stays as it was. The ID of a correction is never one from before.
+        const isCorrection = draft ? () => metaIn(draft.xml, 'deprecatedID') !== null : () => mode === 'edit';
+        if (!this.fill.form.givesId || !isCorrection()) return this.fill;
+        const lastSaved = () => this.lastSaved;
+        return (this.correct ??= new EngineForm(prepare(xform, 'correct'), this.attachments, lastSaved));
     }
 
     private mustBelong(xml: string): void {

@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms" xmlns:entities="http://www.opendatakit.org/xforms/entities">
+  <h:head>
+    <h:title>A tree, new or known</h:title>
+    <model odk:xforms-version="1.0.0" entities:entities-version="2024.1.0">
+      <instance>
+        <data id="entity-either" version="1">
+          <tree/>
+          <species/>
+          <height/>
+          <meta>
+            <entity dataset="trees" create="1" update="1" baseVersion="" trunkVersion="" branchId="" id="">
+              <label/>
+            </entity>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="trees" src="jr://file-csv/trees.csv"/>
+      <bind nodeset="/data/tree" type="string"/>
+      <bind nodeset="/data/species" type="string" entities:saveto="species"/>
+      <bind nodeset="/data/height" type="int" entities:saveto="height"/>
+      <bind nodeset="/data/meta/entity/@create" calculate=" /data/tree  = '' and  /data/height  &gt; 0" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@update" calculate=" /data/tree  != '' and  /data/height  &gt; 0" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@baseVersion" calculate="instance('trees')/root/item[name=coalesce( /data/tree , uuid())]/__version" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@trunkVersion" calculate="instance('trees')/root/item[name=coalesce( /data/tree , uuid())]/__trunkVersion" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@branchId" calculate="instance('trees')/root/item[name=coalesce( /data/tree , uuid())]/__branchId" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/entity/@id" readonly="true()" type="string" calculate="coalesce( /data/tree , uuid())"/>
+      <bind nodeset="/data/meta/entity/label" calculate=" /data/species " readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <select1 ref="/data/tree">
+      <label>Which tree? Leave it out for a new one.</label>
+      <itemset nodeset="instance('trees')/root/item">
+        <value ref="name"/>
+        <label ref="label"/>
+      </itemset>
+      <setvalue ref="/data/species" event="xforms-value-changed" value="instance('trees')/root/item[name =  /data/tree ]/label"/>
+      <setvalue ref="/data/height" event="xforms-value-changed" value="instance('trees')/root/item[name =  /data/tree ]/height"/>
+    </select1>
+    <input ref="/data/species">
+      <label>Name of the tree</label>
+    </input>
+    <input ref="/data/height">
+      <label>Height in metres</label>
+    </input>
+  </h:body>
+</h:html>

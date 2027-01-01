@@ -15,10 +15,35 @@
         },
         {
           "finalise": "ok",
-          "record": {
-            "/data/plot[1]/called": "Hill district",
-            "/data/plot[2]/called": "Coast district"
+          "record": { "/data/plot[1]/called": "Hill district", "/data/plot[2]/called": "Coast district" }
+        }
+      ]
+    },
+    {
+      "name": "the axes child, parent and self mean the same as a name, two dots and a dot",
+      "steps": [
+        { "add": "/data/plot" },
+        {
+          "set": {
+            "/data/plot[1]/region": "north",
+            "/data/plot[1]/district": "d1",
+            "/data/plot[2]/region": "south",
+            "/data/plot[2]/district": "d3"
           }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/plot[1]/long_way": "north d1 Hill district",
+            "/data/plot[2]/long_way": "south d3 Coast district",
+            "/data/in_north": "1"
+          }
+        },
+        { "set": { "/data/plot[2]/region": "north" } },
+        { "set": { "/data/plot[2]/district": "d2" } },
+        {
+          "finalise": "ok",
+          "record": { "/data/plot[2]/long_way": "north d2 Lake district", "/data/in_north": "2" }
         }
       ]
     },
@@ -26,14 +51,29 @@
       "name": "the day that a form puts in by itself is there before its question shows",
       "steps": [
         {
-          "expect": {
-            "/data/seen_on": { "relevant": false },
-            "/data/day_after": { "value": "2026-12-27" }
-          }
+          "expect": { "/data/seen_on": { "relevant": false }, "/data/day_after": { "value": "2026-12-27" } }
         },
         { "reopen": true },
         { "set": { "/data/farms": "yes" } },
         { "expect": { "/data/seen_on": { "value": "2026-12-26" } } }
+      ]
+    },
+    {
+      "name": "where the form works out the ID of a record, a correction gets a new one too",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"full-paths\"><farms>yes</farms><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        { "set": { "/data/farms": "no" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/farms": "no",
+            "/data/meta/deprecatedID": "uuid:11111111-1111-4111-8111-111111111111",
+            "/data/meta/instanceID": { "matches": "uuid:(?!1111).{36}" }
+          }
+        }
       ]
     }
   ]

@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { RecordSummary } from '@/device';
 import { formatRelative } from '@/lib/i18n';
 import { matches } from '@/lib/search';
@@ -21,6 +21,7 @@ import { now } from '../state/clock';
 import { many, namesOfForms } from '../state/forms';
 import { useLive } from '../state/live';
 import { draftNote, titleOf } from '../state/progress';
+import { draftOrder, setDraftOrder } from '../state/settings';
 import { t } from '../words';
 
 const page = useLive(['records', 'forms'], async (store) => ({
@@ -28,12 +29,16 @@ const page = useLive(['records', 'forms'], async (store) => ({
     names: await namesOfForms(store),
 }));
 const search = ref('');
-const order = ref<'changed' | 'name'>('changed');
 const shown = computed(() => {
     const { drafts = [], names } = page.data ?? {};
     const found = drafts.filter((r) => matches(`${titleOf(r)} ${names?.get(r.form) ?? ''}`, search.value));
-    return order.value === 'changed' ? found : found.sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+    return draftOrder.value === 'changed'
+        ? found
+        : found.sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
 });
+/** Whoever has chosen an order must be able to choose another, however few drafts are left. */
+const sorted = ref(false);
+watch(draftOrder, (order) => (sorted.value ||= order !== 'changed'), { immediate: true });
 
 async function remove(r: RecordSummary) {
     const done = await confirm({
@@ -51,15 +56,23 @@ async function remove(r: RecordSummary) {
     <Screen :title="t('drafts')" main="/drafts">
         <p class="a-intro">{{ t('drafts_intro') }}</p>
         <AsyncView v-slot="{ data }" :of="page">
-            <div v-if="data.drafts.length > many" class="a-find">
-                <SearchField v-model="search" :label="t('records_search')" />
+            <div
+                v-if="data.drafts.length > many || search || (sorted && data.drafts.length > 1)"
+                class="a-find"
+            >
+                <SearchField
+                    v-if="data.drafts.length > many || search"
+                    v-model="search"
+                    :label="t('records_search')"
+                />
                 <SegmentedControl
-                    v-model="order"
+                    :model-value="draftOrder"
                     :label="t('order')"
                     :options="[
                         { value: 'changed', label: t('order_changed') },
                         { value: 'name', label: t('order_name') },
                     ]"
+                    @update:model-value="setDraftOrder($event ?? 'changed')"
                 />
                 <p v-if="!shown.length" class="ui-muted" role="status">{{ t('records_none_found') }}</p>
             </div>

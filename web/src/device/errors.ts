@@ -21,6 +21,8 @@ export type DeviceErrorCode =
     // The same, but finished records of it are still sent
     | 'wiped_still_sent'
     | 'open_elsewhere'
+    // Copies cannot be deleted while a form of theirs is open
+    | 'copies_in_use'
     // Connection
     | 'no_connection'
     | 'server_error'

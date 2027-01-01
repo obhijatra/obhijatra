@@ -36,8 +36,9 @@ const name = useId();
         <div>
             <label v-for="c in COLOURS" :key="c">
                 <input v-model="draft.colour" type="radio" :name="name" :value="c" />
-                <span :class="['c-mark', `c-mark-${c}`]" aria-hidden="true" />
-                {{ t(`colour_${c}`) }}
+                <span class="c-colour">
+                    <span :class="['c-mark', `c-mark-${c}`]" aria-hidden="true" />{{ t(`colour_${c}`) }}
+                </span>
             </label>
         </div>
     </fieldset>
@@ -53,16 +54,10 @@ const name = useId();
 
 .c-colours label {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--kds-size-target-min);
-    padding-inline: var(--kds-space-12) var(--kds-space-16);
-    border: 1px solid var(--kds-color-outline);
-    border-radius: var(--kds-radius-s);
-    font-size: var(--kds-type-label-size);
     cursor: pointer;
 }
 
+/* The real control lies unseen over the drawn one, which follows its state, as in ui/styles/choice.css. */
 .c-colours input {
     position: absolute;
     inset: 0;
@@ -70,7 +65,17 @@ const name = useId();
     cursor: inherit;
 }
 
-.c-colours label:has(:checked) {
+.c-colour {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--kds-size-target-min);
+    padding-inline: var(--kds-space-12) var(--kds-space-16);
+    border: 1px solid var(--kds-color-outline);
+    border-radius: var(--kds-radius-s);
+    font-size: var(--kds-type-label-size);
+}
+
+.c-colours input:checked + .c-colour {
     border-color: var(--kds-color-primary);
     background: var(--kds-color-tint-selected);
     color: var(--kds-color-on-tint-selected);
@@ -78,7 +83,7 @@ const name = useId();
     box-shadow: inset 0 0 0 1px var(--kds-color-primary);
 }
 
-.c-colours label:has(:focus-visible) {
+.c-colours input:focus-visible + .c-colour {
     outline: var(--kds-size-focus-ring) solid var(--kds-color-focus-ring);
     outline-offset: var(--kds-size-focus-offset);
 }

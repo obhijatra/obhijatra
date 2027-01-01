@@ -257,6 +257,9 @@
   "version": "Version",
   "audit_text": "Who did what and when. Nobody can change or delete an entry without it being noticed. Answers are never in it.",
   "audit_empty_text": "Choose another action, person or project.",
+  "audit_export": "Export",
+  "audit_saved_all": "Your browser saves the whole log.",
+  "audit_saved_found": "Your browser saves the entries found.",
   "when": "When",
   "actor": "Who",
   "actor_any": "Everybody",
@@ -288,6 +291,7 @@
   "acts_live": "Live sessions",
   "acts_site": "The site",
   "acts_backup": "Backups",
+  "acts_audit": "Audit log",
   "act_session_login": "Signed in",
   "act_session_login_failed": "Failed to sign in",
   "act_session_logout": "Signed out",
@@ -391,6 +395,7 @@
   "act_backup_settings": "Changed when backups are made",
   "act_backup_downloaded": "Downloaded a backup",
   "act_backup_removed": "Deleted a backup",
+  "act_audit_exported": "Exported the audit log",
   "role_can_text": "What is marked “With care” opens or deletes data, or changes who may do what.",
   "role_site_short": "Site role"
 }

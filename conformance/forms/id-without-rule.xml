@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: nothing says what the ID of a record is, but one stands in the form, as after a copy of a record. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>An ID without a rule</h:title>
+    <model>
+      <instance>
+        <data id="id-without-rule">
+          <name/>
+          <meta>
+            <instanceID>uuid:22222222-2222-4222-8222-222222222222</instanceID>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/name" type="string"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name">
+      <label>Name</label>
+    </input>
+  </h:body>
+</h:html>

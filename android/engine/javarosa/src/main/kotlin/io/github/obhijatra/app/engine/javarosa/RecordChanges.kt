@@ -148,6 +148,8 @@ internal class RecordChanges(
     }
 
     fun carryOut(action: FormAction, within: TreeReference) {
+        // A correction keeps the ID that it was given: see [RecordStart.correctionId].
+        if (action.ref == form.instanceId && form.watch.host?.correctionId != null) return
         for (target in model.nodesAt(Places.refOf(action.ref), within)) {
             when {
                 action.takesPlace -> askForPlace(target)

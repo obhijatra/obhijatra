@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { address, call } from '@/lib/api/client';
 import type { BackupItem, BackupsOut } from '@/lib/api/types.gen';
-import { formatBytes, formatDateTime } from '@/lib/i18n';
+import { errorText, formatBytes, formatDateTime } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import CodeText from '@/ui/CodeText.vue';
 import { confirm } from '@/ui/dialogs';
@@ -43,7 +43,8 @@ function about(i: BackupItem): string[] {
 }
 const when = (i: BackupItem) => formatDateTime(i.made_at, 'short');
 const at = (i: BackupItem) => ({ path: { name: i.name } });
-const save = (i: BackupItem) => saveFrom(address('GET /api/v1/backups/{name}', at(i)));
+const save = (i: BackupItem) =>
+    saveFrom(address('GET /api/v1/backups/{name}', at(i))).catch((e) => showSnack(errorText(e)));
 
 async function remove(i: BackupItem) {
     const last = props.complete === 1 && !i.broken && !i.other && i.files;

@@ -4,11 +4,15 @@
 // Correcting a record that was finished: who may, what is sent again, and what the office decided.
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { Field, noNetwork } from './field';
+import { Field, at, noNetwork } from './field';
 import type { FakeServer } from './server';
 
 const day = 24 * 3_600_000;
 const photo = randomBytes(200_000);
+
+const keeping = (keep_sent_days: number, allow_edit_sent = false) => ({
+    settings: { auto_send: true, keep_sent_days, allow_edit_sent },
+});
 
 const summary = async (f: Field, id: string) => (await f.do(() => f.vault.records.open(id))).summary;
 
@@ -191,5 +195,190 @@ describe('who may correct a record', () => {
         f.server.delete('submission', `review-${back.instance}`);
         await f.sync();
         expect(await left()).toEqual([]);
+    });
+});
+
+describe('a copy that was deleted', () => {
+    const requests = (f: Field) => f.do(() => f.vault.records.farRequests());
+
+    it('changes nothing in what may be done with the others of its record', async () => {
+        const f = await Field.ready((s) => {
+            s.addForm('form-1', keeping(1));
+            s.put('project', 'project-1', { name: 'P', capabilities: ['submission.edit'] });
+        });
+        const first = await f.record();
+        await f.sync();
+        f.world.now += 0.6 * day;
+        await f.reopen({ unlock: true });
+        const second = await f.record({ corrects: first.id });
+        await f.sync();
+        expect((await summary(f, second.id)).mayCorrect).toBe(true);
+        f.world.now += 0.6 * day;
+        await f.reopen({ unlock: true });
+        await f.sync();
+        expect((await f.do(() => f.vault.records.list('sent'))).map((r) => r.id)).toEqual([second.id]);
+        expect((await summary(f, second.id)).mayCorrect).toBe(true);
+        // What somebody else has sent she cannot see here, however many revisions have come from her.
+        f.server.review(second.instance, 'received', { revision: 3 });
+        await f.sync();
+        expect((await summary(f, second.id)).mayCorrect).toBe(false);
+    });
+
+    it('is not taken for one on another device', async () => {
+        const f = await Field.ready((s) => void s.addForm('form-1', keeping(30, true)));
+        const first = await f.record();
+        await f.sync();
+        const second = await f.draft({ corrects: first.id });
+        // From now on the office wants no copies here.
+        f.server.addForm('form-1', keeping(0, true));
+        await f.sync();
+        // So the copy goes with the receipt, before the server has said anything about it.
+        f.between(at('GET', '/pull', () => noNetwork));
+        await f.do(() => f.engine.finalise(second.id));
+        await f.sync();
+        expect((await f.do(() => f.vault.records.list('final', 'sent'))).map((r) => r.id)).toEqual([
+            first.id,
+        ]);
+        const corrected = { corrected: true, correctedBy: '', elsewhere: false, mayCorrect: false };
+        expect(await summary(f, first.id)).toMatchObject(corrected);
+        f.direct();
+        await f.sync();
+        expect(await summary(f, first.id)).toMatchObject({ ...corrected, review: '', mayForget: true });
+    });
+
+    it('is told of when the office asks to correct its record, with the day it was sent', async () => {
+        const f = await Field.ready();
+        const [gone, here] = [await f.record(), await f.record()];
+        await f.sync();
+        const at = (await summary(f, gone.id)).sentAt;
+        await f.do(() => f.vault.records.forget([gone.id]));
+        await f.sync();
+        expect(await requests(f)).toEqual([]);
+        for (const r of [gone, here])
+            f.server.review(r.instance, 'has_issues', { may_edit: true, note: 'Which village?' });
+        const [device] = f.server.devices.values();
+        const tablet = { instance: 'uuid:t', form: 'form-1', state: 'has_issues', note: '', revision: 1 };
+        f.server.put('submission', 'record-t', { ...tablet, may_edit: true, lists: 'done' }, device!.account);
+        await f.sync();
+        expect(await requests(f)).toEqual([
+            { id: f.server.itemOf(gone.instance), form: 'form-1', note: 'Which village?', sentAt: at },
+            { id: 'record-t', form: 'form-1', note: '', sentAt: 0 },
+        ]);
+        f.server.review(gone.instance, 'approved');
+        f.server.delete('submission', 'record-t');
+        await f.sync();
+        expect(await requests(f)).toEqual([]);
+    });
+
+    it('is not asked for while its correction is on the way', async () => {
+        const f = await Field.ready((s) => void s.addForm('form-1', keeping(1, true)));
+        const first = await f.record();
+        await f.sync();
+        const second = await f.draft({ corrects: first.id });
+        f.world.now += 2 * day;
+        await f.reopen({ unlock: true });
+        await f.sync();
+        expect(await f.states()).toEqual(['draft']);
+        f.server.review(first.instance, 'has_issues', { may_edit: true });
+        await f.sync();
+        expect(await requests(f)).toEqual([]);
+        await f.do(() => f.vault.records.discard(second.id));
+        expect(await requests(f)).toHaveLength(1);
+    });
+
+    it('leaves no note once the server does not have the record any more', async () => {
+        const f = await Field.ready();
+        const r = await f.record();
+        await f.sync();
+        await f.do(() => f.vault.records.forget([r.id]));
+        const notes = () => f.do(() => f.vault.db.read(['past'], (tx) => tx.objectStore('past').getAll()));
+        await f.sync();
+        expect(await notes()).toMatchObject([{ instance: r.instance, item: f.server.itemOf(r.instance) }]);
+        f.server.delete('submission', f.server.itemOf(r.instance));
+        await f.sync();
+        expect(await notes()).toEqual([]);
+    });
+
+    it('does not count as a correction once the server was put back to a time before it', async () => {
+        const f = await Field.ready();
+        const first = await f.record();
+        await f.sync();
+        f.world.now += 1000;
+        const second = await f.record({ corrects: first.id });
+        await f.sync();
+        await f.do(() => f.vault.records.forget([second.id]));
+        // The backup holds the record, but not its correction.
+        f.server.records.delete(second.instance);
+        f.server.startAgain();
+        f.server.review(first.instance, 'has_issues', { may_edit: true, note: 'Which village?' });
+        for (let i = 0; i < 2; i++) await f.sync();
+        expect(await requests(f)).toMatchObject([{ note: 'Which village?' }]);
+    });
+
+    it('still counts as one that was made here when the server put it aside', async () => {
+        const f = await Field.ready((s) => void s.addForm('form-1', keeping(3, true)));
+        const first = await f.record();
+        await f.sync();
+        f.server.addForm('form-1', keeping(1, true));
+        await f.sync();
+        f.world.now += 1000;
+        f.server.quarantine = () => 'late';
+        await f.record({ corrects: first.id });
+        await f.sync();
+        const before = await summary(f, first.id);
+        expect(before).toMatchObject({ corrected: true, mayCorrect: true });
+        // The copy of the correction goes before that of the record.
+        f.world.now += 1.5 * day;
+        await f.reopen({ unlock: true });
+        await f.sync();
+        expect(await f.states()).toEqual(['sent']);
+        expect(await summary(f, first.id)).toMatchObject({ corrected: true, mayCorrect: true });
+    });
+
+    it('does not count as a correction because a clock was wrong that day', async () => {
+        const f = await Field.ready((s) => void s.addForm('form-1', keeping(3)));
+        const first = await f.record();
+        await f.sync();
+        // Finished by a clock that was two days ahead.
+        await f.do(() =>
+            f.vault.db.write(['records'], async (tx) => {
+                const row = (await tx.objectStore('records').get(first.id))!;
+                await tx.objectStore('records').put({ ...row, finalAt: row.finalAt + 2 * day });
+            }),
+        );
+        f.world.now += day;
+        await f.reopen({ unlock: true });
+        f.server.review(first.instance, 'has_issues', { may_edit: true });
+        await f.sync();
+        const second = await f.record({ corrects: first.id });
+        await f.sync();
+        // The copy of the first has gone after its days, and the office asks about the second.
+        f.world.now += 2.5 * day;
+        await f.reopen({ unlock: true });
+        await f.sync();
+        expect(await f.states()).toEqual(['sent']);
+        f.server.review(second.instance, 'has_issues', { may_edit: true, note: 'Which village?' });
+        await f.sync();
+        expect(await summary(f, second.id)).toMatchObject({ corrected: false, mayCorrect: true });
+    });
+});
+
+describe('a record that was corrected on another device', () => {
+    it('can be deleted here, and says that its correction is elsewhere', async () => {
+        const f = await Field.ready();
+        const { id, instance } = await f.record();
+        await f.sync();
+        f.server.records.set('uuid:t', { ...f.server.records.get(instance)!, replaces: instance });
+        f.server.review('uuid:t', 'has_issues', { may_edit: true, note: 'Which village?', revision: 2 });
+        await f.sync();
+        expect(await summary(f, id)).toMatchObject({
+            elsewhere: true,
+            review: 'has_issues',
+            mayCorrect: false,
+            mayForget: true,
+        });
+        expect(await f.do(() => f.vault.records.farRequests())).toEqual([]);
+        await f.do(() => f.vault.records.forget([id]));
+        expect(await f.do(() => f.vault.records.farRequests())).toMatchObject([{ note: 'Which village?' }]);
     });
 });

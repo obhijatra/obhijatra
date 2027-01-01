@@ -55,6 +55,19 @@
       ]
     },
     {
+      "name": "the same in the second entry, which the form itself does not have",
+      "start": {
+        "mode": "edit",
+        "record": "<data id=\"corrected\" version=\"1\"><consent>yes</consent><home><rooms>3</rooms><person><name>Asha</name><age>10</age><code/></person><person><name>Babul</name><age>11</age><code/></person><animals>0</animals></home><people>2</people><meta><instanceID>uuid:11111111-1111-4111-8111-111111111111</instanceID></meta></data>"
+      },
+      "steps": [
+        { "set": { "/data/home/person[2]/age": 30 } },
+        { "expect": { "/data/home/person[2]/work/job": { "entries": 1 } } },
+        { "set": { "/data/home/person[1]/age": 31 } },
+        { "expect": { "/data/home/person[1]/work/job": { "entries": 1 } } }
+      ]
+    },
+    {
       "name": "a group within an entry that applies after all has a first entry in its repeat, too",
       "steps": [
         { "set": { "/data/consent": "yes" } },

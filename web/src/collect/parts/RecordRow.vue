@@ -16,8 +16,6 @@ const props = defineProps<{
     record: RecordSummary;
     sync: SyncState;
     form?: FormSummary | undefined;
-    /** A finished correction has taken its place. */
-    corrected?: boolean | undefined;
 }>();
 const line = computed(() => recordLine(props.record, props.sync.progress.get(props.record.id), props.sync));
 const isSent = computed(() => props.record.state === 'sent');
@@ -33,7 +31,7 @@ const isSent = computed(() => props.record.state === 'sent');
                         when: formatDateTime(isSent ? record.sentAt : record.finalAt, 'day'),
                     })
                 }}</span>
-                <StatusChip v-if="corrected" state="sent">{{ t('corrected_short') }}</StatusChip>
+                <StatusChip v-if="record.corrected" state="sent">{{ t('corrected_short') }}</StatusChip>
                 <StatusChip v-else :state="line.state">{{ line.text }}</StatusChip>
                 <ProgressBar
                     v-if="line.state === 'sending'"

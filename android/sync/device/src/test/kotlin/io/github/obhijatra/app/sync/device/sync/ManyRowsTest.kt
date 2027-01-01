@@ -36,7 +36,7 @@ class ManyRowsTest {
             append("""<entity dataset="trees" create="1" id="${rowOf(n)}"><label>$name $n</label></entity>""")
             append("</meta></tree>")
         }
-        append("<meta><instanceID>uuid:1</instanceID></meta></data>")
+        append("<meta/></data>")
     }
 
     private fun rowOf(n: Int) = "5f0c6a2e-0001-4000-8000-${n.toString().padStart(12, '0')}"

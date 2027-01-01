@@ -65,6 +65,7 @@ export async function openBrowser(
                       body: '<!doctype html><script type="module" src="/engine.js"></script>',
                   }),
         );
+        await page.exposeFunction('setClock', (now: string) => page.clock.setFixedTime(new Date(now)));
         const failed = new Promise<never>((_, reject) => page.once('pageerror', reject));
         await page.goto(ADDRESS);
         await Promise.race([page.waitForFunction(() => 'tools' in globalThis), failed]);

@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: a repeat that has an example but no entry, in a group that does not always apply. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>No entry at first</h:title>
+    <model>
+      <instance>
+        <data id="no-first-entry">
+          <farm/>
+          <land>
+            <field jr:template=""><crop>rice</crop></field>
+          </land>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/farm" type="string"/>
+      <bind nodeset="/data/land" relevant="/data/farm = 'yes'"/>
+      <bind nodeset="/data/land/field/crop" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/farm"><label>Do you farm?</label></input>
+    <group ref="/data/land">
+      <label>Land</label>
+      <group ref="/data/land/field">
+        <label>Field</label>
+        <repeat nodeset="/data/land/field">
+          <input ref="/data/land/field/crop"><label>Which crop?</label></input>
+        </repeat>
+      </group>
+    </group>
+  </h:body>
+</h:html>

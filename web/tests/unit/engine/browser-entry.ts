@@ -13,5 +13,8 @@ export type BrowserTools = typeof tools;
 declare global {
     // oxlint-disable-next-line no-var
     var tools: BrowserTools;
+    /** Puts the clock of the page to this time, where it stands still. */
+    // oxlint-disable-next-line no-var
+    var setClock: (now: string) => Promise<void>;
 }
 globalThis.tools = tools;

@@ -137,10 +137,88 @@ export function isLeftOut(group: AnyNode | null): boolean {
     return (group as unknown as { readonly instanceNode: object | null } | null)?.instanceNode === null;
 }
 
+/** A part of the record that the form has in it, as the engine keeps it. */
+interface FormElement {
+    readonly nodeset: string;
+    readonly childElements: readonly FormElement[];
+    readonly value: string | null;
+}
+
+interface RepeatDefinition {
+    readonly nodeset: string;
+    readonly template: FormElement;
+    readonly model: { readonly instance: { readonly root: FormElement } };
+    omitTemplate(entries: readonly FormElement[]): readonly FormElement[];
+}
+
+/** The entries of a repeat that stand in the form, among other elements. */
+function entriesIn(elements: readonly FormElement[], repeat: RepeatRangeNode): readonly FormElement[] {
+    const definition = repeat.definition as unknown as RepeatDefinition;
+    return definition.omitTemplate(elements.filter((e) => e.nodeset === definition.nodeset));
+}
+
+type WriteField = (field: AnyNode, value: string) => void;
+
+/** Goes through nodes and elements side by side. The entries of a repeat all have the same path. */
+function copyInto(
+    nodes: readonly AnyNode[],
+    elements: readonly FormElement[],
+    write: WriteField,
+    isWithRepeats = true,
+): void {
+    nodes.forEach((node, i) => {
+        if (isRepeat(node)) {
+            if (!isWithRepeats) return;
+            const entries = entriesIn(elements, node);
+            const there = node.currentState.children.length;
+            if (node.nodeType === 'repeat-range:uncontrolled' && there < entries.length)
+                node.addInstances(there - 1, entries.length - there);
+            copyInto(node.currentState.children, entries, write);
+            return;
+        }
+        const { nodeset } = node.definition;
+        const before = nodes.slice(0, i).filter((n) => n.definition.nodeset === nodeset).length;
+        const element = elements.filter((e) => e.nodeset === nodeset)[before];
+        if (!element) return;
+        if (!isLeaf(node))
+            copyInto(node.currentState.children ?? [], element.childElements, write, isWithRepeats);
+        else if (element.value && calculationOf(node) === null) write(node, element.value);
+    });
+}
+
+/**
+ * What stands in the form at the place of a node, also within one of several entries that it has there. Entries that
+ * somebody added are made like the example.
+ */
+function elementOf(node: AnyNode, root: FormElement): FormElement | undefined {
+    if (node.nodeType === 'root') return root;
+    const parent = node.parent as AnyNode;
+    if (!isRepeat(parent)) {
+        const { nodeset } = node.definition;
+        return elementOf(parent, root)?.childElements.find((e) => e.nodeset === nodeset);
+    }
+    const around = elementOf(parent.parent, root)?.childElements ?? [];
+    const at = (parent.currentState.children as readonly AnyNode[]).indexOf(node);
+    return entriesIn(around, parent)[at] ?? (parent.definition as unknown as RepeatDefinition).template;
+}
+
+const inForm = (node: AnyNode): readonly FormElement[] =>
+    elementOf(node, (node.definition as unknown as RepeatDefinition).model.instance.root)?.childElements ??
+    [];
+
+/** Writes what the form itself has in the fields of a group, but not in its repeats. */
+export function copyFields(group: AnyNode, write: WriteField): void {
+    copyInto(group.currentState.children ?? [], inForm(group), write, false);
+}
+
+/** Makes the entries that the form itself has in a repeat, with what it has in them. */
+export function copyEntries(repeat: EngineRepeat, write: WriteField): void {
+    copyInto([repeat], inForm(repeat.parent), write);
+}
+
 /** What the nodes of a session need from it. */
 export interface NodeHost {
     readonly files: FileStore;
-    readonly bigImages: ReadonlyMap<string, string>;
     readonly canWrite: boolean;
     readonly language: string;
     formFile(name: string): Promise<Blob>;
@@ -210,7 +288,7 @@ abstract class Base {
     }
 
     get media(): Media {
-        return this.engineNode ? mediaOf(this.engineNode.currentState.label, this.host.bigImages) : NO_MEDIA;
+        return this.engineNode ? mediaOf(this.engineNode.currentState.label) : NO_MEDIA;
     }
 
     get relevant(): boolean {
@@ -350,10 +428,7 @@ export class NoteNode extends AskedNode implements Note {
 const choices = new WeakMap<SelectItem, Choice>();
 
 class ListChoice implements Choice {
-    constructor(
-        private readonly item: SelectItem,
-        private readonly bigImages: ReadonlyMap<string, string>,
-    ) {}
+    constructor(private readonly item: SelectItem) {}
 
     get value(): string {
         return this.item.value;
@@ -369,7 +444,7 @@ class ListChoice implements Choice {
     }
 
     get media(): Media {
-        return mediaOf(this.item.label, this.bigImages);
+        return mediaOf(this.item.label);
     }
 
     get properties(): Readonly<Record<string, string>> {
@@ -449,7 +524,7 @@ export class QuestionNode<T extends QuestionType = QuestionType> extends AskedNo
     private choiceOf(item: SelectItem): Choice {
         const before = choices.get(item);
         if (before) return before;
-        const choice = new ListChoice(item, this.host.bigImages);
+        const choice = new ListChoice(item);
         choices.set(item, choice);
         return choice;
     }

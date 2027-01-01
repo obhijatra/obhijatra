@@ -31,5 +31,10 @@
   "rule_is": "Write in the column:",
   "try": "Try it here. Nothing is kept or sent.",
   "languages": "A form in two languages",
-  "languages_text": "Use one column label for each language, with its code in brackets. People choose the language in the app."
+  "languages_text": "Use one column label for each language, with its code in brackets. People choose the language in the app.",
+  "scripts": "Scripts and fonts",
+  "scripts_text": "The letters for Bangla and English come with the app. Nothing has to be installed for them.",
+  "scripts_old": "Write in Unicode, as the keyboard of a phone does. Text typed with an old font, such as those of Bijoy, is made of Latin letters: where you typed “আমার নাম”, people read “Avgvi bvg”. Turn it into Unicode before you put it into the spreadsheet.",
+  "scripts_other": "Every other script in Unicode works too, such as Hindi, Arabic or Burmese. Its letters come from the phone or computer. Open the form there once: if you see empty boxes instead of letters, a font for that script is missing on it.",
+  "scripts_turned": "In the browser, a form in Arabic or Urdu runs from right to left."
 }

@@ -7,11 +7,12 @@ import { matches } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
 import EmptyState from '@/ui/EmptyState.vue';
-import { iconOutbox, iconSync } from '@/ui/icons/icons';
+import { iconDelete, iconOutbox, iconSync } from '@/ui/icons/icons';
 import SearchField from '@/ui/SearchField.vue';
 import RecordRow from '../parts/RecordRow.vue';
 import Screen from '../parts/Screen.vue';
 import { engine, sync } from '../state/app';
+import { deleteCopies } from '../state/copies';
 import { formName, many } from '../state/forms';
 import { useLive } from '../state/live';
 import { titleOf, whyWaiting } from '../state/progress';
@@ -55,7 +56,11 @@ async function send() {
         <p class="a-intro">{{ t('outbox_intro') }}</p>
         <AsyncView v-slot="{ data }" :of="page">
             <div v-if="(data.all.length || unseen) && sync" class="a-page">
-                <SearchField v-if="data.all.length > many" v-model="search" :label="t('records_search')" />
+                <SearchField
+                    v-if="data.all.length > many || search"
+                    v-model="search"
+                    :label="t('records_search')"
+                />
                 <p v-if="search && !found.length" class="ui-muted" role="status">
                     {{ t('records_none_found') }}
                 </p>
@@ -66,7 +71,16 @@ async function send() {
                             <p class="ui-muted">{{ whyWaiting(sync) }}</p>
                             <Button :icon="iconSync" :busy="busy" @click="send">{{ t('send_now') }}</Button>
                         </div>
-                        <p v-else-if="s.id === 'sent'" class="ui-muted">{{ t('sent_text') }}</p>
+                        <div v-else-if="s.id === 'sent'" class="a-waiting">
+                            <p class="ui-muted">{{ t('sent_text') }}</p>
+                            <Button
+                                v-if="s.records.some((r) => r.mayForget)"
+                                kind="text"
+                                :icon="iconDelete"
+                                @click="deleteCopies(s.records)"
+                                >{{ t('copies_delete') }}</Button
+                            >
+                        </div>
                         <ul class="ui-list">
                             <RecordRow
                                 v-for="r in s.records.slice(0, drawn)"
@@ -74,7 +88,6 @@ async function send() {
                                 :record="r"
                                 :sync="sync"
                                 :form="data.forms.get(r.form)"
-                                :corrected="data.ids.has(r.correctedBy)"
                             />
                         </ul>
                         <Button v-if="s.records.length > drawn" kind="text" @click="drawn += 100">{{

@@ -29,6 +29,7 @@ const fill = useFill();
 const id = computed(() => elementOf(props.node));
 const root = useTemplateRef<HTMLElement>('root');
 
+const dir = computed(() => fill.dirOf(props.node));
 const question = computed(() => (props.node.kind === 'question' ? props.node : null));
 const fault = computed(() => question.value && fill.faultOf(question.value));
 const media = computed<Media>(() => {
@@ -62,7 +63,7 @@ function toField(e: MouseEvent) {
         :class="['fill-question', { 'ui-field-wrong': fault, 'fill-question-alone': alone }]"
         @focusin="question && (fill.current.value = question)"
     >
-        <div v-bind="fill.speech.value" class="fill-words">
+        <div :dir="dir" class="fill-words">
             <div
                 :class="['fill-label', { 'ui-visually-hidden': hideLabel }]"
                 :role="alone ? 'heading' : undefined"
@@ -93,12 +94,14 @@ function toField(e: MouseEvent) {
         </div>
         <!-- On a screen with several questions the focus has moved on when this appears, so it is read out. -->
         <div class="fill-fault" :aria-live="alone ? undefined : 'polite'">
-            <p v-if="fault" :id="`${id}-error`" class="ui-field-error fill-error">
+            <p v-if="fault" :id="`${id}-error`" :dir="dir" class="ui-field-error fill-error">
                 <Icon :icon="iconError" size="s" />
-                <span>
+                <span :dir="dir">
                     <span class="ui-visually-hidden">{{ common('error_prefix') }}</span>
-                    {{ ' ' }}<FormText v-bind="fill.speech.value" :text="fault.text" />
-                    <template v-if="fault.more">{{ ' ' }}{{ fault.more }}</template>
+                    {{ ' ' }}<FormText :text="fault.text" />
+                    <template v-if="fault.more"
+                        >{{ ' ' }}<span dir="auto">{{ fault.more }}</span></template
+                    >
                 </span>
             </p>
         </div>

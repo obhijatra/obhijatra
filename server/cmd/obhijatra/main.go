@@ -15,11 +15,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/obhijatra/obhijatra/server/internal/authz"
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/licences"
 	"github.com/obhijatra/obhijatra/server/internal/people"
@@ -46,6 +48,7 @@ A server for everybody:
 Commands:
   serve               run the server here and now
   setup-code          show a new code for setting up the first owner
+  add-person          add somebody with a role for the whole server, or give such a role to somebody who is there
   reset-link          make a link with which someone chooses a new password
   backup              copy everything into one encrypted file, also while the server runs
   restore             put such a copy back, or test it
@@ -105,6 +108,8 @@ func run(ctx context.Context, out io.Writer, args []string) error {
 		return serve(ctx, args[1:])
 	case "setup-code":
 		return setupCode(ctx, out, args[1:])
+	case "add-person":
+		return addPerson(ctx, out, args[1:])
 	case "reset-link":
 		return resetLink(ctx, out, args[1:])
 	case "backup":
@@ -259,6 +264,8 @@ func setupCode(ctx context.Context, out io.Writer, args []string) error {
 	return err
 }
 
+var errSwitchedOff = errors.New("this person is switched off; someone who manages people must switch them on first")
+
 // resetLink is the way back in for someone who is locked out or forgot their password, also when
 // nobody else can help them. Whoever can run it on this machine controls the server anyway.
 func resetLink(ctx context.Context, out io.Writer, args []string) error {
@@ -283,23 +290,82 @@ func resetLink(ctx context.Context, out io.Writer, args []string) error {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, people.ErrEmail):
 		return fmt.Errorf("nobody has the address %s in %s; if that is not this server's data, use the same --data, --keys and --database as for serve", f.Arg(0), c.Where())
 	case errors.Is(err, people.ErrDisabled):
-		return errors.New("this person is switched off; someone who manages people must switch them on first")
+		return errSwitchedOff
 	case err != nil:
 		return err
 	}
-	address := s.Address()
-	if address == "" {
-		address = "http://localhost:8080"
-		defer func() {
-			_, _ = fmt.Fprintln(out, "If the server has another address, put that in place of", address)
-		}()
-	}
-	text := fmt.Sprintf("%s/welcome#%s\nThe link works once, until %s.\n", address, token, time.UnixMilli(until).Format("2 January 2006, 15:04"))
+	text := welcome(s, token, until)
 	switch {
 	case *drop:
 		text += "This person no longer needs their authenticator app to sign in. They can add it again afterwards.\n"
 	case asks:
 		text += "This person will still be asked for a code from their authenticator app, or a recovery code. If both are lost, run this again with --without-second-step.\n"
+	}
+	_, err = io.WriteString(out, text)
+	return err
+}
+
+// welcome says where a link for a password leads, and until when.
+func welcome(s *site.Site, token string, until int64) string {
+	address, hint := s.Address(), ""
+	if address == "" {
+		address = "http://localhost:8080"
+		hint = "If the server has another address, put that in place of " + address + "\n"
+	}
+	return fmt.Sprintf("%s/welcome#%s\nThe link works once, until %s.\n%s", address, token, time.UnixMilli(until).Format("2 January 2006, 15:04"), hint)
+}
+
+// addPerson is for a server without anybody who can do this on the website, and for people who set up
+// servers with a script. Roles in a project are given on the website.
+func addPerson(ctx context.Context, out io.Writer, args []string) error {
+	f, c := siteFlags("add-person")
+	var roles []string
+	for _, r := range authz.Builtin {
+		if r.Scope == "site" {
+			roles = append(roles, r.ID)
+		}
+	}
+	name := f.String("name", "", "name of the person, if nobody has the e-mail address yet")
+	role := f.String("role", "", "what the person may do on the whole server: "+strings.Join(roles, ", "))
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || *role == "" {
+		return errors.New(`usage: obhijatra add-person --name "Rina Das" --role owner [options] <e-mail>`)
+	}
+	if !slices.Contains(roles, *role) {
+		return fmt.Errorf("there is no role %q for the whole server; the roles are: %s", *role, strings.Join(roles, ", "))
+	}
+	if err := checkURL(c.PublicURL, true); err != nil {
+		return err
+	}
+	s, err := openData(ctx, c, true)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p := people.Service{Site: s}
+	if need, err := p.SetupNeeded(ctx); err != nil {
+		return err
+	} else if need {
+		return errors.New("this server is not set up yet: open its website and use the code that obhijatra setup-code shows")
+	}
+	a, token, until, err := p.AddHere(ctx, *name, f.Arg(0), *role)
+	switch {
+	case errors.Is(err, people.ErrEmail):
+		return fmt.Errorf("%s is not an e-mail address", f.Arg(0))
+	case errors.Is(err, people.ErrName):
+		return fmt.Errorf("nobody has the address %s yet; to add a person, give their name too, with --name", f.Arg(0))
+	case errors.Is(err, people.ErrRoleGiven):
+		return fmt.Errorf("the person with the address %s has this role already; for a new password use: obhijatra reset-link %[1]s", f.Arg(0))
+	case errors.Is(err, people.ErrDisabled):
+		return errSwitchedOff
+	case err != nil:
+		return err
+	}
+	text := fmt.Sprintf("%s has the role %s. With this link they choose a password:\n%s", a.Name, *role, welcome(s, token, until))
+	if a.PasswordHash != "" {
+		text += "Until they use it, the password that they have goes on working.\n"
 	}
 	_, err = io.WriteString(out, text)
 	return err

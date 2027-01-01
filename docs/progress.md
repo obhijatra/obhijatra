@@ -5,6 +5,66 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: the core features of the browser app and the server, gone through one by one
+
+Each of the 176 core features that had no proof on the website, in the browser app or on the server was looked up in the code and its tests. Where it worked, a test now shows it; what was small and missing was built. What is large and missing stands at the end.
+
+**New in the collection app in the browser**
+
+- It looks for news by itself, every hour or as often as the person chooses (every 5 or 15 minutes, 1, 6 or 24 hours), as long as it is open. Before, an app that stayed open with nothing to send never asked.
+- Changes of a draft can be undone until the draft is closed, and the app remembers the order in which drafts are shown.
+- Copies of sent records can be deleted by hand, one or all; never a record that the office does not have yet, nor one whose correction is unfinished or unsent. A copy takes its corrections along.
+- If the office asks for a correction of a record whose copy was deleted, the page Forms shows the form, the day, the office's note and what to do.
+- A guide names the oldest browsers that can be used ([browsers.md](guides/browsers.md)), and a browser that is too old says so in both languages instead of showing an empty page.
+- Corrected: in browsers older than Chrome 110 and Firefox 115 finished records did not arrive after the server had been set up again, and in the oldest of them the chosen colour of a project could not be seen.
+- Corrected: a photo could be lost when it was removed while the device was full and the app was then closed.
+
+**New in the questions**
+
+- A choice can have a sound, a larger picture and a video, each with its own button; pressing one does not choose. The buttons stand in their own place also in columns, on a scale and in a ranking on a narrow phone, and with letters twice as large.
+- A question for a telephone number or a decimal number asks the phone for the right keys, also in forms written for other tools.
+- A form in Arabic, Urdu or another language from right to left turns the whole page round. Questions, pictures, lists that open, tables, rankings and the list of what is wrong all follow. Our own words keep their direction, and the words of the form are marked with its language, so that a screen reader can use the right voice.
+- Corrected: the larger picture of a question is the one of the chosen language, not always that of the last one.
+- The guide to the first form says what scripts and fonts need: Unicode, and old fonts such as Bijoy.
+
+**New in the rules of forms**
+
+- A number or an ID drawn by chance stays when a draft is opened again or a record is corrected. A correction always has an ID of its own, and so has the correction of a correction: before, the second one could get the ID of the first record again, which the server refuses.
+- Corrected in the browser app and on Android: where a form works out the ID of a record from an answer, the record was sent under the ID that it had when it was first saved, and the server put it aside for somebody to look at.
+- `person[if(${n} > 1, ${n}, 1)]`, the entry whose number a field says, is the same one on phones and in the browser.
+- Two equal places are 0 metres apart, so a line with the same point twice keeps its length; the lines and areas of all entries of a repeat add up. On phones too.
+- A record with entries that the form fixes can be corrected, also when their group did not apply before.
+- Both apps refuse the same ways through a form with a clear message, instead of opening a form that would leave fields empty on the other.
+- 50 more small stories in `conformance/`, 331 in all, and four more forms that both apps must refuse.
+
+**New for the office**
+
+- The audit log can be saved as a CSV file, with the filters of the page, by everybody who may read it. Each download stands in the log itself.
+- The CSV file of a shared list says who made each row.
+- `obhijatra add-person`, typed on the server's own computer, adds a person with a role, or makes somebody who is there an owner, and prints the link for choosing a password.
+- Passwords do not run out, and earlier ones are not checked: [decision 0016](decisions/0016-passwords.md) says why, and where the server asks for less than the guideline of NIST.
+- The rules for passwords hold for Bangla as well: ten Bangla digits, or one's own name in Bangla with two digits, are refused. Before, the server counted bytes, and a Bangla letter has three.
+- Whoever was signed out while a page stood open and then saves a file (the audit log, a backup, a form or its files) is asked to sign in again, and then the file comes. Before, some of these pages said nothing, or that the server was broken.
+- A search in a shared list takes 200 letters in Bangla too; before, it stopped at about 66.
+- When a form is refused, the page says why in plain words in many more cases.
+- The tests of five parts of the server also run on a computer with an ARM processor at GitHub: backups, encryption, installing, the database and the program itself.
+
+**In the list of features:** of the core features, 94 of 109 on the server and 294 of 316 on the website and in the browser app now have a test by name. They were 74 and 163 before.
+
+**Decided**
+
+- A list of the project takes the place of a file of a form only after one press, "Use the list", and not by itself: whoever may fill in the form then sees the rows of this list on the device.
+- Rules are not worked out once more when a record is finished ([differences.md](../conformance/differences.md)), so "on saving" stays open in the list of features.
+
+**Open**
+
+- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, e-mail from the server, work that starts from a row of a shared list, a view of a shared list with its columns, and limits for what a public link may see.
+- Missing, and small: "everything only over Wi-Fi", settings for the end page of a form, other ways of updating the forms on a device, the operator `|` between two sets of fields, and a test whether a line crosses itself.
+- Nobody has tried a real screen reader, a real iPhone, a really old browser, a Raspberry Pi, or a phone with the certificate of an office server.
+- The form builder does not offer the two new kinds of number keys; choices shown as a table have no buttons for sound and video; and three or four columns on a phone leave so little room that long words break in the middle.
+- The server's list of weak passwords has no words in Bangla script.
+- The new Bangla wording is a draft.
+
 ## 1 January 2027: faults of the browser app, corrected
 
 A close comparison of the browser app with the form engine of the phone, and of what it says about sending with what really happens, found faults that no test had shown. They are corrected, each with a test.
@@ -148,7 +208,7 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - Every change runs the tests of the app on GitHub. Most of them use a made-up phone and a made-up server, whose connection breaks and whose clock turns as a test needs it.
 - 251 small stories about filling in forms, the same as for the browser (`conformance/`), run with two versions of JavaRosa, the form engine, and on virtual phones with Android 10 and Android 17.
 - On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
-- `tracker/features.json` names the tests for each of the 160 features that count as passing on Android. The other 414 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
+- `tracker/features.json` names the tests for each of the 182 features that count as passing on Android. The other 392 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
 
 **Found by separate reviews, and corrected**
 
@@ -286,7 +346,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** public forms in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** public forms in the browser, passing data on to other systems, keys for other programs, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

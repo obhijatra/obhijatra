@@ -8,12 +8,16 @@ import { locale } from '@/lib/i18n/strings';
 
 // Between the form screens and the encrypted store.
 
+/** A file with its ID in the store. */
+type OwnFile = SessionFile & { readonly id: string };
+
 /** The files of a record, as the form screens want them. */
-export async function filesOf({ files }: Vault, record: string): Promise<SessionFile[]> {
-    return (await files.list(record)).map((f) => sessionFile(files, f));
+export async function filesOf({ files }: Vault, record: string): Promise<OwnFile[]> {
+    return (await files.list(record)).map((f) => ownFile(files, f));
 }
 
-const sessionFile = (files: Vault['files'], f: StoredFile): SessionFile => ({
+const ownFile = (files: Vault['files'], f: StoredFile): OwnFile => ({
+    id: f.id,
     name: f.name,
     type: f.type,
     size: f.size,
@@ -53,11 +57,10 @@ export async function storeFiles(
     return [...have.values()].map((f) => f.id);
 }
 
-/** What the form engine keeps in the record about the record itself. */
-export function metaOf(xml: string, name: 'instanceID' | 'instanceName'): string {
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    const [found] = doc.getElementsByTagNameNS('*', name);
-    return found?.textContent?.trim() ?? '';
+/** The IDs of those of these files that the answers of a record name. */
+export function namedIn(xml: string, files: readonly OwnFile[]): string[] {
+    const answers = new DOMParser().parseFromString(xml, 'application/xml').documentElement.textContent ?? '';
+    return files.filter((f) => answers.includes(f.name)).map((f) => f.id);
 }
 
 /** What to call a record before the form gives it a name: its first answer in words, or "". */

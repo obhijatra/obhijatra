@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Locator, type Page } from '@playwright/test';
 import { form, input, META, photo } from '../unit/engine/form';
-import { type Look, open, show, valueOf, visit, test } from './driver';
+import { type Look, NOW, open, show, valueOf, visit, test } from './driver';
 import type { Asked } from './page/main';
 
 /** How the screens behave: moving, mistakes, repeats, saving, the end, corrections. */
@@ -131,6 +131,30 @@ test.describe('mistakes', () => {
         await expect(field(page, 'How deep')).toHaveValue('two or three');
         await menu(page, 'Clear answer');
         await expect(field(page, 'How deep')).toHaveValue('');
+    });
+
+    test('an answer can be cleared, also a chosen one, and only the one a person is at', async ({
+        browser,
+    }) => {
+        const page = await open(browser, { form: 'forms/screens' }, { phone: true });
+        await show(page, 'where/road');
+        await field(page, 'Street').fill('Mill Road');
+        await field(page, 'House number').fill('7');
+        await pick(page, 'No');
+        expect(await valueOf(page, 'where/road/extra/gate')).toBe('no');
+        await menu(page, 'Clear answer');
+        await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+        expect(await valueOf(page, 'where/road/extra/gate')).toBeNull();
+        await expect(field(page, 'Street')).toHaveValue('Mill Road');
+        await expect(field(page, 'House number')).toHaveValue('7');
+        await press(page, 'More options');
+        await expect(page.getByRole('menuitem', { name: 'Clear answer' })).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await field(page, 'Street').focus();
+        await menu(page, 'Clear answer');
+        await expect(field(page, 'Street')).toHaveValue('');
+        await expect(field(page, 'House number')).toHaveValue('7');
+        expect(await valueOf(page, 'where/road/street')).toBeNull();
     });
 
     test('several questions on a screen: a list of links to what is wrong', async ({ browser }) => {
@@ -272,7 +296,7 @@ test.describe('moving', () => {
 test('the language changes in the middle, and answers and messages stay', async ({ browser }) => {
     const page = await open(browser, { form: 'forms/languages' }, { phone: true });
     const before = await heading(page).textContent();
-    await expect(page.locator('.fill-words')).toHaveAttribute('lang', 'bn');
+    await expect(heading(page).locator('.fill-text')).toHaveAttribute('lang', 'bn');
     await page.getByRole('textbox').fill('200');
     await next(page);
     const message = await page.locator('.fill-error').textContent();
@@ -284,7 +308,7 @@ test('the language changes in the middle, and answers and messages stay', async 
     await page.getByRole('dialog').getByRole('radio', { name: 'English' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(heading(page)).not.toHaveText(before!);
-    await expect(page.locator('.fill-words')).toHaveAttribute('lang', 'en');
+    await expect(heading(page).locator('.fill-text')).toHaveAttribute('lang', 'en');
     await expect(page.locator('.fill-error')).not.toHaveText(message!);
     await expect(page.getByRole('textbox')).toHaveValue(/200|২০০/);
     await expect.poll(async () => (await saved(page))?.language).toContain('English');
@@ -397,6 +421,23 @@ test.describe('entries of a repeat', () => {
         await expect(words).toHaveCount(had);
         await expect(page.getByRole('button', { name: 'Add: Line' })).toBeFocused();
     });
+
+    test('that the form fixes can be neither added to nor deleted', async ({ browser }) => {
+        const page = await open(browser, { form: 'forms/fixed' }, { phone: true });
+        await pick(page, 'Yes');
+        await next(page);
+        const cards = page.locator('.fill-entry-card');
+        await expect(cards).toHaveText([/Kitchen/, /Bedroom/, /Store/]);
+        await expect(page.getByText('There are 3 to fill in.')).toBeVisible();
+        const changes = page.getByRole('button', { name: /^(?:Add|Delete|Options)/ });
+        await expect(changes).toHaveCount(0);
+        await cards.last().getByRole('button').click();
+        await next(page);
+        // The next screen has other questions as well, and no window has asked for a fourth room.
+        await expect(heading(page)).toHaveText('The two trees in the yard');
+        await expect(field(page, 'What kind of tree is it?')).toHaveCount(2);
+        await expect(changes).toHaveCount(0);
+    });
 });
 
 test.describe('saving', () => {
@@ -422,6 +463,32 @@ test.describe('saving', () => {
         await press(page, 'Save and close');
         await expect(page.getByText('The form was left.')).toBeVisible();
         expect((await saved(page))?.xml).toContain('<age>41</age>');
+    });
+
+    test('the record says when it was opened first and when it was finished', async ({ browser }) => {
+        const time = (of: string) => `<bind nodeset="/data/${of}" type="dateTime" jr:preload="timestamp"
+            jr:preloadParams="${of}"/>`;
+        const asked = {
+            form: form({
+                data: `<start/><name/><end/>${META}`,
+                binds: time('start') + time('end'),
+                body: input('name', 'Name'),
+            }),
+        };
+        const page = await open(browser, asked);
+        await page.clock.fastForward('05:00');
+        await field(page, 'Name').fill('Asha');
+        await press(page, 'Save and close');
+        await expect(page.getByText('The form was left.')).toBeVisible();
+
+        const later = await again(browser, page, asked, { now: NOW + 3 * 3_600_000 });
+        await later.clock.fastForward('20:00');
+        await show(later, 'end');
+        await press(later, 'Finalise');
+        await expect(heading(later)).toHaveText('Form finalised');
+        const record = (await later.evaluate(() => window.fillTest.finished?.xml)) ?? '';
+        expect(/<start>([^<]*)/.exec(record)?.[1]).toMatch(/^2026-12-26T12:00:0\d/);
+        expect(/<end>([^<]*)/.exec(record)?.[1]).toMatch(/^2026-12-26T15:20:0\d/);
     });
 
     test('also when the page goes out of sight', async ({ browser }) => {
@@ -470,6 +537,21 @@ test.describe('saving', () => {
         await question(page).getByRole('button', { name: 'Discard' }).click();
         await expect(page.getByText('The form was left.')).toBeVisible();
         expect(await page.evaluate(() => window.fillTest.saved.length)).toBe(0);
+    });
+
+    test('answers that could not be thrown away are saved, also those that were not yet', async ({
+        browser,
+    }) => {
+        const page = await open(browser, { form: 'forms/logic', props: { discard: true } });
+        await page.evaluate(() => Object.assign(window.fillTest.failing, { save: 1, discard: 1 }));
+        await field(page, 'How old').fill('41');
+        await next(page);
+        await expect(page.getByRole('alert').filter({ hasText: 'could not be saved' })).toBeVisible();
+        await menu(page, 'Discard this form');
+        await question(page).getByRole('button', { name: 'Discard' }).click();
+        await expect(question(page).getByRole('alert')).toBeVisible();
+        await question(page).getByRole('button', { name: 'Cancel' }).click();
+        await expect.poll(async () => (await saved(page))?.xml ?? '').toContain('<age>41</age>');
     });
 
     test('where nothing is kept, leaving asks first', async ({ browser }) => {

@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { MessageItem, ProjectItem } from '@/device/sync/messages';
 import { getMeta } from '@/device/vault/context';
-import { Field, answer, at, loseAnswer, noNetwork, times } from './field';
+import { Field, type Net, answer, at, loseAnswer, noNetwork, times } from './field';
 import { type FakeServer, TestKey, sha256 } from './server';
 
 const listForm = {
@@ -311,6 +311,38 @@ describe('pulling', () => {
         f.server.delete('list', 'list-1');
         await f.sync();
         expect(await csv('people.csv')).toBe('name,label,__version,__trunkVersion,__branchId\r\n');
+    });
+
+    it('fetches the rows of a list once, however many forms use it, and then only what has changed', async () => {
+        const f = await Field.empty();
+        for (const form of ['form-1', 'form-2']) f.server.addForm(form, listForm);
+        addList(f.server);
+        for (let n = 0; n < 300; n++) addRow(f.server, n);
+        let came: string[] = [];
+        const count = (next: Net) =>
+            at('GET', '/pull', (pull) => async (...args) => {
+                const answer = await pull(...args);
+                const { items } = (await answer.clone().json()) as { items: { kind: string; id: string }[] };
+                came.push(...items.filter((i) => i.kind === 'entity').map((i) => i.id));
+                return answer;
+            })(next);
+        f.between(count);
+        await f.join();
+        expect([came.length, new Set(came).size]).toEqual([300, 300]);
+        const people = (form: string) =>
+            f.do(async () => (await f.vault.library.attachment(`${form}-v1`, 'people.csv'))?.text());
+        expect((await people('form-1'))?.match(/Person/g)).toHaveLength(300);
+        expect(await people('form-2')).toBe(await people('form-1'));
+
+        came = [];
+        f.server.addForm('form-3', listForm);
+        addRow(f.server, 7, { label: 'New name', version: 2 });
+        await f.sync();
+        expect(came).toEqual(['row-7']);
+        for (const form of ['form-1', 'form-2', 'form-3']) {
+            expect(await people(form)).toContain('New name');
+            expect((await people(form))?.match(/Person/g)).toHaveLength(299);
+        }
     });
 
     it('does not offer a form with a list before the whole list has arrived', async () => {

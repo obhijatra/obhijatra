@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!-- Written by hand: actions of the form write fixed words as the ID, when a record is opened and when the name changes. -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>An ID by words</h:title>
+    <model>
+      <instance>
+        <data id="id-by-words">
+          <name/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/name" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string"/>
+      <setvalue event="odk-instance-load" ref="/data/meta/instanceID">uuid:opened</setvalue>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name">
+      <label>Name</label>
+      <setvalue event="xforms-value-changed" ref="/data/meta/instanceID">uuid:named</setvalue>
+    </input>
+  </h:body>
+</h:html>

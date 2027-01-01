@@ -25,6 +25,7 @@ import {
 import type { Answers } from '../vault/records';
 import { ensureRoom, forNotes } from '../vault/storage';
 import type { Vault } from '../vault/vault';
+import { metaIn } from '@/engine/xml';
 import { type EntityChange, readEntities } from './entities';
 import type { FormItem, ListItem } from './messages';
 
@@ -124,7 +125,7 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
             const box = await vault.records.lockHead(record, { title, replaces, rows });
             const body = first ? await vault.records.lockBody(record, { xml, title }) : undefined;
             await vault.alone('chain', () =>
-                commit(vault, row, {
+                commit(vault, namedBy(xml, row), {
                     id,
                     parts,
                     mode,
@@ -145,6 +146,18 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
         sealer.close();
     }
     vault.changed('records', 'outbox', 'rows');
+}
+
+/**
+ * The record with the ID that it has in its answers. A form can work that out from an answer that came only after
+ * the draft was stored first, and the server takes no record that is called otherwise than its package says.
+ */
+function namedBy(xml: string, record: RecordRow): RecordRow {
+    try {
+        return { ...record, instance: metaIn(xml, 'instanceID') ?? record.instance };
+    } catch {
+        return record;
+    }
 }
 
 /**
@@ -340,6 +353,7 @@ async function commit(vault: Vault, record: RecordRow, packed: Packed): Promise<
         if (body) await tx.objectStore('bodies').put({ id: record.id, box: body });
         await tx.objectStore('records').put({
             ...current,
+            instance,
             state: 'final',
             finalAt,
             updatedAt: now,

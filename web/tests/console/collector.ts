@@ -240,6 +240,12 @@ export class Collector {
         return all.sort((a, b) => b.at - a.at).map((x) => x.body);
     }
 
+    /** The names of the households that are on the phone. */
+    async households(): Promise<string[]> {
+        const list = await this.work(() => this.field.engine.vault.rows.list(this.at.list));
+        return list.find('').map((row) => row.label);
+    }
+
     /** What the office asks this person to correct. */
     async corrections(): Promise<string[]> {
         const all = await this.work(() => this.field.engine.vault.records.list('sent'));

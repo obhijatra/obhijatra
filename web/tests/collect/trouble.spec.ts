@@ -4,7 +4,7 @@
 // When something is wrong with the device: no room, a private window, a wrong clock, weeks without a
 // connection. Nothing may be lost, and the app says what to do.
 import type { Page } from '@playwright/test';
-import { expect, test } from './app';
+import { PIN, expect, test } from './app';
 import { visitForm } from './forms';
 
 const DAY = 86_400_000;
@@ -185,6 +185,120 @@ test('a browser that stores nothing is told apart from a broken app', async ({
     } finally {
         await browser.close();
     }
+});
+
+test('a browser that cannot run the app says so before anybody joins', async ({ office, phone }) => {
+    const { url } = await office.collector('Rina Das');
+    const first = await phone().open('/collect/licences.txt');
+    // So old that it cannot read the script. The page itself has to say it, in both languages.
+    const tab = await first.context().newPage();
+    await tab.route(/\/assets\/(?!theme-)[^/]+\.js$/, (r) =>
+        r.fulfill({ contentType: 'text/javascript', body: 'a word from the future;' }),
+    );
+    await tab.goto(url);
+    await expect(tab.getByText('this browser is too old for Obhijatra')).toBeHidden();
+    await expect(tab.getByText('this browser is too old for Obhijatra')).toBeVisible({ timeout: 15_000 });
+    await expect(tab.getByText('এই ব্রাউজার অভিযাত্রার জন্য বেশি পুরোনো')).toBeVisible();
+
+    const without = {
+        locks: () => Object.defineProperty(navigator, 'locks', { value: undefined }),
+        channels: () => Reflect.deleteProperty(window, 'BroadcastChannel'),
+        findLast: () => Reflect.deleteProperty(Array.prototype, 'findLast'),
+        lookBehind: () => {
+            const make = (RegExp: RegExpConstructor, [what, how]: [string | RegExp, string?]) => {
+                if (String(what).includes('(?<=')) throw new SyntaxError('invalid group specifier name');
+                return new RegExp(what, how);
+            };
+            const apply = (RegExp: RegExpConstructor, _: unknown, how: [string]) => make(RegExp, how);
+            window.RegExp = new Proxy(RegExp, { construct: make, apply });
+        },
+    };
+    for (const [what, takeAway] of Object.entries(without)) {
+        const page = await first.context().newPage();
+        await page.addInitScript(takeAway);
+        await page.goto(url);
+        await expect(page.getByRole('alert'), what).toContainText('This browser is too old');
+        await expect(page.getByRole('alert')).toContainText('open this page in a current Chrome');
+        await expect(page.getByRole('button', { name: 'Join' })).toHaveCount(0);
+        await page.close();
+    }
+
+    const bare = await phone({}, { javaScriptEnabled: false }).open(url);
+    const words = bare.locator('noscript p');
+    await expect(words).toHaveText([/^Obhijatra needs JavaScript/, /^অভিযাত্রার জন্য জাভাস্ক্রিপ্ট দরকার/]);
+    for (const text of await words.all()) await expect(text).toBeVisible();
+    await expect(bare.locator('.ui-late')).toHaveCSS('display', 'none');
+});
+
+test('the oldest browser that the guide names does a day of work, and loses nothing', async ({
+    office,
+    phone,
+}) => {
+    const homes = await office.form('Home visit', visitForm);
+    const { person, url } = await office.collector('Rina Das');
+    await office.backUp();
+    const rina = phone();
+    const page = await rina.open('/collect/licences.txt');
+    // What at least one of the oldest ones in docs/guides/browsers.md does not have.
+    await page.context().addInitScript(() => {
+        const steps = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())) as object;
+        const numbers = Object.getPrototypeOf(Uint8Array.prototype) as object;
+        const helpers = 'map filter take drop flatMap reduce toArray forEach some every find';
+        const missing: [object, string][] = [
+            [Array, 'fromAsync'],
+            [Array.prototype, 'toSorted toReversed toSpliced with'],
+            [numbers, 'toSorted toReversed with'],
+            [Uint8Array, 'fromHex fromBase64'],
+            [Uint8Array.prototype, 'toHex toBase64'],
+            [steps, helpers],
+            [Object, 'groupBy'],
+            [Map, 'groupBy'],
+            [Set.prototype, 'union intersection difference symmetricDifference isSubsetOf isSupersetOf'],
+            [Promise, 'withResolvers try'],
+            [String.prototype, 'isWellFormed toWellFormed'],
+            [Intl, 'Segmenter DurationFormat'],
+            [URL, 'canParse parse'],
+            [AbortSignal, 'any'],
+            [Blob.prototype, 'bytes'],
+            [Response.prototype, 'bytes'],
+            [IDBFactory.prototype, 'databases'],
+            [StorageManager.prototype, 'getDirectory'],
+            [HTMLElement.prototype, 'showPopover hidePopover togglePopover'],
+            [window, 'CompressionStream DecompressionStream OffscreenCanvas requestIdleCallback Iterator'],
+        ];
+        for (const [from, names] of missing)
+            for (const name of names.split(' ')) Reflect.deleteProperty(from, name);
+        window.Worker = class extends Worker {
+            constructor(address: string | URL, options?: WorkerOptions) {
+                if (options?.type === 'module') throw new TypeError('no modules in workers');
+                super(address, options);
+            }
+        };
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Join', exact: true }).click();
+    await rina.choosePin();
+    await rina.visit({ name: 'Rahima Khatun', age: '41', photo: true });
+    await rina.sendAll();
+    expect(await office.records(homes)).toMatchObject([{ title: 'Rahima Khatun', files_missing: 0 }]);
+
+    // The server is set up again from a copy that does not know this device. She gets a new code, and what
+    // she had finished goes with it, although she does not give the PIN from before.
+    office.road.open = false;
+    await rina.visit({ name: 'Karim Mia', age: '33', photo: true });
+    await office.restore();
+    const { url: again } = await office.newCode(person);
+    office.road.open = true;
+    await page.getByRole('button', { name: /More about sending/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
+    await expect(page.getByText('The server no longer knows this device')).toBeVisible({ timeout: 45_000 });
+    await page.goto(again);
+    await page.getByRole('button', { name: 'Join', exact: true }).click();
+    await rina.choosePin(PIN, 'Records from before');
+    await page.getByRole('link', { name: 'Decide later' }).click();
+    await expect
+        .poll(async () => (await office.records(homes)).map((r) => r.title), { timeout: 60_000 })
+        .toContain('Karim Mia');
 });
 
 test('a wrong clock is noticed', async ({ office, phone }) => {

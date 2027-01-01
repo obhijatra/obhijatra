@@ -8,6 +8,8 @@ import type { Appearance } from '@/engine/types';
 describe('appearance', () => {
     it.each<[string, Partial<Appearance>]>([
         ['numbers', { numbers: true }],
+        ['numbers numbers-decimal', { numbers: true, keypad: 'decimal' }],
+        ['numbers numbers-phone', { numbers: true, keypad: 'phone' }],
         ['multiline', { multiline: true }],
         ['url', { url: true }],
         ['masked', { masked: true }],

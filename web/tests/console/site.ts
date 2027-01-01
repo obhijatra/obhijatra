@@ -506,6 +506,22 @@ export const askForPassword = (page: Page, address: string) =>
         { times: 1 },
     );
 
+/** Signs somebody out in every browser, as they can do it from another computer. */
+export async function signOutEverywhere(who: Someone): Promise<void> {
+    const elsewhere = await Someone.enter(who.site, who.email, who.password);
+    await elsewhere.call('DELETE /api/v1/me/sessions/{session}', { path: { session: 'others' } });
+    await elsewhere.call('POST /api/v1/logout');
+    await elsewhere.http.dispose();
+}
+
+/** Signs in again in the window that asks for it, on the page where the person is. */
+export async function signInAgain(page: Page): Promise<void> {
+    const dialog = page.getByRole('dialog', { name: 'Sign in again' });
+    await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await dialog.getByRole('button', { name: 'Sign in' }).click();
+    await expect(dialog).toBeHidden();
+}
+
 /**
  * What was copied, pasted into a tab beside the page: the way of a person, because Safari does not let a
  * page read the clipboard by itself.

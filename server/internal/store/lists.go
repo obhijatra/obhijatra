@@ -245,6 +245,18 @@ func (t *Tx) ProjectRightsChanged(project string) error {
 	return err
 }
 
+// RowMakers gives the names of those who made the rows of a list, by their IDs.
+func (t *Tx) RowMakers(list string) (map[string]string, error) {
+	out := map[string]string{}
+	err := t.Rows(`SELECT id, name FROM accounts WHERE id IN (SELECT created_by FROM entities WHERE list_id = ?)`, []any{list}, func(scan func(...any) error) error {
+		var id, name string
+		err := scan(&id, &name)
+		out[id] = name
+		return err
+	})
+	return out, err
+}
+
 // Entity is a row of a list. Properties without a value are left out of Data.
 type Entity struct {
 	// ID is the row's ID in forms and records. Only its list has it once: a list in another project, or one

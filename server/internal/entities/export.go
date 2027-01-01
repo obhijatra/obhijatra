@@ -55,19 +55,24 @@ func (s Service) Export(ctx context.Context, may authz.Scope, list string, q Que
 			b := bufio.NewWriterSize(w, 64<<10)
 			switch format {
 			case "csv":
+				makers, err := t.RowMakers(l.ID)
+				if err != nil {
+					return err
+				}
 				out.Name, out.Type = l.Name+".csv", "text/csv; charset=utf-8"
-				err = writeCSV(b, l, each)
+				if err := writeCSV(b, l, makers, each); err != nil {
+					return err
+				}
 			case "geojson":
 				if !slices.Contains(l.Properties, GeometryProperty) {
 					return Refused{"format", "geometry_missing"}
 				}
 				out.Name, out.Type = l.Name+".geojson", "application/geo+json"
-				err = writeGeoJSON(b, each)
+				if err := writeGeoJSON(b, each); err != nil {
+					return err
+				}
 			default:
 				return Refused{"format", "choice"}
-			}
-			if err != nil {
-				return err
 			}
 			return b.Flush()
 		})
@@ -85,14 +90,14 @@ func (s Service) Export(ctx context.Context, may authz.Scope, list string, q Que
 	return out, nil
 }
 
-func writeCSV(w io.Writer, l store.List, each func(func(store.Entity) error) error) error {
+func writeCSV(w io.Writer, l store.List, makers map[string]string, each func(func(store.Entity) error) error) error {
 	// Without this mark, spreadsheets take Bangla for another script.
 	if _, err := w.Write(bom); err != nil {
 		return err
 	}
 	c := csv.NewWriter(w)
 	head := append([]string{useID, useLabel}, l.Properties...)
-	if err := c.Write(append(head, useVersion, "__owner", "__owner_name", "__created_at", "__updated_at")); err != nil {
+	if err := c.Write(append(head, useVersion, "__owner", "__owner_name", "__created_at", "__created_by", "__created_by_name", "__updated_at")); err != nil {
 		return err
 	}
 	err := each(func(e store.Entity) error {
@@ -100,7 +105,8 @@ func writeCSV(w io.Writer, l store.List, each func(func(store.Entity) error) err
 		for _, p := range l.Properties {
 			cells = append(cells, csvguard.Guard(e.Data[p]))
 		}
-		return c.Write(append(cells, strconv.FormatInt(e.Version, 10), e.Owner, csvguard.Guard(e.OwnerName), when(e.CreatedAt), when(e.UpdatedAt)))
+		return c.Write(append(cells, strconv.FormatInt(e.Version, 10), e.Owner, csvguard.Guard(e.OwnerName),
+			when(e.CreatedAt), e.CreatedBy, csvguard.Guard(makers[e.CreatedBy]), when(e.UpdatedAt)))
 	})
 	if err != nil {
 		return err

@@ -89,8 +89,8 @@ private class Packing(
     suspend fun run() {
         val (stored, summary) = vault.records.open(record)
         val answers = o.answers ?: stored
-        val row = vault.records.row(record)
-        if (row == null || row.state !in from) throw DeviceError(Code.NOT_A_DRAFT)
+        val row = vault.records.row(record)?.takeIf { it.state in from }?.namedBy(answers.xml)
+            ?: throw DeviceError(Code.NOT_A_DRAFT)
         val head = vault.records.head(row)
         val form = vault.records.formOf(record)
         // Keys and settings are those of the form as it is now. The version of the record may have come with others.
@@ -145,6 +145,17 @@ private class Packing(
             throw e
         }
         vault.changed(Topic.RECORDS, Topic.OUTBOX, Topic.ROWS)
+    }
+
+    /**
+     * The record with the ID that it has in its answers. A form can work that out from an answer that came only
+     * after the draft was stored first, and the server takes no record that is called otherwise than its package says.
+     */
+    private fun RecordRow.namedBy(xml: String): RecordRow = try {
+        val id = parseXml(xml).element("meta")?.element("instanceID")?.textContent?.trim()
+        if (id.isNullOrEmpty()) this else copy(instance = id)
+    } catch (_: BadXmlException) {
+        this
     }
 
     private suspend fun files(): List<StoredFile> {

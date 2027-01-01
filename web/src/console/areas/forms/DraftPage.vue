@@ -20,7 +20,7 @@ import { showSnack } from '@/ui/snackbar';
 import { useAsync } from '@/ui/use/async';
 import { useProject } from '../../project';
 import PageSection from '../../parts/PageSection.vue';
-import { saveAs } from '../../save';
+import { saveAs, saveLinked } from '../../save';
 import { type Brought, holdConverter, spreadsheetOf } from './bring';
 import BringBox from './BringBox.vue';
 import { takeCarried, typed } from './carried';
@@ -233,6 +233,7 @@ onMounted(async () => {
                                 "
                                 :label="f('download_what', { name: f('spreadsheet_file') })"
                                 download
+                                @click="saveLinked"
                             />
                         </template>
                     </ListRow>
@@ -251,6 +252,7 @@ onMounted(async () => {
                     :icon="iconDownload"
                     :href="partOf(form.id, before.data.version.id, 'source')"
                     download
+                    @click="saveLinked"
                 >
                     {{ f('spreadsheet_now', { version: versionText(form.version) }) }}
                 </Button>

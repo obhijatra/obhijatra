@@ -348,8 +348,8 @@ func (p *parser) at(path string) *node {
 func always(expression string) bool { return strings.TrimSpace(expression) == "true()" }
 
 func cut(s string) string {
-	if len(s) > 200 {
-		return strings.ToValidUTF8(s[:200], "") + "…"
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:200]) + "…"
 	}
 	return s
 }

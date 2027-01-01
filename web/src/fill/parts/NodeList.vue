@@ -51,8 +51,9 @@ const depth = computed(() => Math.min(props.level ?? 3, 6));
                     :is="`h${depth}`"
                     v-if="block.node.label?.plain"
                     :id="`${elementOf(block.node)}-label`"
-                    class="ui-title-s"
+                    class="ui-title-s fill-title"
                     v-bind="fill.speech.value"
+                    :dir="fill.dirOf(block.node)"
                 >
                     <FormText :text="block.node.label" />
                 </component>

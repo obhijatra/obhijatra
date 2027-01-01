@@ -38,7 +38,7 @@ export interface Look {
  * how Firefox names a font that a page was still loading when somebody left it.
  */
 const expected =
-    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|cannot be loaded|blocked at the network|Couldn't load preload|\.woff2’\. A ServiceWorker intercepted the request/i;
+    /Failed to load resource|NetworkError|Load failed|network connection|due to access control checks|Could not connect|WebSocket|Loading failed for the module|cannot be loaded|blocked at the network|Couldn't load preload|\.woff2’\. A ServiceWorker intercepted the request/i;
 
 interface Answers {
     name?: string;
@@ -55,9 +55,9 @@ export class Phone {
     constructor(
         private readonly browser: BrowserType,
         private readonly folder: string,
-        readonly office: Office,
+        private readonly office: { road: Pick<Road, 'url'> },
         private readonly look: Look,
-        private readonly more: BrowserContextOptions,
+        private readonly more: BrowserContextOptions & { args?: string[] },
     ) {}
 
     async open(address = '/collect/'): Promise<Page> {

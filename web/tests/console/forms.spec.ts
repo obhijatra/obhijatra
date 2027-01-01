@@ -16,7 +16,7 @@ import {
     workbook,
     xform,
 } from './forms-kit';
-import { expect, Line, test } from './site';
+import { expect, Line, signInAgain, signOutEverywhere, test } from './site';
 
 // From a spreadsheet to a published form, and its versions. The converter runs in the browser, so the
 // first conversion of a test takes some seconds, and on a busy machine a minute.
@@ -173,6 +173,13 @@ test('Text files with commas, and a finished XForm, become forms too', async ({ 
         [pumps.replace('id="pumps"', ''), 'This XForm has no form ID.'],
         [pumps.replace('</h:head>', ''), 'This file is damaged or is not an XForm'],
         [pumps.replace('<h:html', '<!DOCTYPE x><h:html'), 'This file has a DOCTYPE'],
+        [
+            pumps.replace(
+                '<model>',
+                '<model xmlns:entities="http://www.opendatakit.org/xforms/entities" entities:entities-version="2099.1.0">',
+            ),
+            'This form uses shared lists in a way that this server does not know yet. Bring the spreadsheet of the form instead, or ask your administrator to update the server. What was found: 2099.1.0',
+        ],
     ] as const) {
         await spreadsheet(page).setInputFiles(file('broken.xml', text, 'text/xml'));
         await expect(page.getByRole('alert')).toContainText(says);
@@ -182,6 +189,8 @@ test('Text files with commas, and a finished XForm, become forms too', async ({ 
         expect((await answer).status()).toBe(422);
         await expect(page.getByRole('alert')).toContainText(says);
     }
+    const saved = await owner.call('GET /api/v1/projects/{project}/forms', { path: { project: project.id } });
+    expect(saved.map((f) => f.name).toSorted()).toEqual(['Pump repairs', 'Tube wells']);
 });
 
 test('Files that are no form, or two forms, are refused in plain words', async ({ open, owner }) => {
@@ -284,7 +293,8 @@ test('The next version says what changes, and that answers can be lost', async (
     next.choices.pop();
     // The version in the spreadsheet was forgotten: it is the published one.
     next.settings[1]![2] = '2026010101';
-    await spreadsheet(page).setInputFiles(workbook(next));
+    // Meanwhile somebody has put macros into the spreadsheet.
+    await spreadsheet(page).setInputFiles(workbook(next, 'tube-wells.xlsm'));
     await expect(heading(page, 'One change can cost you answers')).toBeVisible(converted);
     await button(page, /^Filled in/).click();
     await expect(page.getByText('still says version 2026010101, which is published already')).toBeVisible();
@@ -533,6 +543,40 @@ test('A list of the project fills the place of a file, and trying the form shows
     await expect(row(page, 'well.png')).toContainText('Missing');
 });
 
+test('Publishing a form that registers something makes the shared list with its columns', async ({
+    open,
+    owner,
+}) => {
+    const { id: project } = await owner.project('New wells');
+    const page = await open(owner, `/projects/${project}/lists`);
+    await expect(heading(page, 'No lists yet')).toBeVisible();
+
+    const { survey, choices, settings } = wells();
+    survey.forEach((cells, i) => cells.push(['save_to', '', 'feet', 'water'][i]!));
+    const entities = [
+        ['list_name', 'label'],
+        ['tube_wells', 'concat("Well of ", ${owner})'],
+    ];
+    await page.goto(`/projects/${project}/forms/new`);
+    await spreadsheet(page).setInputFiles(workbook({ survey, choices, settings, entities }));
+    await expect(heading(page, 'Draft of “Tube wells”')).toBeVisible(converted);
+    await expect(row(page, 'tube_wells')).toContainText(
+        'The project has no list with this name yet. Publishing the form makes it.',
+    );
+    const lists = () => owner.call('GET /api/v1/projects/{project}/lists', { path: { project } });
+    expect(await lists()).toEqual([]);
+    await page.getByLabel('I have read what is said above').check();
+    await button(page, /^Publish version/).click();
+    await expect(page.getByText(/^Version \d{10} is published$/)).toBeVisible();
+
+    await page.goto(`/projects/${project}/lists`);
+    await page.getByRole('link', { name: /tube_wells/ }).click();
+    await page.getByRole('link', { name: 'Columns and rules' }).click();
+    for (const name of ['feet', 'water']) await expect(button(page, `Remove ${name}`)).toBeVisible();
+    const uses = page.getByRole('region', { name: 'Forms that use it' }).getByRole('listitem');
+    await expect(uses.filter({ hasText: 'Tube wells' })).toContainText('Writes');
+});
+
 test('Every version can be tried and downloaded as it was published', async ({ open, owner }) => {
     const desk = await Desk.open(owner, 'Versions');
     const book = excel(wells());
@@ -564,9 +608,35 @@ test('Every version can be tried and downloaded as it was published', async ({ o
     expect(source.name).toBe('tube-wells.xlsx');
     expect((await get('Download: XForm (XML)')).data.toString()).toContain('id="tube-wells" version="1"');
     expect((await get('Download: well.png')).data.equals(picture)).toBe(true);
+    // Whoever was signed out meanwhile is asked who they are, and then the file comes.
+    await signOutEverywhere(owner);
+    const again = get('Download: Spreadsheet');
+    await signInAgain(page);
+    expect((await again).data.equals(book)).toBe(true);
     await page.getByRole('link', { name: 'Try it' }).click();
     await expect(page.locator('.try-screen').getByText('Who owns the tube well?')).toBeVisible();
     await expect(page.locator('.try-screen img')).toBeVisible();
+});
+
+test('A file of a draft is saved, also after signing in again', async ({ open, owner }) => {
+    const desk = await Desk.open(owner, 'Files to keep');
+    const asks = [{ ...WELLS[0]!, image: 'well.png' }];
+    const { id } = await desk.draft('tube-wells', { asks, files: { 'well.png': picture } });
+    const roles = [{ role: 'form-designer', rows: { kind: 'all' as const } }];
+    const designer = await owner.colleague({ name: 'Nasrin Akter', roles }, desk.project);
+    const page = await open(designer, `/projects/${desk.project}/forms/${id}/draft`);
+    const save = async () => {
+        await button(page, 'More for well.png').click();
+        await page.getByRole('menuitem', { name: 'Download' }).click();
+    };
+    await button(page, 'More for well.png').waitFor();
+    await signOutEverywhere(designer);
+    await save();
+    const saving = page.waitForEvent('download');
+    await signInAgain(page);
+    const download = await saving;
+    expect(download.suggestedFilename()).toBe('well.png');
+    expect(readFileSync(await download.path()).equals(picture)).toBe(true);
 });
 
 test('The keyboard alone is enough, from the empty project to the published form', async ({
@@ -662,6 +732,11 @@ test('The guide shows every type of question, and its examples work', async ({ o
         await expect(x.getByRole('table').first(), label).toBeVisible();
         await x.getByRole('button').first().click();
     }
+
+    // Text from an old font would reach people as Latin letters, and other scripts need a font on the device.
+    const scripts = page.getByRole('region', { name: 'Scripts and fonts' });
+    for (const words of ['“Avgvi bvg”. Turn it into Unicode', 'a font for that script is missing'])
+        await expect(scripts).toContainText(words);
 
     // The two complete ones can be added at once.
     for (const [i, name] of ['Example: household visit', 'Example: all types of questions'].entries()) {
