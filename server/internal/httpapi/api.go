@@ -33,6 +33,7 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/backup"
 	"github.com/obhijatra/obhijatra/server/internal/blob"
 	"github.com/obhijatra/obhijatra/server/internal/data"
+	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/people"
@@ -47,6 +48,8 @@ type API struct {
 	Live   *live.Service
 	// Backups makes the backups that somebody asks for.
 	Backups *backup.Runner
+	// Hooks looks after webhooks. Sending their messages is for the program that runs the server.
+	Hooks *hooks.Service
 	// Chores are the small jobs of the server. It may be nil.
 	Chores *ops.Scheduler
 	// Office tells about the certificate that the server made itself, or is nil.
@@ -78,7 +81,7 @@ func NewWith(s *site.Site, audience *live.Service) *API { return newAPI(s, data.
 
 // newAPI is New with a record service of the caller's own, for tests.
 func newAPI(s *site.Site, records data.Service, audience *live.Service) *API {
-	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Backups: backup.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
+	a := &API{Site: s, People: people.Service{Site: s}, Live: audience, Backups: backup.New(s), Hooks: hooks.New(s), started: s.Clock.Ms(), mux: http.NewServeMux(), limit: newLimiter(s.Clock), patience: defaultPatience, look: defaultLook, Proxies: Loopback}
 	a.accountRoutes()
 	a.peopleRoutes()
 	a.projectRoutes()

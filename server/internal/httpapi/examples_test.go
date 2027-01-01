@@ -162,7 +162,28 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	w.recordExamples()
 	w.liveExamples(me, p)
 	w.backupExamples()
+	w.hookExamples(p)
 	return w
+}
+
+func (w *everything) hookExamples(p string) {
+	const one = "POST /api/v1/hooks/{hook}"
+	in := HookNew{Name: "Office", URL: "https://8.8.8.8/in", Events: []string{"record.received"}, Answers: "all"}
+	w.examples["POST /api/v1/projects/{project}/hooks"] = example{path: p + "/hooks", in: in}
+	w.examples["PUT /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project)), in: HookIn{HookNew: in}}
+	w.examples["DELETE /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project))}
+	for _, what := range []string{"/pause", "/secret", "/test"} {
+		w.examples[one+what] = example{path: hookAt(w.addHook(w.project)) + what}
+	}
+	paused := w.addHook(w.project)
+	paused.Status = store.HookPaused
+	w.tx(func(t *store.Tx) error { return t.SetHookState(paused) })
+	w.examples[one+"/resume"] = example{path: hookAt(paused) + "/resume"}
+	sent := w.addHook(w.project)
+	w.examples[one+"/messages/{message}/again"] = example{path: hookAt(sent) + "/messages/" + w.addHookMessage(sent, store.MessageDone, "") + "/again"}
+	failed := w.addHook(w.project)
+	w.addHookMessage(failed, store.MessageFailed, "")
+	w.examples[one+"/messages/again"] = example{path: hookAt(failed) + "/messages/again"}
 }
 
 func (w *everything) backupExamples() {

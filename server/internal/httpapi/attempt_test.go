@@ -45,6 +45,8 @@ var unnamed = []string{
 	"GET /api/v1/lists/{list}/export",         // changes nothing; its example is there for the audit log
 	"POST /api/v1/backups/code",               // makes another one, and the one that nobody saw counts for nothing
 	"POST /api/v1/keys",                       // the same; it stands in the list, where it can be revoked
+	"POST /api/v1/projects/{project}/hooks",   // the same
+	"POST /api/v1/hooks/{hook}/secret",        // makes another one; those before sign for a day, also the one that nobody saw
 	"GET /api/v1/backups/{name}",              // hands out the file once more, and the audit log says so
 }
 
