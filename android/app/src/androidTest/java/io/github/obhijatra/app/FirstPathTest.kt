@@ -6,6 +6,7 @@ package io.github.obhijatra.app
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.os.StrictMode
 import android.os.strictmode.Violation
 import android.util.Log
@@ -17,8 +18,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import io.github.obhijatra.app.core.network.OkHttpHttp
 import io.github.obhijatra.app.core.strings.R
 import io.github.obhijatra.app.sync.device.office.Office
+import io.github.obhijatra.app.sync.device.office.withItsOwnCertificate
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
@@ -37,6 +40,9 @@ import org.junit.runners.MethodSorters
  * keyboard and camera. android/tools/first_path.sh starts the server, installs an app that nobody has used yet, and
  * says as arguments where the server is and with which code it is set up. RealServerPathTest goes the same path
  * without an emulator.
+ *
+ * The script goes the path twice: to a server on the phone's own "localhost", and to one in the network around the
+ * phone that has made its certificate itself, as in an office without internet. Nobody installs that certificate.
  *
  * The tests go on from each other, in the order of their names: a phone is joined only once.
  */
@@ -151,7 +157,26 @@ class FirstPathTest {
         var pictures = 0
 
         /** Once: the code for setting up a server is of no use a second time. */
-        val prepared by lazy { Prepared(Office.setUp(argument("server"), argument("code"))) }
+        val prepared by lazy {
+            val server = argument("server")
+            val office = if (server.startsWith("https://")) {
+                allowTheNetworkAround()
+                Office.setUp(server, argument("code"), withItsOwnCertificate(OkHttpHttp(), server))
+            } else {
+                Office.setUp(server, argument("code"))
+            }
+            Prepared(office)
+        }
+
+        /** Android 17 asks the person before the app may reach a server nearby; ClosedNetworkTest is about that. */
+        fun allowTheNetworkAround() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
+            val app = InstrumentationRegistry.getInstrumentation()
+            app.uiAutomation.grantRuntimePermission(
+                app.targetContext.packageName,
+                Manifest.permission.ACCESS_LOCAL_NETWORK
+            )
+        }
 
         fun argument(name: String) = checkNotNull(InstrumentationRegistry.getArguments().getString(name)) {
             "Without the argument \"$name\" this test cannot run; see android/tools/first_path.sh."

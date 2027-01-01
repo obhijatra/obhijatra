@@ -63,7 +63,7 @@ func (b *browser) try(method string, e example) string {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	r.Header.Set("X-Obhijatra", "1")
+	b.introduce(r)
 	r.Header.Set("Content-Type", kind)
 	res, err := b.c.Do(r)
 	if err != nil {
@@ -114,6 +114,8 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/me/sessions/{session}", example{path: "/api/v1/me/sessions/others"})
 	add("POST /api/v1/me/enrolment", example{path: "/api/v1/me/enrolment", in: EnrolIn{}})
 	add("DELETE /api/v1/me/devices/{device}", example{path: "/api/v1/me/devices/" + w.addDevice(me.ID, "Mine")})
+	add("POST /api/v1/keys", example{path: "/api/v1/keys", in: KeyNew{Name: "Dashboard", Capabilities: []authz.Cap{authz.SubmissionRead}, ExpiresAt: c.Now().AddDate(0, 1, 0).UnixMilli()}})
+	add("DELETE /api/v1/keys/{key}", example{path: "/api/v1/keys/" + w.addKey(me.ID)})
 	add("POST /api/v1/logout", example{path: "/api/v1/logout"})
 
 	karim := w.karim.Account
@@ -140,6 +142,12 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/projects/{project}/devices/{device}", example{path: p + "/devices/" + w.addDevice(karim, "C")})
 	add("POST /api/v1/projects/{project}/devices/{device}/commands", example{path: p + "/devices/" + w.addDevice(karim, "D") + "/commands", in: CommandIn{Type: "lock"}})
 
+	testkit.Settings(t, s, func(n *site.Settings) { n.Outside.SurveyApps = true })
+	add("POST /api/v1/projects/{project}/survey-apps", example{path: p + "/survey-apps", in: SurveyAppNew{Person: karim, Name: "Red phone"}})
+	app := store.SurveyApp{ID: id.New(), Project: w.project, Account: karim, Name: "Blue phone", Username: "karim-2222", Secret: []byte("x"), CreatedAt: 1}
+	w.tx(func(t *store.Tx) error { return t.CreateSurveyApp(app) })
+	add("DELETE /api/v1/survey-apps/{app}", example{path: "/api/v1/survey-apps/" + app.ID})
+
 	role := func(name string) string {
 		x := store.Role{ID: id.New(), Scope: "project", Name: name, Caps: []authz.Cap{authz.ProjectRead, authz.FormRead}, CreatedAt: 1}
 		w.tx(func(t *store.Tx) error { return t.PutRole(x) })
@@ -163,11 +171,33 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/projects/{project}/messages/{message}", example{path: p + "/messages/" + note.ID})
 
 	w.formExamples(me, p)
+	w.linkExamples(me)
 	w.listExamples(p)
 	w.recordExamples()
 	w.liveExamples(me, p)
 	w.backupExamples()
+	w.hookExamples(p)
 	return w
+}
+
+func (w *everything) hookExamples(p string) {
+	const one = "POST /api/v1/hooks/{hook}"
+	in := HookNew{Name: "Office", URL: "https://8.8.8.8/in", Events: []string{"record.received"}, Answers: "all"}
+	w.examples["POST /api/v1/projects/{project}/hooks"] = example{path: p + "/hooks", in: in}
+	w.examples["PUT /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project)), in: HookIn{HookNew: in}}
+	w.examples["DELETE /api/v1/hooks/{hook}"] = example{path: hookAt(w.addHook(w.project))}
+	for _, what := range []string{"/pause", "/secret", "/test"} {
+		w.examples[one+what] = example{path: hookAt(w.addHook(w.project)) + what}
+	}
+	paused := w.addHook(w.project)
+	paused.Status = store.HookPaused
+	w.tx(func(t *store.Tx) error { return t.SetHookState(paused) })
+	w.examples[one+"/resume"] = example{path: hookAt(paused) + "/resume"}
+	sent := w.addHook(w.project)
+	w.examples[one+"/messages/{message}/again"] = example{path: hookAt(sent) + "/messages/" + w.addHookMessage(sent, store.MessageDone, "") + "/again"}
+	failed := w.addHook(w.project)
+	w.addHookMessage(failed, store.MessageFailed, "")
+	w.examples[one+"/messages/again"] = example{path: hookAt(failed) + "/messages/again"}
 }
 
 func (w *everything) backupExamples() {
@@ -224,6 +254,42 @@ func (w *everything) formExamples(me store.Account, p string) {
 	w.examples["PUT /api/v1/forms/{form}/people"] = example{path: open + "/people", in: FormPeopleIn{Access: "listed", People: []string{w.karim.Account}}}
 }
 
+func (w *everything) linkExamples(me store.Account) {
+	b := w.signIn(me)
+	l := store.List{ID: id.New(), Project: w.project, Name: "guests", Title: "Guests", Properties: []string{}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
+	w.tx(func(t *store.Tx) error {
+		return errors.Join(t.CreateList(l), t.SaveEntities(l, []store.EntityWrite{{
+			Row:  store.Entity{ID: id.New(), Label: "Rina", Version: 1, Data: map[string]string{}, CreatedAt: 1, UpdatedAt: 1},
+			Step: store.EntityVersion{Action: "create", Source: "person", At: 1},
+		}}))
+	})
+	links := "/api/v1/forms/" + w.form.ID + "/links"
+	made := func(mode string) PublicLinkOut {
+		st := linkSettings(mode)
+		if mode == "person" {
+			st.List = l.ID
+		}
+		var out PublicLinkOut
+		b.ok("POST", links, PublicLinkNew{Name: "A link", Settings: st}, &out)
+		return out
+	}
+	person := func() (at string) {
+		one := made("person")
+		at = "/api/v1/links/" + one.ID + "/people"
+		var ps PublicLinkPeople
+		b.ok("POST", at, nil, nil)
+		b.ok("GET", at, nil, &ps)
+		w.tx(func(t *store.Tx) error { return t.AnswerLinkPerson(ps.People[0].ID, id.New(), 1) })
+		return at + "/" + ps.People[0].ID
+	}
+	w.examples["POST /api/v1/forms/{form}/links"] = example{path: links, in: PublicLinkNew{Name: "Another", Settings: linkSettings("open")}}
+	w.examples["PUT /api/v1/links/{link}"] = example{path: "/api/v1/links/" + made("open").ID, in: PublicLinkIn{Name: "Other name", Settings: linkSettings("open")}}
+	w.examples["POST /api/v1/links/{link}/status"] = example{path: "/api/v1/links/" + made("open").ID + "/status", in: PublicLinkStatusIn{"paused"}}
+	w.examples["POST /api/v1/links/{link}/people"] = example{path: "/api/v1/links/" + made("person").ID + "/people"}
+	w.examples["POST /api/v1/links/{link}/people/{person}/again"] = example{path: person() + "/again"}
+	w.examples["POST /api/v1/links/{link}/people/{person}/renew"] = example{path: person() + "/renew"}
+}
+
 func (w *everything) listExamples(p string) {
 	list := func() (path string, l store.List) {
 		l = store.List{ID: id.New(), Project: w.project, Name: "l" + id.New(), Title: "L", Properties: []string{"village", "size"}, Settings: json.RawMessage(`{}`), CreatedAt: 1}
@@ -248,7 +314,7 @@ func (w *everything) listExamples(p string) {
 	w.examples["PUT /api/v1/lists/{list}"] = example{path: at, in: ListIn{Title: "Homes", Settings: store.ListSettings{Access: "all", Conflicts: "newest"}}}
 	w.examples["POST /api/v1/lists/{list}/properties"] = example{path: at + "/properties", in: ListPropertiesIn{[]string{"phone"}}}
 	w.examples["DELETE /api/v1/lists/{list}/properties/{property}"] = example{path: at + "/properties/size"}
-	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New"}}
+	w.examples["POST /api/v1/lists/{list}/rows"] = example{path: at + "/rows", in: ListRowNew{Label: "New", Data: map[string]string{"village": "Hat"}}}
 	w.examples["PATCH /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{}), in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["POST /api/v1/lists/{list}/rows/{row}/settle"] = example{path: at + "/rows/" + row(store.Entity{Conflict: true}) + "/settle", in: ListRowIn{Version: 1, Label: &label}}
 	w.examples["DELETE /api/v1/lists/{list}/rows/{row}"] = example{path: at + "/rows/" + row(store.Entity{})}

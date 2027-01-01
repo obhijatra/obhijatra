@@ -5,6 +5,33 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: work that starts from a row of a shared list
+
+Somebody who visits the same households again begins with the household, not with the form ([0021](decisions/0021-work-from-a-row.md)).
+
+**New**
+
+- On the page of a household, or of any other entry of a list, the collection app in the browser offers the forms that ask for an entry of this list. A press starts the form with the household already chosen; it can still be changed. Nobody has to set anything up: the app reads it from the form. A column "forms" in the list can say which forms go with which entry.
+- If the form would not offer the household at the start, for example because its choices wait for an earlier answer, the app says so in a sentence and does not start a form in which the choice is missing. If the office has taken the household away meanwhile, it says that.
+- The drafts and finished records about the entry that are on the device stand on the same page.
+- The page of a list shows up to three columns beside the name (two on a phone), in the order of the name, of a column or of the last change, with a filter for one value and with groups. The choice is kept on the device for each list. With 20,000 entries on a processor six times slower, opening the list took about half a second, a search up to 0.3 and another order 1.0.
+- A list can give an entry to the person it is assigned to and, at the same time, to everybody whose team or area stands in a column. That column can hold several values with spaces between them. A change reaches the devices, and an entry that is no longer for somebody leaves theirs.
+- The guide for forms explains how this is used.
+
+**Corrected on the way**
+
+- With keyboards that put words together, as those of most phones do, a press right after typing in a search was lost. All searches of the website and the collection app now count such letters at once, and those of the collection app answer to every letter.
+- For a team or village whose name begins with a common word, the server read the whole list for every page that it sent to a phone. Such a page now takes about 10 thousandths of a second instead of 300 to 400 (100,000 entries).
+- The collection app tells two records apart by their form and their ID wherever it looks for what the office has said: forms that make the ID from an answer can give two records the same one.
+
+**Open**
+
+- The Android app gets the right entries, but has neither the forms on the page of an entry nor the columns, order, filter and groups of a list.
+- A list can be grouped by one column, not by one inside another.
+- Somebody who belongs to two teams needs a value of their own in the list, or has to be given the entries by name. The page of the rules says so.
+- Several values in the column make an import slower: for 100,000 entries 27 to 29 seconds instead of 14 to 16 on SQLite, and 12 instead of 8 on PostgreSQL.
+- The Bangla wording is a draft. The speed was measured with a slowed-down browser on a computer, and nobody has tried the search with the keyboard of a real phone.
+
 ## 1 January 2027: e-mail from the server, for whoever wants it
 
 The server works without e-mail as before. Whoever has a mail server can now let the links for passwords go by e-mail.
@@ -16,7 +43,7 @@ The server works without e-mail as before. Whoever has a mail server can now let
 - **Invitations by e-mail:** the link with which somebody chooses a password can be sent in that person's language. It stays on the page to be copied, also when the mail server says no.
 - **Forgotten password:** people get a link by themselves, at most three messages an hour. The page never says who has an account, the second step stays on, and the old password works until a new one is chosen.
 - **Word of every changed password** goes to the person by e-mail.
-- **An old password can be ended at once** when a link for a new one is made. The person is signed out of the website everywhere; their devices stay connected. The letter says so, and the link works for 7 days.
+- **An old password can be ended at once** when a link for a new one is made. The person is signed out of the website everywhere and their keys for programs end; their devices stay connected. The letter says so, and the link works for 7 days.
 - Why it is as it is: [0020](decisions/0020-e-mail.md).
 
 **Open**
@@ -26,6 +53,48 @@ The server works without e-mail as before. Whoever has a mail server can now let
 - Messages that wait for another try are lost when the server restarts, and the server does not notice a message that comes back later.
 - Links are sent to one person at a time.
 - Signing in at the mail server through a provider's web page (OAuth) is not offered.
+
+## 1 January 2027: forms by link, other survey apps, and other programs
+
+**Built**
+
+- **Forms by link.** A form can be answered without an account, by a link or a QR code: by anyone, once from each browser, or with a link of their own for each person in a shared list. A link can have a beginning and an end, a highest number of records, a limit for each network address, and a small sum that keeps simple programs out without asking another company. First answers and the language can stand in the address. After sending there is a text of one's own and a page to go on to. The page fits into a frame on another website.
+- **Without a connection.** A form that was opened once opens again, unfinished answers wait in the browser, and finished ones are encrypted and sent as soon as the page is open and the server can be reached. For sensitive questions and shared computers the office can switch that off.
+- **Links in the office**: give out, change, pause and end them; see how many records came; make links for a whole list of people and take them along as a spreadsheet; see who has answered.
+- **Other survey apps.** ODK Collect and others that speak OpenRosa can fetch the forms of a project and send records, each phone with a password of its own. Nobody gets in that way until an administrator allows it. What is weaker is in [`security/limits.md`](security/limits.md).
+- **Keys for other programs**, with an end and with only the rights that somebody ticks, and a description of every request in the format OpenAPI, which the server makes from its own code ([`api.md`](api.md)).
+- **Webhooks**: a project tells another program when a record comes in, is corrected, reviewed, deleted or brought back. Messages are signed, wait when the other side cannot be reached, and are tried again with growing pauses. The website shows each message and what was answered. Addresses inside the office's own network are refused unless an administrator has named them. After a backup was put back, webhooks wait until somebody has looked at them.
+
+**How it is checked**
+
+- The server's tests run on SQLite and on PostgreSQL. Among them: a stand-in for ODK Collect, written from what that app is known to send; every request that the description names, compared with what the server really answers; and names that lead to another address between two looks.
+- 39 tests open public forms in a browser, and 48 use the pages of the office, in Chromium, Firefox and WebKit. They cut the connection in the middle of a file, lose the answer of the server, open two tabs, and change the same link from two places. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it, and another session checked each finding.
+
+- The first reviews confirmed 58 faults, about 20 of them serious. Among them: on a phone without free space the page could not open a form or lost answers; a limit for each network address shut out a whole school behind one address; files that were sent without a record could fill the server's disk; a form made for another server sent its records there; a deleted row of a list still opened its personal link; and "Delete" did not stop what was on its way.
+- A second look at the corrected version confirmed 17 smaller ones. Among them: answers that only the open page still held counted as sent when the page was closed too early; two shared lists under one file name got mixed up in ODK Collect; and a webhook that somebody had put right still waited for up to a day.
+- While these were corrected, one more was found in the pages of the office: a date that nobody can read, such as "the day after", was saved as no date at all. Now it has to be corrected first. The form builder saves by itself, so there the field only says what is wrong.
+- A last look at these corrections confirmed 7 more, none of them serious. Among them: files without a record could fill the disk over several days, because one that was sent again was not counted again; and a look at the link that came late could take an open form from the screen.
+- After the first round of tests in Firefox and WebKit one more look confirmed 6, half of them of medium weight. Among them: the bound on files without a record could itself be used by a single stranger to block the files of a link; and such a file that was sent again stayed longer on the disk than it was counted.
+- A look at those corrections confirmed 7 again, one of them serious: with the new bound, many people behind one address who sent photographs at the same moment could have blocked one another for a day on a small disk. The first correction was too weak: whoever began and never finished could still hold up the others, and one stranger a whole class. The division was made anew. Now one address never takes the room of another one, the page says how much a record still brings, and files of which nothing more comes for two hours make way where there is no room. A made-up crowd with people who leave half-way and strangers who fill everything gets through in each of 300 rounds.
+- A look at the new division confirmed 4 more, none of them serious: behind a slow line people who were still sending could push out one another's files; the page gave up when that happened three times; an address could keep more than its share when the disk filled up meanwhile; and on a nearly full disk old files made way only after a day. The page now says to which record a file belongs, and its files stay for as long as more of it comes. Sixty made-up people with ten photographs each on one slow line get through in little more than the time that the line needs, though that is four to eight hours. A check of this confirmed 4 rarer cases, all on a disk that other things fill up within hours: one address could then still take or keep more than half of what was left, and a record could push out its own files. Now the room of the moment counts as well, and what an address has beyond its share makes way for others. The two looks after that found 7 small things, all about a disk that is already full, three of them sentences that promised too much; they are corrected as well.
+- When this part was joined with the core features below, a look at how the two meet found 2 more faults. A list that a program saved with its key told it the names of people whom it may not see. And where a form makes the ID of a record from an answer, the server refused what came by a link. By a link the form's own rule about the ID is now left out, and every record has a random one. The first correction kept the form's own ID, and another look showed why that is no good: a stranger could have taken the ID of somebody who had not answered yet.
+- A round of checks on GitHub found an older fault by chance. Windows lets nobody open a file in the moment in which the server removes it, and a backup that met such a file called it damaged. It now looks once more at the end.
+- WebKit, the engine of Safari, showed three faults of the pages: a long choice in a list made the page wider than a phone when letters are large; a label that the keyboard had opened covered the button above it; and the rows of a short list moved a little just after a jump to them, so that a quick press hit the row beside it.
+
+**Open**
+
+- **Not tried with the real ODK Collect app**, nor with any other app that speaks OpenRosa.
+- No webhook has been sent to a program on the internet yet, only to programs that the tests start.
+- Choices that come from a file or a shared list cannot be sent along with an address yet, such as the village where a poster hangs.
+- After sending, people press a button to go on to the page that the office has named; nobody is sent there by itself.
+- Webhooks cannot put their own text around the record, and the server sends no e-mail when one fails; the website shows it.
+- Programs read records through the API or through files; there is no ready connection for spreadsheets and dashboards that want OData.
+- A closed page sends nothing. Answers that wait go out when somebody opens the link again.
+- The Bangla wording is a draft.
 
 ## 1 January 2027: the core features of the browser app and the server, gone through one by one
 
@@ -80,7 +149,7 @@ Each of the 176 core features that had no proof on the website, in the browser a
 
 **Open**
 
-- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, work that starts from a row of a shared list, a view of a shared list with its columns, and limits for what a public link may see.
+- Missing, and large: a link between an office server and a cloud server, answers sent before their photos, and limits for what a public link may see.
 - Missing, and small: "everything only over Wi-Fi", settings for the end page of a form, other ways of updating the forms on a device, the operator `|` between two sets of fields, and a test whether a line crosses itself.
 - Nobody has tried a real screen reader, a real iPhone, a really old browser, a Raspberry Pi, or a phone with the certificate of an office server.
 - The form builder does not offer the two new kinds of number keys; choices shown as a table have no buttons for sound and video; and three or four columns on a phone leave so little room that long words break in the middle.
@@ -220,6 +289,8 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - **Joining.** With a QR code, a photo of one, a link or a code that is typed. The app checks that it talks to the right server before it hands the code over. Several people can use one phone, each with a PIN and an encrypted store of their own. Nobody can leave a server while finished records wait.
 - **Filling in.** Text, numbers, dates and times, one choice or several (also from long lists with a search), rankings, scales, places, photos, files, bar and QR codes, signatures, groups and repeats. Conditions, calculations and rules of the form, in every language that the form has. Drafts save themselves, and are there again after the app was closed or has died.
 - **Sending.** By itself as soon as the connection is good, also in the background and while the app is locked, or at the press of a button. A large file goes on where it stopped, and can wait for Wi-Fi. A record counts as sent only when the server has confirmed it.
+- **An office without internet.** The app also reaches a server that has made its certificate itself (`--office`), and nobody has to install a certificate on the phone for it: what the server says about itself is signed, and the QR code tells whose signature counts ([decision 07](../android/docs/decisions/07-a-server-with-its-own-certificate.md)). Whoever stands in between gets neither the code nor a record. When the server moves to an address that it has announced, the phones find it there, also with a new certificate.
+- **A code from somebody else.** Anybody can make a code and say that his server is yours. When a server has another key than the one this phone knows, the app sends nothing and asks the person first. Without that question a false server could sign for records that never arrived, and the phone would delete them.
 - **After that.** Corrections that the office asks for, finished records to look at, messages, shared lists, settings, and the office's orders to lock, to send again and to wipe.
 - English and Bangla, light and dark, letters up to twice the size.
 
@@ -228,7 +299,7 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - Every change runs the tests of the app on GitHub. Most of them use a made-up phone and a made-up server, whose connection breaks and whose clock turns as a test needs it.
 - 251 small stories about filling in forms, the same as for the browser (`conformance/`), run with two versions of JavaRosa, the form engine, and on virtual phones with Android 10 and Android 17.
 - On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
-- `tracker/features.json` names the tests for each of the 159 features that count as passing on Android. The other 415 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
+- `tracker/features.json` names the tests for each of the 182 features that count as passing on Android. The other 392 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
 
 **Found by separate reviews, and corrected**
 
@@ -248,7 +319,6 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - *Notifications.* Whoever does not open the app does not hear of a message or a correction.
 - *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.
 - *Live sessions.* People take part in them with the browser of the phone.
-- *An office without internet whose server has made its certificate itself.* The app accepts only certificates that Android accepts by itself, also when somebody has installed another one on the phone. It cannot reach such a server yet.
 
 **Not tried**
 

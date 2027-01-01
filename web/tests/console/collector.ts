@@ -243,7 +243,7 @@ export class Collector {
     /** The names of the households that are on the phone. */
     async households(): Promise<string[]> {
         const list = await this.work(() => this.field.engine.vault.rows.list(this.at.list));
-        return list.find('').map((row) => row.label);
+        return list.names().map((row) => row.label);
     }
 
     /** What the office asks this person to correct. */

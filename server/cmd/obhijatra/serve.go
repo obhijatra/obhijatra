@@ -26,10 +26,12 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/hooks"
 	"github.com/obhijatra/obhijatra/server/internal/httpapi"
 	"github.com/obhijatra/obhijatra/server/internal/live"
 	"github.com/obhijatra/obhijatra/server/internal/logfile"
 	"github.com/obhijatra/obhijatra/server/internal/office"
+	"github.com/obhijatra/obhijatra/server/internal/openrosa"
 	"github.com/obhijatra/obhijatra/server/internal/ops"
 	"github.com/obhijatra/obhijatra/server/internal/osp"
 	"github.com/obhijatra/obhijatra/server/internal/people"
@@ -286,6 +288,10 @@ func serve(ctx context.Context, args []string) (err error) {
 	if err := devices.Start(ctx); err != nil {
 		return err
 	}
+	apps, err := openrosa.New(s, data.New(s))
+	if err != nil {
+		return err
+	}
 	audience := live.New(s)
 	audience.Most = o.crowd
 	backups := backup.New(s)
@@ -299,7 +305,7 @@ func serve(ctx context.Context, args []string) (err error) {
 		return err
 	}
 	stopMail := func() {}
-	h := buildHandler(s, devices, audience, func(api *httpapi.API) {
+	h := buildHandler(s, devices, apps, audience, func(api *httpapi.API) {
 		stopMail = api.Mail.Stop
 		api.Backups, api.Chores, api.TrustProxy, api.Proxies = backups, chores, o.proxy, o.proxies
 		if w.office != nil {
@@ -322,6 +328,7 @@ func serve(ctx context.Context, args []string) (err error) {
 	var cleaning sync.WaitGroup
 	cleaning.Go(func() { chores.Run(ctx) })
 	cleaning.Go(func() { backups.Run(ctx) })
+	cleaning.Go(func() { hooks.New(s).Run(ctx) })
 	cleaning.Go(func() {
 		for {
 			note.Worries(worries(ctx, s))
@@ -497,11 +504,13 @@ func (w *web) run(ctx context.Context, h http.Handler, ready func(address string
 }
 
 // buildHandler joins the parts of the server.
-func buildHandler(s *site.Site, devices *osp.Server, audience *live.Service, with func(*httpapi.API)) http.Handler {
+func buildHandler(s *site.Site, devices *osp.Server, apps *openrosa.Server, audience *live.Service, with func(*httpapi.API)) http.Handler {
 	api := httpapi.NewWith(s, audience)
 	with(api)
-	devices.TrustProxy, audience.TrustProxy = api.TrustProxy, api.TrustProxy
-	return api.Handler(map[string]http.Handler{"/osp/": devices, "/live/v1/": audience.Handler()})
+	devices.TrustProxy, apps.TrustProxy, audience.TrustProxy = api.TrustProxy, api.TrustProxy, api.TrustProxy
+	return api.Handler(map[string]http.Handler{
+		"/osp/": devices, openrosa.Path + "/": apps, "/live/v1/": audience.Handler(), "/public/v1/": api.Links.Handler(),
+	})
 }
 
 func announceSetup(ctx context.Context, s *site.Site) error {

@@ -12,7 +12,8 @@ export function languageFor(languages: readonly string[], first: string): string
     return languages.find((l) => l === locale.value || l.endsWith(`(${locale.value})`)) ?? first;
 }
 
-function textIn(text: Record<string, string> | undefined, schema: Schema): string {
+/** A wording in the language that suits the reader, or in the form's own. */
+export function textIn(text: Record<string, string> | undefined, schema: Schema): string {
     const all = text ?? {};
     const own = all[languageFor(schema.languages, schema.default_language)];
     return (own || all[schema.default_language] || Object.values(all).find(Boolean)) ?? '';
@@ -29,6 +30,17 @@ export const questionsIn = (schema: Schema | null): Field[] =>
     (schema?.fields ?? []).filter(
         (x) => x.kind === 'value' && !x.meta && x.control && x.control !== 'trigger' && !x.read_only,
     );
+
+/**
+ * Those that can have an answer before anybody has begun: a group that repeats has no place for one before somebody
+ * adds an entry, and a file is no answer that one can write down.
+ */
+export function questionsOnce(schema: Schema | null): Field[] {
+    const repeats = (schema?.fields ?? []).filter((x) => x.kind === 'repeat').map((x) => `${x.path}/`);
+    return questionsIn(schema).filter(
+        (x) => x.control !== 'upload' && !repeats.some((r) => x.path.startsWith(r)),
+    );
+}
 
 export interface Changed {
     level: 'danger' | 'warn' | 'safe';

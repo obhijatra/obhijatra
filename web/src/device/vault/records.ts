@@ -71,6 +71,8 @@ export interface RecordSummary {
     mayCorrect: boolean;
     /** True if forget() deletes it from this device, with all others of its group. */
     mayForget: boolean;
+    /** The IDs that its answers name: among them are the rows of lists that it is about. */
+    about: string[];
 }
 
 /** A record that the office asks to correct and whose newest revision has no copy on this device. */
@@ -112,6 +114,8 @@ export interface Head {
     replaces: string;
     /** The rows of lists that this record and its earlier revisions make or change. */
     rows?: string[];
+    /** See RecordSummary; namedIn finds them. */
+    about?: string[];
 }
 
 interface Body {
@@ -152,24 +156,27 @@ interface Told {
     elsewhere: boolean;
 }
 
+/** Two forms can give their records the same ID: to the server these are two records. */
+const inForm = ({ form, instance }: { form: string; instance: string }): string => `${form} ${instance}`;
+
 /**
  * Finds the item of each record. It names one revision, and it tells about all of them: revisions
  * that corrected each other here are one record on the server.
  */
 function tell(rows: RecordRow[], items: Item[], past: PastRow[]): Map<string, Told> {
-    const wasHere = new Set(past.map((p) => p.instance));
-    const byInstance = new Map(items.map((i) => [i.instance, i]));
+    const wasHere = new Set(past.map(inForm));
+    const byInstance = new Map(items.map((i) => [inForm(i), i]));
     const byId = new Map(items.map((i) => [i.id, i]));
     const groups = new Map<string, RecordRow[]>();
     for (const row of rows) groups.set(row.group, [...(groups.get(row.group) ?? []), row]);
     const out = new Map<string, Told>();
     for (const group of groups.values()) {
-        const ofGroup = group.map((r) => byInstance.get(r.instance) ?? byId.get(r.item)).find((i) => i);
+        const ofGroup = group.map((r) => byInstance.get(inForm(r)) ?? byId.get(r.item)).find((i) => i);
         const newest = group.filter((r) => r.state === 'sent').sort((a, b) => b.finalAt - a.finalAt)[0];
         for (const row of group) {
-            const item = byInstance.get(row.instance) ?? byId.get(row.item) ?? ofGroup;
+            const item = byInstance.get(inForm(row)) ?? byId.get(row.item) ?? ofGroup;
             if (!item) continue;
-            const elsewhere = !wasHere.has(item.instance) && !group.some((r) => r.instance === item.instance);
+            const elsewhere = !wasHere.has(inForm(item)) && !group.some((r) => r.instance === item.instance);
             const about = item.instance === row.instance || (elsewhere && row === newest);
             out.set(row.id, { item, about, elsewhere: elsewhere && about });
         }
@@ -196,6 +203,15 @@ export function isOlder(version: string, least: string): boolean {
     const [a, b] = [version, least].map((v) => (v.match(/\d+/g) ?? []).map(Number)) as [number[], number[]];
     const at = b.findIndex((n, i) => n !== (a[i] ?? 0));
     return at !== -1 && (a[at] ?? 0) < (b[at] as number);
+}
+
+/**
+ * The IDs that a record names, its own among them. Rows of lists have such IDs, and forms answer with them. Of a
+ * record that names rows by the hundred, the first are enough.
+ */
+export function namedIn(xml: string): string[] {
+    const ids = xml.toLowerCase().match(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g);
+    return [...new Set(ids)].slice(0, 200);
 }
 
 export class Records {
@@ -229,7 +245,7 @@ export class Records {
         if (form) await this.library.sealing(form);
         const now = this.c.env.now();
         const { rows = [] } = old ? await this.head(old) : {};
-        const head: Head = { title: d.title, replaces: old?.instance ?? '', rows };
+        const head: Head = { title: d.title, replaces: old?.instance ?? '', rows, about: namedIn(d.xml) };
         const row: RecordRow = {
             id,
             state: 'draft',
@@ -281,7 +297,11 @@ export class Records {
      */
     async save(id: string, a: Answers, gone: string[] = []): Promise<void> {
         const row = await this.draft(id);
-        const box = await this.lockHead(id, { ...(await this.head(row)), title: a.title });
+        const box = await this.lockHead(id, {
+            ...(await this.head(row)),
+            title: a.title,
+            about: namedIn(a.xml),
+        });
         const body = await this.lockBody(id, a);
         await this.c.db.write(['records', 'bodies', 'files', 'chunks'], async (tx) => {
             const now = await tx.objectStore('records').get(id);
@@ -371,10 +391,11 @@ export class Records {
             const rows = await records.getAll();
             const past = await tx.objectStore('past').getAll();
             const told = tell(rows, items, past);
-            const byInstance = new Map(items.map((i) => [i.instance, i.id]));
+            const byInstance = new Map(items.map((i) => [inForm(i), i.id]));
             const groups = new Map<string, string>();
-            for (const { group, instance } of past) {
-                if (byInstance.has(instance)) groups.set(group, byInstance.get(instance)!);
+            for (const row of past) {
+                const item = byInstance.get(inForm(row));
+                if (item !== undefined) groups.set(row.group, item);
             }
             for (const row of rows.filter((r) => r.state !== 'draft')) {
                 const { item, about, elsewhere } = told.get(row.id) ?? {};
@@ -393,13 +414,17 @@ export class Records {
                 const item = groups.get(row.group) ?? row.item;
                 // Nothing will be said about a record that the server does not have any more.
                 if (!known.has(item) && isGone({ ...row, item }, pull))
-                    await tx.objectStore('past').delete(row.instance);
+                    await tx.objectStore('past').delete([row.form, row.instance]);
                 else if (item !== row.item) await tx.objectStore('past').put({ ...row, item });
             }
             // A record may be deleted here before its changes have been dealt with.
+            const named = new Map<string, string[]>();
+            for (const i of items) named.set(i.instance, [...(named.get(i.instance) ?? []), i.id]);
             for (const row of await tx.objectStore('changes').getAll()) {
-                const named = [row.instance, ...(row.later ?? [])].find((i) => byInstance.has(i)) ?? '';
-                const item = byInstance.get(named) ?? groups.get(row.group) ?? row.item;
+                const of = [row.instance, ...(row.later ?? [])].map((i) => named.get(i)).find((ids) => ids);
+                const ofGroup = groups.get(row.group) ?? '';
+                // A change does not know its form, but its record does.
+                const item = of?.includes(ofGroup) ? ofGroup : (of?.[0] ?? (ofGroup || row.item));
                 if (item !== row.item) await tx.objectStore('changes').put({ ...row, item });
             }
         });
@@ -543,11 +568,11 @@ export class Records {
     async farRequests(): Promise<FarRequest[]> {
         const a = await this.around();
         const here = new Set([...a.items.values()].filter((t) => t.about).map((t) => t.item.id));
+        const past = new Map(a.past.map((p) => [inForm(p), p]));
         const out: FarRequest[] = [];
         for (const { id, instance, state, form, note } of a.told) {
             if (state !== toCorrect || here.has(id)) continue;
-            // Two forms can give their records the same ID (nameOf, below).
-            const was = a.past.find((p) => p.instance === instance && (!p.item || p.item === id));
+            const was = past.get(inForm({ form, instance }));
             // It is being corrected already, or the correction is on its way.
             const made = was
                 ? madeOf(a, was)
@@ -582,8 +607,8 @@ export class Records {
             sent.set(group, (sent.get(group) ?? 0) + 1);
         }
         // The server has heard of it and names another one of the same record: this one does not count (any more).
-        const groupOf = new Map([...rows, ...past].map((x) => [x.instance, x.group]));
-        const named = new Map(reviews.map((i) => [groupOf.get(i.instance), i.instance]));
+        const groupOf = new Map([...rows, ...past].map((x) => [inForm(x), x.group]));
+        const named = new Map(reviews.map((i) => [groupOf.get(inForm(i)), i.instance]));
         const notes = new Map<string, PastRow[]>();
         for (const p of past) {
             const other = named.get(p.group);
@@ -640,8 +665,8 @@ async function dropOne(tx: Transaction<VaultSchema, VaultStore, 'readwrite'>, id
 }
 
 const pastOf = (row: RecordRow): PastRow => {
-    const { instance, group, item, finalAt, sentAt, status, receivedIn } = row;
-    return { instance, group, item, finalAt, sentAt, status, receivedIn };
+    const { instance, form, group, item, finalAt, sentAt, status, receivedIn } = row;
+    return { instance, form, group, item, finalAt, sentAt, status, receivedIn };
 };
 
 /**
@@ -705,5 +730,6 @@ function summarise(row: RecordRow, head: Head | null, p: PackageRow | undefined,
         gone: lost,
         mayCorrect: allowed && !open && !elsewhere && !lost && (state === 'waiting' || state === 'sent'),
         mayForget: !a.needed.has(row.group),
+        about: head?.about ?? [],
     };
 }

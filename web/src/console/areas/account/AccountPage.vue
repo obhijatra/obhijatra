@@ -13,6 +13,7 @@ import PageSection from '../../parts/PageSection.vue';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { enter, languages, person } from '../../session';
 import { t } from '../../words';
+import MyKeys from '../programs/MyKeys.vue';
 import MyBrowsers from './MyBrowsers.vue';
 import MyDevices from './MyDevices.vue';
 import MyPassword from './MyPassword.vue';
@@ -57,5 +58,6 @@ const form = useSubmit(
     <PageSection :heading="t('password')" :text="t('password_change_text')"><MyPassword /></PageSection>
     <PageSection :heading="t('second_step')" :text="t('second_step_text')"><MySecondStep /></PageSection>
     <PageSection :heading="t('my_devices')" :text="t('my_devices_text')"><MyDevices /></PageSection>
+    <MyKeys />
     <PageSection :heading="t('browsers')" :text="t('browsers_text')"><MyBrowsers /></PageSection>
 </template>

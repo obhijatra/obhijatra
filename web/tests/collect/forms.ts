@@ -115,3 +115,30 @@ export const pumpForm = `<?xml version="1.0"?>
         <input ref="/data/place"><label>Where is it?</label></input>
     </h:body>
 </h:html>`;
+
+/**
+ * A form for homes that asks for one of the list, and after that for what was said there. With a filter for the list, or a
+ * condition for the question, it asks for the village first.
+ */
+export const homeForm = (id: string, filter = '', relevant = '') => `<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"
+    xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms">
+    <h:head><h:title>${id}</h:title><model>
+        <instance><data id="${id}" version="1"><village/><home/><said/>
+            <meta><instanceID/><instanceName/></meta></data></instance>
+        <instance id="homes" src="jr://file-csv/homes.csv"/>
+        <bind nodeset="/data/village" type="string"/>
+        <bind nodeset="/data/home" type="string" required="true()" ${relevant && `relevant="${relevant}"`}/>
+        <bind nodeset="/data/said" type="string"/>
+        <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+        <bind nodeset="/data/meta/instanceName" type="string"
+            calculate=" instance('homes')/root/item[name = /data/home ]/label "/>
+    </model></h:head>
+    <h:body>
+        ${(filter || relevant) && '<input ref="/data/village"><label>Village</label></input>'}
+        <select1 ref="/data/home"><label>Which home?</label>
+            <itemset nodeset="instance('homes')/root/item${filter}"><value ref="name"/><label ref="label"/></itemset>
+        </select1>
+        <input ref="/data/said"><label>What was said?</label></input>
+    </h:body>
+</h:html>`;

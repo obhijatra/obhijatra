@@ -56,7 +56,7 @@ const isHere = ({ node }: OutlineItem) => {
 
 <template>
     <BottomSheet v-model:open="open" :title="t('contents')">
-        <SearchField v-if="items.length > 20" v-model="query" :wait="150" :label="t('contents_search')" />
+        <SearchField v-if="items.length > 20" v-model="query" :wait="0" :label="t('contents_search')" />
         <p v-if="!listed.length" role="status">{{ common('no_match') }}</p>
         <ul class="fill-contents">
             <li v-for="item in listed.slice(0, drawn)" :key="item.node.id">

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Why a message did not go, for a person who can do something about it. The text is a code; the website has the
@@ -338,8 +339,10 @@ func (c call) repeats(step int, words string) bool {
 		return false
 	}
 	words = strings.ToLower(words)
-	user, _, _ := strings.Cut(strings.ToLower(c.to.User), "@") // some say it without what follows
-	if strings.Contains(words, user) && (step == atLogin || !strings.Contains(strings.ToLower(c.to.From), user)) {
+	user, from := strings.ToLower(c.to.User), strings.ToLower(c.to.From)
+	short, _, _ := strings.Cut(user, "@") // some say it without what follows
+	if strings.Contains(words, user) && (step == atLogin || !strings.Contains(from, user)) ||
+		holdsWord(words, short) && (step == atLogin || !strings.Contains(from, short)) {
 		return true
 	}
 	// As they stand there, and with anything between them that is not a part of a word, as in pass=secret.
@@ -355,6 +358,24 @@ func (c call) repeats(step int, words string) bool {
 			if word = strings.Trim(word, `"'<>()[]:;,.`); len(word) > 3 && strings.Contains(secret, word) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// holdsWord says whether word stands in text by itself: "info" does not stand in "information".
+func holdsWord(text, word string) bool {
+	part := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for at := 0; word != ""; {
+		i := strings.Index(text[at:], word)
+		if i < 0 {
+			break
+		}
+		at += i + len(word)
+		before, _ := utf8.DecodeLastRuneInString(text[:at-len(word)])
+		after, _ := utf8.DecodeRuneInString(text[at:])
+		if !part(before) && !part(after) {
+			return true
 		}
 	}
 	return false

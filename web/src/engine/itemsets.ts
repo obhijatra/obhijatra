@@ -75,6 +75,10 @@ function readSearch(text: string, ref: string): SearchCall | null {
     return { file, conditions: `(${rule}) and ${column} = ${args[5]}` };
 }
 
+/** The name of the file, without `.csv`, that `search(…)` asks; null when it is written in another way. */
+export const fileOfSearch = (text: string, ref: string): string | null =>
+    readSearch(text, ref)?.file.replace(/\.csv$/i, '') ?? null;
+
 function addFile(model: Element, id: string, file: string): void {
     if (childElements(model, 'instance').some((i) => i.getAttribute('id') === id)) return;
     const instance = model.ownerDocument.createElementNS(XFORMS, 'instance');
@@ -196,6 +200,17 @@ function listIn(nodeset: string): Extract<Expression, { kind: 'path' }> | null {
     const list = expression.kind === 'call' ? expression.args[0] : expression;
     if (list?.kind === 'brackets') return listIn(writeExpression(list.inside));
     return list?.kind === 'path' ? list : null;
+}
+
+/** The ID of the list that the choices of a question come from, as in `instance('a')/root/item`. */
+export function instanceOf(nodeset: string): string | null {
+    try {
+        const head = listIn(nodeset)?.head;
+        const isList = head?.kind === 'call' && head.name === 'instance' && head.args.length === 1;
+        return isList ? literal(writeExpression(head.args[0]!)) : null;
+    } catch {
+        return null;
+    }
 }
 
 /** The conditions of a filter that have to hold all together. */

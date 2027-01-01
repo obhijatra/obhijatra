@@ -83,6 +83,8 @@ func rowsGiven(who authz.Principal, l store.List) (none store.RowAccess, err err
 		return store.OwnRows(who.Account), nil
 	case "match":
 		return store.MatchingRows(rules.Property, who.Properties[rules.PersonProperty]), nil
+	case "both":
+		return store.OwnRows(who.Account).Or(store.MatchingRows(rules.Property, who.Properties[rules.PersonProperty])), nil
 	}
 	return none, nil
 }
@@ -124,12 +126,13 @@ func (s Service) RowsForDevice(t *store.Tx, who authz.Principal, keys []string) 
 				Label   string            `json:"label"`
 				Version int64             `json:"version"`
 				Owner   string            `json:"owner"`
+				At      int64             `json:"at"`
 				Data    map[string]string `json:"data"`
-			}{e.List, e.ID, e.Label, e.Version, e.Owner, shown(l, e.Data)}); err != nil {
+			}{e.List, e.ID, e.Label, e.Version, e.Owner, e.UpdatedAt, shown(l, e.Data)}); err != nil {
 				return nil, err
 			}
 		}
-		had, err := t.EverAllowed(may, gone)
+		had, err := t.EverAllowed(l, may, gone)
 		if err != nil {
 			return nil, err
 		}

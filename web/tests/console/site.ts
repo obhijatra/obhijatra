@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { type AddressInfo, connect, createServer, type Server as TcpServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Transform } from 'node:stream';
 import {
     type APIRequestContext,
     type Browser,
@@ -221,6 +222,11 @@ export interface Look {
     scheme?: 'light' | 'dark' | 'light-hc' | 'dark-hc';
     language?: 'en' | 'bn';
     text?: number;
+    /**
+     * The test answers for the server with page.route(). WebKit hands it no request of a page that has a service
+     * worker, so there such a page gets none.
+     */
+    routed?: boolean;
 }
 
 /**
@@ -228,7 +234,7 @@ export interface Look {
  * reads the style sheets again and cannot while the connection is cut. The others are Firefox: when a page
  * is left while its fonts are on their way, about how Pyodide was compiled, about a damaged form that a
  * test hands in, about a damaged record and a cut download, although the page deals with both, and about
- * scripts that it stops fetching when somebody goes to another page.
+ * scripts that it stops fetching when somebody goes to another page. The last is Playwright, see "routed" above.
  */
 const expected = new RegExp(
     [
@@ -240,6 +246,7 @@ const expected = new RegExp(
         'XML Parsing Error',
         'ReadableStream: .Error: invalid tag',
         'Error: pyodide.asm.wasm.gz: TypeError: NetworkError',
+        '^Service Worker registration blocked by Playwright',
     ].join('|'),
 );
 
@@ -249,9 +256,10 @@ const expected = new RegExp(
  */
 export class Line {
     private readonly ends = new Set<Socket>();
-    /** The ends at the server, and where their answers go. */
-    private readonly answers = new Map<Socket, Socket>();
+    /** The answers of the server, and where they go. */
+    private readonly answers = new Map<Transform, Socket>();
     private isCut = false;
+    private isDeaf = false;
     private isMute = false;
 
     private constructor(
@@ -285,17 +293,28 @@ export class Line {
             end.on('close', () => this.ends.delete(end) && other.destroy());
         }
         if (this.isCut) return void near.destroy();
-        near.pipe(far);
-        this.answers.set(far, near);
-        far.on('close', () => this.answers.delete(far));
-        if (this.isMute) far.resume();
-        else far.pipe(near);
+        const back = new Transform({
+            transform: (piece, _, go) => {
+                if (this.isDeaf) setTimeout(() => near.destroy(), 300);
+                else go(null, piece);
+            },
+        });
+        near.pipe(far).pipe(back);
+        this.answers.set(back, near);
+        far.on('close', () => this.answers.delete(back));
+        if (this.isMute) back.resume();
+        else back.pipe(near);
+    }
+
+    /** From now on everything reaches the server, and a connection breaks at its first answer. */
+    deafen(): void {
+        this.isDeaf = true;
     }
 
     /** From now on no answer arrives, while the server still hears everything: so a weak network fades. */
     mute(): void {
         this.isMute = true;
-        for (const [far, near] of this.answers) far.unpipe(near).resume();
+        for (const [back, near] of this.answers) back.unpipe(near).resume();
     }
 
     cut(): void {
@@ -306,7 +325,7 @@ export class Line {
     mend(): void {
         // A connection from which something is missing is of no use any more.
         if (this.isMute) for (const end of this.ends) end.destroy();
-        this.isCut = this.isMute = false;
+        this.isCut = this.isDeaf = this.isMute = false;
     }
 
     close(): void {
@@ -317,7 +336,7 @@ export class Line {
 }
 
 export async function openPage(browser: Browser, site: Server | Line, who: Someone | null, look: Look = {}) {
-    const { size = 'desktop', scheme = 'light', language = 'en', text = 100 } = look;
+    const { size = 'desktop', scheme = 'light', language = 'en', text = 100, routed = false } = look;
     const phone = size === 'phone';
     // Firefox cannot pretend to be a phone, and only Chromium asks before a page reads the clipboard.
     const kind = browser.browserType().name();
@@ -327,6 +346,7 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
         isMobile: phone && kind !== 'firefox',
         hasTouch: phone,
         reducedMotion: 'reduce' as const,
+        serviceWorkers: kind === 'webkit' && routed ? 'block' : 'allow',
         permissions: kind === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],
         extraHTTPHeaders: { 'X-Forwarded-For': address() },
     } satisfies BrowserContextOptions;
@@ -373,18 +393,22 @@ export async function openPage(browser: Browser, site: Server | Line, who: Someo
 
 /**
  * When a test opens another address while a page still fetches something, the browser cuts that off. Firefox lets the
- * page report one of its files in the moment before it is gone, WebKit reports any request, such as the stream of a
- * live session, as an error of the page. That is harmless, but only while the test goes elsewhere. The same words
- * about something of the new page pass as well until it has loaded; the other browsers report those. WebKit says the
- * same of a request to another website that is not allowed, so there only the server's own address passes.
+ * page, or itself for its service worker, report one of its files in the moment before it is gone. WebKit reports any
+ * request, such as the stream of a live session, as an error of the page. That is harmless, but only while the test
+ * goes elsewhere. The same words about something of the new page pass as well until it has loaded; Chromium reports
+ * those. WebKit says the same of a request to another website that is not allowed, so there only the server's own
+ * address passes.
  */
 function cutOffIn(page: Page, kind: string, host: string): (text: string) => boolean {
+    const lost = (t: string) =>
+        /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /.test(t);
     const words = {
         firefox: (t: string) =>
-            /^TypeError: error loading dynamically imported module|^Error: Unable to preload CSS for /.test(
-                t,
-            ),
-        webkit: (t: string) => t.startsWith(`/${host}/`) && t.endsWith(' due to access control checks.'),
+            lost(t) ||
+            (t.startsWith(`[JavaScript Error: "Failed to load ‘http://${host}/assets/`) &&
+                t.includes('. A ServiceWorker intercepted the request')),
+        webkit: (t: string) =>
+            lost(t) || (t.startsWith(`/${host}/`) && t.endsWith(' due to access control checks.')),
     }[kind];
     if (!words) return () => false;
     let leaving = false;

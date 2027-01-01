@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 // @vitest-environment happy-dom
-import { nextTick, reactive, ref } from 'vue';
+import { nextTick, reactive, ref, watch } from 'vue';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import { common, startStrings } from '@/lib/i18n';
@@ -126,6 +126,33 @@ test('searching waits until the person stops typing, and Enter does not wait', a
     expect(got).toHaveBeenLastCalledWith('HH-01');
 });
 
+test('searching counts letters that the keyboard of a phone is still putting together', async () => {
+    vi.useFakeTimers();
+    const got = vi.fn();
+    const model = ref('');
+    watch(model, got, { flush: 'sync' });
+    page = mount(
+        SearchField,
+        reactive({
+            label: 'Search',
+            modelValue: model,
+            'onUpdate:modelValue': (v: string) => (model.value = v),
+        }),
+    );
+    const input = page.one<HTMLInputElement>('input');
+    for (const part of ['b', 'bi', 'bil']) {
+        input.value = part;
+        input.dispatchEvent(new InputEvent('input', { isComposing: true }));
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(model.value).toBe('bil');
+    // Leaving the field ends the word. Nothing is new then, so what was found stays where it is.
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: 'bil' }));
+    input.dispatchEvent(new Event('change'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(got).toHaveBeenCalledOnce();
+});
+
 test('10,000 choices are searched but only a screenful is drawn', async () => {
     const options = Array.from({ length: 10_000 }, (_, i) => ({ value: i, label: `Village ${i}` }));
     const model = ref<number | null>(null);
@@ -173,6 +200,35 @@ test('a typed date is read, and said back in words', async () => {
     expect(got.at(-1)).toBeNull();
     expect(await enter('soon')).toContain(common('date_unclear'));
     expect(input.value).toBe('soon');
+});
+
+test('a day is judged again when its limit moves, and a limit that goes away does no harm', async () => {
+    const got: unknown[] = [];
+    const props = reactive<Record<string, unknown>>({
+        label: 'From',
+        max: '2027-01-05',
+        'onUpdate:modelValue': (v: unknown) => got.push(v),
+    });
+    page = mount(DateField, props);
+    const input = page.one<HTMLInputElement>('input');
+    const wrong = () => page!.all('.ui-field-error').map((e) => e.textContent?.trim())[0];
+    const late = async () => {
+        props.max = '2027-01-05';
+        await type(input, '10/1/2027');
+        input.dispatchEvent(new Event('change'));
+        await nextTick();
+        expect(wrong()).toContain('5 January 2027');
+        // So whoever sends the form knows that what stands here is no day.
+        expect([got.at(-1) ?? null, input.validity.customError]).toEqual([null, true]);
+    };
+    await late();
+    props.max = '2027-01-15';
+    await nextTick();
+    expect([wrong(), got.at(-1), input.validity.customError]).toEqual([undefined, '2027-01-10', false]);
+    await late();
+    props.max = undefined;
+    await nextTick();
+    expect([wrong(), got.at(-1), page.all('input').length]).toEqual([undefined, '2027-01-10', 1]);
 });
 
 test('files of the wrong kind or size are refused in words', async () => {

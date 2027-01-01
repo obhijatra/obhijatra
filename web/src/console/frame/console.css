@@ -140,6 +140,33 @@ form[inert]:not([inert='false']) > :not(.c-form-actions) {
     border-block-start: 1px solid var(--kds-color-divider);
 }
 
+/* Fields beside each other, and below each other where there is no room. */
+.c-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--kds-space-16);
+}
+
+/* With letters twice the size, 11rem is wider than a phone. */
+.c-row > .ui-field {
+    flex: 1;
+    min-inline-size: min(11rem, calc(100% - var(--ui-control) - var(--kds-space-16)));
+}
+
+/* The top of a part that fills the page: what it is, and what can be done with all of it. */
+.c-part-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kds-space-12) var(--kds-space-24);
+}
+
+.c-part-head > :first-child {
+    flex: 1 1 18rem;
+}
+
 /* A notice that belongs right below the page's title. */
 .c-after-head {
     margin-block-end: var(--kds-space-24);
@@ -209,7 +236,8 @@ ol.c-steps {
     display: inline-block;
 }
 
-.c-first-upper::first-letter {
+.c-first-upper::first-letter,
+.c-first-upper-value .ui-stat-value::first-letter {
     text-transform: uppercase;
 }
 

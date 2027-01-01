@@ -59,6 +59,7 @@ async function send() {
                 <SearchField
                     v-if="data.all.length > many || search"
                     v-model="search"
+                    :wait="0"
                     :label="t('records_search')"
                 />
                 <p v-if="search && !found.length" class="ui-muted" role="status">

@@ -20,6 +20,16 @@ CREATE INDEX entities_conflict ON entities (list_id, sort, id) WHERE conflict = 
 CREATE INDEX entities_owner ON entities (list_id, owner_id, sort, id) WHERE owner_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX entities_match ON entities (list_id, match_value, sort, id) WHERE match_value IS NOT NULL AND deleted_at IS NULL;
 
+-- The single values of that property in lists in which it can hold several, as far as it counts
+-- (severalLetters in lists.go).
+CREATE TABLE entity_words (
+  list_id TEXT NOT NULL REFERENCES lists (id),
+  word TEXT NOT NULL,
+  entity TEXT NOT NULL REFERENCES entities (id),
+  PRIMARY KEY (list_id, word, entity)
+);
+CREATE INDEX entity_words_entity ON entity_words (entity);
+
 -- trunk_version is the newest version from the server that the device had seen. It differs from
 -- base_version when a device made several changes one after another without internet.
 ALTER TABLE entity_versions ADD COLUMN action TEXT NOT NULL DEFAULT 'update';

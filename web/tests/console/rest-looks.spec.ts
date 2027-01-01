@@ -205,7 +205,7 @@ const SCENES: Record<string, Scene> = {
     'list-rules': { at: list('/rules') },
     'list-rules-area': {
         at: list('/rules'),
-        act: (page, say) => page.getByRole('radio', { name: say('access_match') }).check(),
+        act: (page, say) => page.getByRole('radio', { name: say('access_both') }).check(),
     },
     devices: { at: devices },
     'device-reader': { who: (t) => t.clerk, at: (t) => `${devices(t)}/${t.rina.phone}` },

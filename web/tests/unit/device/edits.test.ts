@@ -270,7 +270,57 @@ describe('a copy that was deleted', () => {
         expect(await requests(f)).toEqual([]);
     });
 
-    it('is not asked for while its correction is on the way', async () => {
+    // Whichever of the two the server names last: its IDs go by the time at which a record arrived.
+    it.each(['a-record', 'z-record'])(
+        'is not asked for while its correction is on the way (%s)',
+        async (id) => {
+            const f = await Field.ready((s) => void s.addForm('form-1', keeping(1, true)));
+            const first = await f.record();
+            await f.sync();
+            const second = await f.draft({ corrects: first.id });
+            f.world.now += 2 * day;
+            await f.reopen({ unlock: true });
+            await f.sync();
+            expect(await f.states()).toEqual(['draft']);
+            f.server.review(first.instance, 'has_issues', { may_edit: true });
+            await f.sync();
+            expect(await requests(f)).toEqual([]);
+            // A record of another form can have the same ID, where forms make it from an answer.
+            const [device] = f.server.devices.values();
+            const other = {
+                instance: first.instance,
+                form: 'form-2',
+                state: 'has_issues',
+                note: '',
+                revision: 1,
+            };
+            f.server.put('submission', id, { ...other, may_edit: true, lists: 'done' }, device!.account);
+            await f.sync();
+            const ofOther = [{ id, form: 'form-2', sentAt: 0 }];
+            expect(await requests(f)).toMatchObject(ofOther);
+            const notes = await f.do(() =>
+                f.vault.db.read(['past'], (tx) => tx.objectStore('past').getAll()),
+            );
+            expect(notes).toMatchObject([{ form: 'form-1', item: f.server.itemOf(first.instance) }]);
+            // The same without the note about the copy: the correction itself says what it corrects.
+            await f.do(() => f.vault.db.write(['past'], (tx) => tx.objectStore('past').clear()));
+            expect(await requests(f)).toMatchObject(ofOther);
+            await f.do(() => f.vault.db.write(['past'], (tx) => tx.objectStore('past').put(notes[0]!)));
+            // Sent, its copy gone, and nothing heard of it yet.
+            f.server.addForm('form-1', keeping(0, true));
+            await f.sync();
+            f.between(at('GET', '/pull', () => noNetwork));
+            await f.do(() => f.engine.finalise(second.id));
+            await f.sync();
+            expect(await f.states()).toEqual([]);
+            expect(await requests(f)).toMatchObject(ofOther);
+            f.direct();
+            await f.sync();
+            expect(await requests(f)).toMatchObject(ofOther);
+        },
+    );
+
+    it('is asked for again when its correction is given up', async () => {
         const f = await Field.ready((s) => void s.addForm('form-1', keeping(1, true)));
         const first = await f.record();
         await f.sync();
@@ -278,27 +328,11 @@ describe('a copy that was deleted', () => {
         f.world.now += 2 * day;
         await f.reopen({ unlock: true });
         await f.sync();
-        expect(await f.states()).toEqual(['draft']);
         f.server.review(first.instance, 'has_issues', { may_edit: true });
         await f.sync();
         expect(await requests(f)).toEqual([]);
-        // A record of another form can have the same ID, where forms make it from an answer.
-        const [device] = f.server.devices.values();
-        const other = {
-            instance: first.instance,
-            form: 'form-2',
-            state: 'has_issues',
-            note: '',
-            revision: 1,
-        };
-        f.server.put('submission', 'record-o', { ...other, may_edit: true, lists: 'done' }, device!.account);
-        await f.sync();
-        expect(await requests(f)).toMatchObject([{ id: 'record-o', form: 'form-2', sentAt: 0 }]);
-        // The same without the note about the copy: the correction itself says what it corrects.
-        await f.do(() => f.vault.db.write(['past'], (tx) => tx.objectStore('past').clear()));
-        expect(await requests(f)).toMatchObject([{ id: 'record-o', form: 'form-2', sentAt: 0 }]);
         await f.do(() => f.vault.records.discard(second.id));
-        expect(await requests(f)).toHaveLength(2);
+        expect(await requests(f)).toHaveLength(1);
     });
 
     it('leaves no note once the server does not have the record any more', async () => {
@@ -395,5 +429,83 @@ describe('a record that was corrected on another device', () => {
         expect(await f.do(() => f.vault.records.farRequests())).toEqual([]);
         await f.do(() => f.vault.records.forget([id]));
         expect(await f.do(() => f.vault.records.farRequests())).toMatchObject([{ note: 'Which village?' }]);
+    });
+});
+
+// Forms that make the ID of a record from an answer, a name for example, can give two records the same one.
+describe('records of two forms with the same ID', () => {
+    /** Makes a record of another form, and gives it on this device and at the office the ID of this one. */
+    async function twinOf(f: Field, instance: string) {
+        const twin = await f.record({ form: 'form-2' });
+        await f.sync();
+        await f.do(() =>
+            f.vault.db.write(['records'], async (tx) => {
+                const row = (await tx.objectStore('records').get(twin.id))!;
+                await tx.objectStore('records').put({ ...row, instance });
+            }),
+        );
+        f.server.delete('submission', f.server.itemOf(twin.instance));
+        const [device] = f.server.devices.values();
+        // It arrived later, so the server names it after the other one.
+        const says = (state: string, more: object = {}) => {
+            const data = { instance, form: 'form-2', state, note: '', revision: 1, may_edit: false };
+            f.server.put('submission', 'z-twin', { ...data, lists: 'done', ...more }, device!.account);
+        };
+        says('received');
+        await f.sync();
+        return { id: twin.id, says };
+    }
+    const both = (edit: boolean) => (s: FakeServer) => {
+        s.addForm('form-1', keeping(1, edit));
+        s.addForm('form-2', { name: 'Another one', ...keeping(1, edit) });
+    };
+
+    it('hear each what the office says of it', async () => {
+        const f = await Field.ready(both(true));
+        const first = await f.record();
+        await f.sync();
+        const twin = await twinOf(f, first.instance);
+        f.server.review(first.instance, 'has_issues', { may_edit: true, note: 'Which village?' });
+        twin.says('approved');
+        await f.sync();
+        expect(await summary(f, first.id)).toMatchObject({ review: 'has_issues', mayCorrect: true });
+        expect(await summary(f, twin.id)).toMatchObject({ review: 'approved', mayCorrect: false });
+    });
+
+    it('leave each a note when their copies go', async () => {
+        const f = await Field.ready(both(true));
+        const first = await f.record();
+        await f.sync();
+        f.world.now += 0.6 * day;
+        await f.reopen({ unlock: true });
+        const second = await f.record({ corrects: first.id });
+        const twin = await twinOf(f, first.instance);
+        f.world.now += 0.6 * day;
+        await f.reopen({ unlock: true });
+        await f.sync();
+        await f.do(() => f.vault.records.forget([twin.id]));
+        expect((await f.do(() => f.vault.records.list('sent'))).map((r) => r.id)).toEqual([second.id]);
+        const notes = () => f.do(() => f.vault.db.read(['past'], (tx) => tx.objectStore('past').getAll()));
+        expect((await notes()).map((n) => n.form).sort()).toEqual(['form-1', 'form-2']);
+        // The office goes back to the first answers, and asks for a correction of these.
+        f.server.review(first.instance, 'has_issues', { may_edit: true, note: 'Which village?' });
+        await f.sync();
+        expect(await summary(f, second.id)).toMatchObject({ elsewhere: false });
+        // Each note goes with its own record.
+        f.server.delete('submission', 'z-twin');
+        await f.sync();
+        expect((await notes()).map((n) => n.form)).toEqual(['form-1']);
+    });
+
+    it('do not stand in for each other when a correction leaves out the files that the server has', async () => {
+        const f = await Field.ready(both(true));
+        f.server.quarantine = (m) => (m.form === 'form-1' ? 'late' : undefined);
+        const first = await f.record({ files: { 'a.jpg': photo } });
+        await f.sync();
+        f.server.review(first.instance, 'has_issues', { may_edit: true });
+        await twinOf(f, first.instance);
+        await f.record({ corrects: first.id });
+        await f.sync();
+        expect(filesSent(f.server)).toBe(1);
     });
 });

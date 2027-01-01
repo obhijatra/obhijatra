@@ -163,7 +163,7 @@ func (a *API) deviceRoutes() {
 }
 
 func lateRecords(r *Req) (osp.Late, error) {
-	switch r.URL.Query().Get("refuse_records") {
+	switch r.query("refuse_records") {
 	case "":
 		return osp.LateAsBefore, nil
 	case "true":
@@ -178,15 +178,14 @@ func lateRecords(r *Req) (osp.Late, error) {
 // status (active or revoked), q (part of a person's name or of a model), attention (true: only devices
 // with a problem) and before.
 func (a *API) listDevices(r *Req, _ None) (out DevicePage, err error) {
-	q := r.URL.Query()
 	attention, err := listFlag(r, "attention")
 	if err != nil {
 		return out, err
 	}
 	err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-		out.Devices, out.Before = []DeviceOut{}, q.Get("before")
+		out.Devices, out.Before = []DeviceOut{}, r.query("before")
 		for len(out.Devices) < devicePage {
-			ds, err := t.Devices(r.Scope, a.Site.Clock.Ms(), store.DeviceQuery{Account: q.Get("person"), Status: q.Get("status"), Text: strings.TrimSpace(q.Get("q")), Before: out.Before, Limit: devicePage})
+			ds, err := t.Devices(r.Scope, a.Site.Clock.Ms(), store.DeviceQuery{Account: r.query("person"), Status: r.query("status"), Text: strings.TrimSpace(r.query("q")), Before: out.Before, Limit: devicePage})
 			if err != nil {
 				return err
 			}

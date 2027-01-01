@@ -146,7 +146,7 @@ func (a *API) liveRoutes() {
 
 	// before is the ID of the last session of the page before.
 	route(a, "GET /api/v1/projects/{project}/live", Project(authz.LiveResults, InPath), func(r *Req, _ None) (out LivePage, err error) {
-		before := r.URL.Query().Get("before")
+		before := r.query("before")
 		if before != "" && !id.Valid(before) {
 			return out, Invalid("before", "cursor_invalid")
 		}
@@ -268,8 +268,7 @@ func (a *API) liveRunRoutes(s *live.Service, lead, read Access) {
 
 	// All projects in which this person may see results, or the one that ?project= names.
 	raw(a, "GET /api/v1/live/figures", SignedIn(), func(r *Req) error {
-		q := r.URL.Query()
-		e, err := s.Overview(r.Ctx(), r.Who, q.Get("project"), q.Get("format"), r.Origin.IP)
+		e, err := s.Overview(r.Ctx(), r.Who, r.query("project"), r.query("format"), r.Origin.IP)
 		if err != nil {
 			return err
 		}
@@ -288,7 +287,7 @@ func (a *API) liveRunRoutes(s *live.Service, lead, read Access) {
 	told[live.List](a, "GET /api/v1/live/{session}/interactions/{interaction}/items", read, func(r *Req) error { return s.Watch(r.W, r.Request, r.Path("session"), "items") })
 	raw(a, "GET /api/v1/live/{session}/updates", read, func(r *Req) error { return s.Watch(r.W, r.Request, r.Path("session"), "updates") })
 	raw(a, "GET /api/v1/live/{session}/export/{what}", read, func(r *Req) error {
-		e, err := s.Export(r.Ctx(), r.Scope, r.Path("session"), r.Path("what"), r.URL.Query().Get("format"), r.Origin.IP)
+		e, err := s.Export(r.Ctx(), r.Scope, r.Path("session"), r.Path("what"), r.query("format"), r.Origin.IP)
 		if err != nil {
 			return err
 		}

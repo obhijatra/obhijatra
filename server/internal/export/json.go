@@ -10,9 +10,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/obhijatra/obhijatra/server/internal/data"
 	"github.com/obhijatra/obhijatra/server/internal/store"
-	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
 
 // jsonRecord is one record in a JSON export. Data has the form of contracts/xform-profile.md,
@@ -30,6 +28,7 @@ type jsonSystem struct {
 	Revision     int64  `json:"revision"`
 	Collector    string `json:"collector"`
 	Source       string `json:"source"`
+	Link         string `json:"link"`
 	Review       string `json:"review"`
 	CompletedAt  string `json:"completed_at"`
 	ReceivedAt   string `json:"received_at"`
@@ -87,43 +86,14 @@ func (j *Job) jsonRecord(r *store.SubmissionRow) ([]byte, error) {
 			}
 			return time.UnixMilli(ms).In(j.zone).Format(time.RFC3339)
 		}
-		out.jsonSystem = &jsonSystem{r.Title, r.CurrentInstance, j.shape.Versions[r.Version], r.Rev, r.Collector, r.Source, r.Review,
+		out.jsonSystem = &jsonSystem{r.Title, r.CurrentInstance, j.shape.Versions[r.Version], r.Rev, r.Collector, r.Source, r.LinkName, r.Review,
 			at(r.CompletedAt), at(r.ReceivedAt), at(r.UpdatedAt), r.FilesMissing, r.Quarantine, at(r.DeletedAt)}
 	}
 	if r.Data != nil && len(j.o.Fields) > 0 {
-		m, err := data.Decode(r.Data)
-		if err != nil {
+		var err error
+		if out.Data, err = j.shape.Only(r.Version, r.Data, j.o.Fields); err != nil {
 			return nil, err
 		}
-		j.keepWanted(r.Version, "", m)
-		out.Data = json.RawMessage(store.JSON(m))
 	}
 	return json.Marshal(out)
-}
-
-// keepWanted removes the answers to questions that were not chosen.
-func (j *Job) keepWanted(version, at string, m map[string]any) {
-	for k, v := range m {
-		path := k
-		if at != "" {
-			path = at + "/" + k
-		}
-		f, known := j.shape.FieldIn(version, path)
-		if known && j.wanted(f) {
-			continue
-		}
-		if !known || f.Kind == xform.KindValue || !j.wantedBelow(path) {
-			delete(m, k)
-			continue
-		}
-		if f.Kind == xform.KindRepeat {
-			for _, i := range data.Instances(v) {
-				j.keepWanted(version, path, i)
-			}
-			continue
-		}
-		if below, ok := v.(map[string]any); ok {
-			j.keepWanted(version, path, below)
-		}
-	}
 }

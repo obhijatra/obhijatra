@@ -483,6 +483,99 @@ export interface FormVersionOut {
   published_by: string;
 }
 
+export interface HookAgain {
+  messages: number;
+}
+
+export interface HookHeader {
+  name: string;
+  value?: string | null;
+}
+
+export interface HookIn {
+  name: string;
+  url: string;
+  form: string;
+  events: string[];
+  answers: string;
+  fields: string[];
+  headers: HookHeader[];
+  revision: string;
+}
+
+export interface HookMade {
+  hook: HookOut;
+  secret: string;
+}
+
+export interface HookMessage {
+  id: string;
+  kind: string;
+  record: string;
+  form: string;
+  rev: number;
+  state: string;
+  attempts: number;
+  next: number;
+  status: number;
+  problem: string;
+  answer: string;
+  hidden: boolean;
+  took_ms: number;
+  tried_at: number;
+  created_at: number;
+  finished_at: number;
+}
+
+export interface HookMessages {
+  messages: HookMessage[];
+  more: boolean;
+}
+
+export interface HookNew {
+  name: string;
+  url: string;
+  form: string;
+  events: string[];
+  answers: string;
+  fields: string[];
+  headers: HookHeader[];
+}
+
+export interface HookOut {
+  id: string;
+  project: string;
+  name: string;
+  url: string;
+  form: string;
+  events: string[];
+  answers: string;
+  fields: string[];
+  headers: string[];
+  status: string;
+  stopped_why: string;
+  failures: number;
+  rest_until: number;
+  refused: number;
+  waiting: number;
+  missed: number;
+  old_secret_until: number;
+  created_at: number;
+  updated_at: number;
+  last_ok_at: number;
+  revision: string;
+}
+
+export interface HookSecret {
+  secret: string;
+}
+
+export interface HooksOut {
+  hooks: HookOut[];
+  most: number;
+  may_answers: boolean;
+}
+
 export interface Info {
   id: Cap;
   scope: string;
@@ -497,6 +590,34 @@ export interface InvitationOut {
   site: string;
 }
 
+export interface KeyMade {
+  key: KeyOut;
+  secret: string;
+}
+
+export interface KeyNew {
+  name: string;
+  capabilities: Cap[];
+  project?: string;
+  expires_at: number;
+}
+
+export interface KeyOut {
+  id: string;
+  name: string;
+  hint: string;
+  capabilities: Cap[];
+  project: string;
+  created_at: number;
+  expires_at: number;
+  last_used_at: number;
+}
+
+export interface KeysOut {
+  keys: KeyOut[];
+  can: Cap[];
+}
+
 export interface LinkIn {
   end_old?: boolean;
 }
@@ -505,6 +626,23 @@ export interface LinkOut {
   kind: string;
   url: string;
   expires_at: number;
+}
+
+export interface LinkSettings {
+  mode: string;
+  opens_at: number;
+  closes_at: number;
+  max_records: number;
+  per_hour: number;
+  question: boolean;
+  keep_drafts: boolean;
+  share_lists: boolean;
+  max_file_mb: number;
+  intro: string;
+  thanks: string;
+  follow: string;
+  list: string;
+  prefill: Record<string, string>;
 }
 
 export interface ListAssignIn {
@@ -682,6 +820,7 @@ export interface ListSettings {
   access: string;
   property: string;
   person_property: string;
+  several?: boolean;
   approval: boolean;
   conflicts: string;
 }
@@ -1231,6 +1370,11 @@ export interface OfficeOut {
   until: number;
 }
 
+export interface Outside {
+  survey_apps: boolean;
+  hook_hosts: string[];
+}
+
 export interface PasswordIn {
   current: string;
   password: string;
@@ -1315,6 +1459,59 @@ export interface ProjectOut {
   revision: string;
 }
 
+export interface PublicLinkIn {
+  name: string;
+  settings: LinkSettings;
+  revision: string;
+}
+
+export interface PublicLinkNew {
+  name: string;
+  settings: LinkSettings;
+}
+
+export interface PublicLinkOut {
+  id: string;
+  project: string;
+  form: string;
+  name: string;
+  settings: LinkSettings;
+  status: string;
+  blocked: string;
+  url: string;
+  records: number;
+  last_record_at: number;
+  people: number;
+  answered: number;
+  created_at: number;
+  created_by_name: string;
+  revoked_at: number;
+  revision: string;
+}
+
+export interface PublicLinkPeople {
+  people: PublicLinkPerson[];
+  next: string;
+}
+
+export interface PublicLinkPeopleMade {
+  made: number;
+  more: boolean;
+}
+
+export interface PublicLinkPerson {
+  id: string;
+  row: string;
+  label: string;
+  url: string;
+  submission: string;
+  answered_at: number;
+}
+
+export interface PublicLinkStatusIn {
+  status: string;
+}
+
 export interface PublishIn {
   base: number;
   notes: string;
@@ -1364,9 +1561,11 @@ export interface RecordDetail {
   made_with: RecordDevice;
   files: RecordFile[];
   missing: string[];
+  extra: string[];
   revisions: RecordRevision[];
   events: RecordEvent[];
   same_instance: string[];
+  link_person: string;
 }
 
 export interface RecordDevice {
@@ -1437,6 +1636,7 @@ export interface RecordOut {
   collector: string;
   device: string;
   link: string;
+  link_name: string;
   source: string;
   review: string;
   quarantine: string;
@@ -1658,6 +1858,7 @@ export interface Settings {
   live_names: string;
   live_names_fixed: boolean;
   policy: Policy;
+  outside: Outside;
   revision: string;
 }
 
@@ -1678,6 +1879,40 @@ export interface Status {
   mail: boolean;
 }
 
+export interface SurveyAppMade {
+  survey_app: SurveyAppOut;
+  server: string;
+  username: string;
+  password: string;
+  setup: string;
+}
+
+export interface SurveyAppNew {
+  person: string;
+  name: string;
+  expires_at?: number;
+}
+
+export interface SurveyAppOut {
+  id: string;
+  person: string;
+  person_name: string;
+  name: string;
+  username: string;
+  app: string;
+  phone: string;
+  created_at: number;
+  last_used_at: number;
+  expires_at: number;
+  revoked_at: number;
+}
+
+export interface SurveyAppPage {
+  on: boolean;
+  survey_apps: SurveyAppOut[];
+  before: string;
+}
+
 export interface TokenIn {
   token: string;
 }
@@ -1695,6 +1930,8 @@ export interface Routes {
   'DELETE /api/v1/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}': { in: void; out: void };
   'DELETE /api/v1/forms/{form}/draft': { in: void; out: void };
+  'DELETE /api/v1/hooks/{hook}': { in: void; out: void };
+  'DELETE /api/v1/keys/{key}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/held/{held}': { in: void; out: void };
   'DELETE /api/v1/lists/{list}/properties/{property}': { in: void; out: void };
@@ -1712,16 +1949,23 @@ export interface Routes {
   'DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/roles/{role}': { in: void; out: void };
   'DELETE /api/v1/settings/mail': { in: void; out: void };
+  'DELETE /api/v1/survey-apps/{app}': { in: void; out: void };
   'GET /api/v1/audit': { in: void; out: AuditPage };
   'GET /api/v1/backups': { in: void; out: BackupsOut };
   'GET /api/v1/devices': { in: void; out: DevicePage };
   'GET /api/v1/devices/{device}': { in: void; out: DeviceOut };
   'GET /api/v1/forms/{form}': { in: void; out: FormOut };
   'GET /api/v1/forms/{form}/draft': { in: void; out: FormDraftOut };
+  'GET /api/v1/forms/{form}/links': { in: void; out: PublicLinkOut[] };
   'GET /api/v1/forms/{form}/people': { in: void; out: FormPeopleOut };
   'GET /api/v1/forms/{form}/submissions/fields': { in: void; out: RecordForm };
   'GET /api/v1/forms/{form}/versions': { in: void; out: FormVersionOut[] };
   'GET /api/v1/forms/{form}/versions/{version}': { in: void; out: FormVersionDetail };
+  'GET /api/v1/hooks/{hook}': { in: void; out: HookOut };
+  'GET /api/v1/hooks/{hook}/messages': { in: void; out: HookMessages };
+  'GET /api/v1/keys': { in: void; out: KeysOut };
+  'GET /api/v1/links/{link}': { in: void; out: PublicLinkOut };
+  'GET /api/v1/links/{link}/people': { in: void; out: PublicLinkPeople };
   'GET /api/v1/lists/{list}': { in: void; out: ListOut };
   'GET /api/v1/lists/{list}/held': { in: void; out: ListHeldPage };
   'GET /api/v1/lists/{list}/rows': { in: void; out: ListRows };
@@ -1738,16 +1982,19 @@ export interface Routes {
   'GET /api/v1/me/sessions': { in: void; out: SessionOut[] };
   'GET /api/v1/people': { in: void; out: Person[] };
   'GET /api/v1/people/{person}': { in: void; out: Person };
+  'GET /api/v1/people/{person}/keys': { in: void; out: KeysOut };
   'GET /api/v1/projects': { in: void; out: ProjectOut[] };
   'GET /api/v1/projects/{project}': { in: void; out: ProjectOut };
   'GET /api/v1/projects/{project}/devices': { in: void; out: DevicePage };
   'GET /api/v1/projects/{project}/devices/{device}': { in: void; out: DeviceOut };
   'GET /api/v1/projects/{project}/forms': { in: void; out: FormOut[] };
+  'GET /api/v1/projects/{project}/hooks': { in: void; out: HooksOut };
   'GET /api/v1/projects/{project}/list-names': { in: void; out: ListName[] };
   'GET /api/v1/projects/{project}/lists': { in: void; out: ListOut[] };
   'GET /api/v1/projects/{project}/live': { in: void; out: LivePage };
   'GET /api/v1/projects/{project}/messages': { in: void; out: MessagePage };
   'GET /api/v1/projects/{project}/messages/{message}': { in: void; out: MessageDetail };
+  'GET /api/v1/projects/{project}/survey-apps': { in: void; out: SurveyAppPage };
   'GET /api/v1/projects/{project}/team': { in: void; out: Person[] };
   'GET /api/v1/roles': { in: void; out: RolesOut };
   'GET /api/v1/server': { in: void; out: ServerOut };
@@ -1767,6 +2014,7 @@ export interface Routes {
   'POST /api/v1/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/forgotten': { in: ForgottenIn; out: void };
   'POST /api/v1/forms/{form}/exports': { in: ExportIn; out: ExportOut };
+  'POST /api/v1/forms/{form}/links': { in: PublicLinkNew; out: PublicLinkOut };
   'POST /api/v1/forms/{form}/publish': { in: PublishIn; out: FormOut };
   'POST /api/v1/forms/{form}/submissions/delete': { in: RecordIDsIn; out: RecordBulk };
   'POST /api/v1/forms/{form}/submissions/points': { in: RecordPointsIn; out: RecordPoints };
@@ -1775,8 +2023,19 @@ export interface Routes {
   'POST /api/v1/forms/{form}/submissions/restore': { in: RecordIDsIn; out: RecordBulk };
   'POST /api/v1/forms/{form}/submissions/review': { in: RecordReviewsIn; out: RecordBulk };
   'POST /api/v1/forms/{form}/submissions/summary': { in: RecordSummaryIn; out: RecordSummary };
+  'POST /api/v1/hooks/{hook}/messages/again': { in: void; out: HookAgain };
+  'POST /api/v1/hooks/{hook}/messages/{message}/again': { in: void; out: HookAgain };
+  'POST /api/v1/hooks/{hook}/pause': { in: void; out: HookOut };
+  'POST /api/v1/hooks/{hook}/resume': { in: void; out: HookOut };
+  'POST /api/v1/hooks/{hook}/secret': { in: void; out: HookSecret };
+  'POST /api/v1/hooks/{hook}/test': { in: void; out: HookMessage };
   'POST /api/v1/invitation': { in: TokenIn; out: InvitationOut };
   'POST /api/v1/invitation/accept': { in: AcceptIn; out: Me };
+  'POST /api/v1/keys': { in: KeyNew; out: KeyMade };
+  'POST /api/v1/links/{link}/people': { in: void; out: PublicLinkPeopleMade };
+  'POST /api/v1/links/{link}/people/{person}/again': { in: void; out: void };
+  'POST /api/v1/links/{link}/people/{person}/renew': { in: void; out: void };
+  'POST /api/v1/links/{link}/status': { in: PublicLinkStatusIn; out: PublicLinkOut };
   'POST /api/v1/lists/{list}/assign': { in: ListAssignIn; out: ListAssignOut };
   'POST /api/v1/lists/{list}/held/{held}/apply': { in: ListHeldIn; out: ListRow };
   'POST /api/v1/lists/{list}/import': { in: void; out: ListImportOut };
@@ -1808,9 +2067,11 @@ export interface Routes {
   'POST /api/v1/projects': { in: ProjectNew; out: ProjectOut };
   'POST /api/v1/projects/{project}/devices/{device}/commands': { in: CommandIn; out: DeviceCommand };
   'POST /api/v1/projects/{project}/forms': { in: FormNew; out: FormOut };
+  'POST /api/v1/projects/{project}/hooks': { in: HookNew; out: HookMade };
   'POST /api/v1/projects/{project}/lists': { in: ListNew; out: ListOut };
   'POST /api/v1/projects/{project}/live': { in: LiveSettings; out: LiveDetail };
   'POST /api/v1/projects/{project}/messages': { in: MessageNew; out: MessageOut };
+  'POST /api/v1/projects/{project}/survey-apps': { in: SurveyAppNew; out: SurveyAppMade };
   'POST /api/v1/projects/{project}/team': { in: PersonNew; out: Person };
   'POST /api/v1/projects/{project}/team/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
   'POST /api/v1/projects/{project}/team/{person}/link': { in: LinkIn; out: LinkOut };
@@ -1828,6 +2089,8 @@ export interface Routes {
   'PUT /api/v1/forms/{form}/draft': { in: FormDraftIn; out: FormDraftOut };
   'PUT /api/v1/forms/{form}/encryption': { in: FormEncryptionIn; out: FormOut };
   'PUT /api/v1/forms/{form}/people': { in: FormPeopleIn; out: FormPeopleOut };
+  'PUT /api/v1/hooks/{hook}': { in: HookIn; out: HookOut };
+  'PUT /api/v1/links/{link}': { in: PublicLinkIn; out: PublicLinkOut };
   'PUT /api/v1/lists/{list}': { in: ListIn; out: ListOut };
   'PUT /api/v1/live/{session}': { in: LiveIn; out: LiveDetail };
   'PUT /api/v1/live/{session}/interactions/{interaction}': { in: LiveInteractionIn; out: void };

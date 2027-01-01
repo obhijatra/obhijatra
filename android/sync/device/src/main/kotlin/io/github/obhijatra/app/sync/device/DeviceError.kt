@@ -38,6 +38,12 @@ class DeviceError(val code: Code, val facts: ErrorFacts = ErrorFacts(), cause: T
 
         /** Something answers, but the phone does not take it for the server: a wrong date, or an unknown authority. */
         CERTIFICATE_REFUSED,
+
+        /**
+         * Something answers at an address inside an office, and nobody vouches for it: the server has a new authority,
+         * or this is another network that uses the same address.
+         */
+        CERTIFICATE_UNKNOWN,
         SERVER_ERROR,
         BUSY,
         REFUSED,
@@ -50,6 +56,9 @@ class DeviceError(val code: Code, val facts: ErrorFacts = ErrorFacts(), cause: T
         NOT_SUPPORTED,
         WRONG_SITE,
         NOT_COMPARED,
+
+        /** A site that this phone knows comes with a key that nobody has announced; see [FoundSite.newKey]. */
+        NEW_KEY,
         KEY_IN_USE,
         CANNOT_OPEN,
 

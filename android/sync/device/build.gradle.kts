@@ -56,6 +56,8 @@ dependencies {
         exclude(group = "org.junit", module = "junit-bom")
     }
     testImplementation(project(":core:network"))
+    // Certificates of strangers, and somebody who shows them.
+    testImplementation(testFixtures(project(":core:network")))
 }
 
 tasks.test {

@@ -31,6 +31,9 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
         'device',
         ['code_made', 'enrolled', 'revoked', 'command', 'command_done', 'command_failed', 'late_records'],
     ],
+    ['survey_app', ['made', 'ended']],
+    ['key', ['made', 'revoked']],
+    ['hook', ['made', 'updated', 'secret', 'tested', 'again', 'paused', 'resumed', 'stopped', 'deleted']],
     ['project', ['created', 'updated']],
     [
         'form',
@@ -44,6 +47,20 @@ export const ACTIONS: readonly (readonly [group: string, actions: readonly strin
             'people',
             'encryption',
             'deleted',
+        ],
+    ],
+    [
+        'link',
+        [
+            'made',
+            'updated',
+            'paused',
+            'resumed',
+            'revoked',
+            'people_added',
+            'people_exported',
+            'answer_again',
+            'renewed',
         ],
     ],
     [

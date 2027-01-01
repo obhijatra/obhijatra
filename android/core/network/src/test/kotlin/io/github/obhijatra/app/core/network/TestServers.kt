@@ -7,6 +7,7 @@ import io.github.obhijatra.app.sync.device.phone.HttpRequest
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -35,6 +36,9 @@ internal object Certificates {
                 .validityInterval(validFrom, validTo)
                 .build()
         ).build()
+
+    /** The authority as a site would name it. */
+    val listed: String = Base64.getUrlEncoder().withoutPadding().encodeToString(root.certificate.encoded)
 
     fun daysFromNow(days: Long) = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(days)
 

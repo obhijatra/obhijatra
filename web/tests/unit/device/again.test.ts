@@ -176,7 +176,7 @@ describe('the same person, with a device that the server still knows', () => {
 
         expect(await f.states()).toEqual(expect.arrayContaining(['draft', 'waiting', 'sent']));
         expect(f.state).toMatchObject({ unsent: 1, drafts: 1 });
-        const rows = async () => (await f.do(() => f.vault.rows.list('list-1'))).find('');
+        const rows = async () => (await f.do(() => f.vault.rows.list('list-1'))).names();
         expect((await rows()).map((r) => r.uuid)).toContain(palm);
         const opened = await f.do(() => f.vault.records.open(draft.id));
         expect(opened).toMatchObject({ xml: expect.stringContaining('Rahima'), title: 'Rahima' });

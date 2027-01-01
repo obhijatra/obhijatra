@@ -76,7 +76,15 @@ const OTHER_CODES = {
     'server/internal/live/events.go': 'live',
     'server/internal/live/service.go': 'live',
     'server/internal/live/totals.go': 'live',
+    // What it tells somebody who answers by a link (contracts/public-v1.md, section 7).
+    'server/internal/links/handler.go': 'public',
+    'server/internal/links/open.go': 'public',
+    'server/internal/links/take.go': 'public',
+    'server/internal/links/ticket.go': 'public',
 };
+
+/** What stands before a code in the keys of an area. */
+const BEFORE = { public: 'why_' };
 
 /** Codes that stay inside the server: it answers with another one. */
 const INSIDE = ['command_invalid'];
@@ -109,7 +117,9 @@ export function codesIn(source, path) {
     const errors = [...source.matchAll(ERROR_CODES)].map((m) => m.slice(1).find(Boolean));
     const actions = [...source.matchAll(ACTIONS)].map((m) => `act_${m[1].replace('.', '_')}`);
     return [
-        ...errors.filter((c) => area && !INSIDE.includes(c)).map((code) => ({ area, code, path })),
+        ...errors
+            .filter((c) => area && !INSIDE.includes(c))
+            .map((c) => ({ area, code: (BEFORE[area] ?? '') + c, path })),
         ...actions.map((code) => ({ area: 'people', code, path })),
     ];
 }

@@ -39,8 +39,12 @@ import kotlinx.serialization.json.put
  * time and completely: what it changes is changed when [handle] returns. A phone that sends what no phone may send
  * gets an AssertionError.
  */
-class MadeUpServer(private val clock: () -> Long, var url: String = "https://survey.example.org") {
-    val id = uuid()
+class MadeUpServer(
+    private val clock: () -> Long,
+    var url: String = "https://survey.example.org",
+    /** Of the site. It is no secret, so somebody else's server can give the same one. */
+    val id: String = uuid()
+) {
     var key = TestKey.make()
 
     /** The key that will take the place of the one it signs with now. */
@@ -52,6 +56,9 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
     /** Opens the records, and the keys to seal them with. */
     var identity: TestIdentity = siteIdentity
     var seal = listOf(identity.recipient)
+
+    /** The authorities that it has made itself, by any name: only :core:network reads what is in a certificate. */
+    var tls = emptyList<String>()
 
     /** So many news at most go into one page, whatever a phone asks for. */
     var largestPage = Int.MAX_VALUE
@@ -126,6 +133,7 @@ class MadeUpServer(private val clock: () -> Long, var url: String = "https://sur
             nextKey?.let { put("next_jwk", it.jwk.toJson()) }
             put("seal", JsonArray(seal.map(::JsonPrimitive)))
             put("iat", now)
+            if (tls.isNotEmpty()) put("tls", JsonArray(tls.map(::JsonPrimitive)))
         }
         return sign(Kind.SITE, site.change(), key)
     }

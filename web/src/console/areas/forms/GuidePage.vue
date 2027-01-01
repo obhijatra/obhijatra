@@ -178,6 +178,16 @@ const inReadersLanguage = ({ form, session }: OpenedForm) =>
             :rows="[['text', 'respondent', 'What is your name?', 'আপনার নাম কী?']]"
         />
     </PageSection>
+    <PageSection :heading="g('rows')" :text="g('rows_text')">
+        <SheetTable
+            sheet="survey"
+            :columns="['type', 'name', 'label']"
+            :rows="[['select_one_from_file households.csv', 'household', g('ask_household')]]"
+        />
+        <p>{{ g('rows_start') }}</p>
+        <p>{{ g('rows_filter') }}</p>
+        <p>{{ g('rows_forms') }}</p>
+    </PageSection>
     <PageSection :heading="g('scripts')" :text="g('scripts_text')">
         <p>{{ g('scripts_old') }}</p>
         <p>{{ g('scripts_other') }}</p>

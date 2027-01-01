@@ -14,7 +14,7 @@ This file says how the parts fit together, also those that are still to come: th
 | Server | `server/` | Go, one program with the website inside | Laptop, office PC, Raspberry Pi (64-bit), cloud machine |
 | Admin website | `web/src/console/` | TypeScript, Vue 3 | Any current browser on a computer; usable on a phone |
 | Web collection app | `web/src/collect/` | TypeScript, Vue 3, ODK's `@getodk/xforms-engine` | Browsers; installable on iPhone and iPad from Safari |
-| Public form page *(not built yet)* | `web/src/publicform/` | Same engine as above | Any current browser, no account |
+| Public form page | `web/src/publicform/`, `server/internal/links/` | Same engine as above, Go | Any current browser, no account |
 | Live sessions | `web/src/live/`, `server/internal/live/` | TypeScript, Go | Any current browser, no app needed |
 | Form converter | `converter/`, `web/src/converter/` | ODK's pyxform in Pyodide (Python inside the browser) | The form designer's browser |
 | Android app *(no release to install yet)* | `android/` | Kotlin, Compose, unmodified JavaRosa | Android 10 and newer |
@@ -67,6 +67,8 @@ No network, device or server is trusted because of where it is. In practice:
 | What if even the server must not read the answers? | Per form, *end-to-end encryption* encrypts to the organisation's own key. The server stores what it cannot read. Table, map, review by content and export then happen in the key holder's browser. |
 | What happened, and who did it? | Every sensitive action is written to an audit log whose entries are chained by hash, so a deleted or changed entry shows. |
 
+Other survey apps are the exception, where an administrator lets them in ([0017](decisions/0017-other-survey-apps.md)). They prove a password instead of a key, and their records are neither signed nor sealed on the phone. The permission check and the audit log are the same for them, and each reaches one project only.
+
 What this does not protect against is listed in [`security/limits.md`](security/limits.md).
 
 ## Server
@@ -88,12 +90,15 @@ internal/xform       reads XForms and records: fields, labels, choices, values. 
 internal/forms       drafts, publishing, versions, attachments
 internal/data        submissions, revisions, review, comments, table queries
 internal/entities    shared lists, cases, conflict rules
-internal/people      accounts, signing in, invitations, roles
+internal/people      accounts, signing in, invitations, roles, keys for programs
 internal/mail        the few messages that the server sends by e-mail, if that is set up
 internal/live        polls, quizzes, word clouds, ideas and audience questions, kept in memory while a session runs
 internal/messages    notes from the office to the people of a project
 internal/export      CSV, XLSX, GeoJSON, KML, SPSS and Stata syntax, media ZIP
 internal/osp         the sync protocol with devices
+internal/openrosa    what other survey apps, such as ODK Collect, use: forms and records over OpenRosa; off until an administrator lets them in
+internal/links       forms by public link: what somebody without an account may fetch and send; who gets which link
+internal/hooks       webhooks: tells other programs about records, and checks where a message may go
 internal/ops         small jobs that clear up now and then
 internal/backup      makes backups, reads them back, and puts them back
 internal/licences    the licence texts of the libraries in the program
@@ -105,14 +110,17 @@ internal/webui       the built website, embedded
 Not built yet, so that none of it can be used today:
 
 ```
-internal/openrosa    ODK-compatible endpoints, so that the app ODK Collect can be used too
 internal/relay       office server to parent server, with the same sync protocol
-in internal/ops      a check of the data, webhooks (telling other programs)
+in internal/ops      a check of the data
 ```
 
 Rules: `httpapi` and `osp` never touch SQL; only `store` and, for the audit log alone, `audit` do. Packages below `httpapi` do not import it. Nothing imports `cmd`.
 
 **Backups.** One encrypted file with the rows, all files, the certificates and the key file, made while the server runs and read back each time ([0012](decisions/0012-backups.md), [`backup-v1.md`](../contracts/backup-v1.md)). Before a new version of the program changes the database, it is copied in the same way.
+
+**Forms by link.** People without an account answer a form that they opened by a link or a QR code ([0019](decisions/0019-forms-by-link.md), [`public-v1.md`](../contracts/public-v1.md)). The browser seals the answers as a device does, and the record goes the same way into the data as every other, with the mark `public` and the link it came by. Nothing is signed, because nobody knows who answered. The page knows only its own form: it cannot reach `/api`, and the server looks at nothing but the link.
+
+**Other programs.** A program asks with a key that somebody made for it. It can use only the routes that are marked for programs, with what its key names and its owner may still do at that moment ([0018](decisions/0018-other-programs.md), [`api.md`](api.md)). The server describes these routes itself, at `/api/v1/openapi.json`. The other way round, a webhook tells a program what happens to records ([`webhooks-v1.md`](../contracts/webhooks-v1.md)): the message is put into a queue in the transaction that changes the record, so none is lost and none is about something that was not saved, and it is made at the moment it is sent.
 
 **Database.** SQLite (encrypted file) for one office or a small organisation; PostgreSQL, on an encrypted disk, for larger ones. The same tests run on both. On both, changes are written one after another, so a rule that reads before it writes cannot be beaten by two requests at the same moment.
 

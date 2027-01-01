@@ -3,6 +3,7 @@
 
 import { defineArea } from '../../area';
 import { t } from '../../words';
+import { o } from '../programs/words';
 
 // Reached from the account menu, not from the navigation.
 export default defineArea({
@@ -11,7 +12,7 @@ export default defineArea({
         {
             path: 'account',
             meta: { title: () => t('account') },
-            component: () => import('./AccountPage.vue'),
+            children: [{ path: '', meta: { strings: o }, component: () => import('./AccountPage.vue') }],
         },
         {
             path: 'account/second-step',

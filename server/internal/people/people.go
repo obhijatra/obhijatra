@@ -51,6 +51,7 @@ var (
 	ErrDisabled      = errors.New("account_disabled")
 	ErrSecondStep    = errors.New("person_needs_second_step")
 	ErrOwnPassword   = errors.New("own_password")
+	ErrNotCollecting = errors.New("not_collecting")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.
@@ -874,8 +875,9 @@ func changed(old, new map[string]string) []string {
 
 // Invite makes a single-use link for someone to choose a password ("invite" for the first time, "reset" for
 // somebody who has or had one). With endOld the password that they have ends at once, and so does everything that
-// somebody who knows it may have: every browser is signed out, and earlier codes and links stop working. Connected
-// devices stay; they are disconnected on their own page.
+// somebody who knows it may have: every browser is signed out, earlier codes and links stop working, and so do the
+// keys for programs, for the password was enough to make one. Connected devices stay; they are disconnected on their
+// own page.
 func (s Service) Invite(ctx context.Context, who authz.Principal, account string, endOld bool, from Origin) (token, kind string, expires int64, err error) {
 	err = s.Site.DB.Write(ctx, func(t *store.Tx) error {
 		a, err := t.Account(account)
@@ -899,6 +901,15 @@ func (s Service) Invite(ctx context.Context, who authz.Principal, account string
 		}
 		if err := t.EndSessions(a.ID, ""); err != nil {
 			return err
+		}
+		keys, err := t.APIKeys(a.ID)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			if err := s.revokeKey(t, who, k, from); err != nil {
+				return err
+			}
 		}
 		return audit.Append(t, s.Site.Clock.Ms(), who, audit.Event{Action: "account.password_ended", ObjectKind: "account", ObjectID: a.ID, IP: from.IP})
 	})
@@ -1132,7 +1143,7 @@ func (s Service) SaveRole(ctx context.Context, who authz.Principal, r store.Role
 	if r.Scope != "site" && r.Scope != "project" || len(r.Caps) == 0 {
 		return r, ErrRole
 	}
-	r.Caps = withNeeds(r.Caps)
+	r.Caps = authz.WithNeeds(r.Caps)
 	for _, c := range r.Caps {
 		if !authz.Known(c, r.Scope) {
 			return r, ErrRole
@@ -1216,38 +1227,6 @@ func siteHolds(p authz.Principal, c authz.Cap) bool {
 		}
 	}
 	return false
-}
-
-func withNeeds(caps []authz.Cap) []authz.Cap {
-	have := map[authz.Cap]bool{}
-	var add func(authz.Cap)
-	add = func(c authz.Cap) {
-		if have[c] {
-			return
-		}
-		have[c] = true
-		for _, i := range authz.Catalogue {
-			if i.ID == c {
-				for _, n := range i.Needs {
-					add(n)
-				}
-			}
-		}
-	}
-	for _, c := range caps {
-		add(c)
-	}
-	var out []authz.Cap
-	for _, i := range authz.Catalogue {
-		if have[i.ID] {
-			out = append(out, i.ID)
-			delete(have, i.ID)
-		}
-	}
-	for c := range have {
-		out = append(out, c) // unknown; the caller refuses it
-	}
-	return out
 }
 
 func codeErr(err error) error {

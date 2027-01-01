@@ -65,7 +65,7 @@ func settingsChange(old, new site.Settings) map[string]any {
 			continue
 		}
 		changed = append(changed, k)
-		if k == "second_step" || strings.HasPrefix(k, "session_") || strings.HasPrefix(k, "policy.") {
+		if k == "second_step" || strings.HasPrefix(k, "session_") || strings.HasPrefix(k, "policy.") || strings.HasPrefix(k, "outside.") {
 			from[k], to[k] = before[k], v
 		}
 	}
@@ -73,7 +73,7 @@ func settingsChange(old, new site.Settings) map[string]any {
 	return map[string]any{"changed": changed, "from": from, "to": to}
 }
 
-// flatten returns the settings by their JSON names, with those of the policy as "policy.<name>".
+// flatten returns the settings by their JSON names, with those inside another as "policy.<name>".
 func flatten(s site.Settings) map[string]any {
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -83,10 +83,12 @@ func flatten(s site.Settings) map[string]any {
 	if err := json.Unmarshal(b, &out); err != nil {
 		panic(err)
 	}
-	policy, _ := out["policy"].(map[string]any)
-	delete(out, "policy")
-	for k, v := range policy {
-		out["policy."+k] = v
+	for _, group := range []string{"policy", "outside"} {
+		inside, _ := out[group].(map[string]any)
+		delete(out, group)
+		for k, v := range inside {
+			out[group+"."+k] = v
+		}
 	}
 	return out
 }
@@ -116,13 +118,13 @@ func (a *API) siteRoutes() {
 	})
 	asked := func(r *Req) audit.Query {
 		// Cut, because an export notes them in the log. Everything that is really there is shorter.
-		get := func(name string) string { return truncate(r.URL.Query().Get(name), 100) }
+		get := func(name string) string { return truncate(r.query(name), 100) }
 		return audit.Query{Action: get("action"), Actor: get("actor"), Object: get("object"), Project: get("project")}
 	}
 	route(a, "GET /api/v1/audit", Site(authz.AuditRead), func(r *Req, _ None) (out AuditPage, err error) {
 		out.Entries = []AuditEntry{}
 		q := asked(r)
-		q.Before, _ = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		q.Before, _ = strconv.ParseInt(r.query("before"), 10, 64)
 		q.Limit = 100
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			es, names, err := audit.List(t, q)

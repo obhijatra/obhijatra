@@ -3,7 +3,7 @@
 
 import type { FormSummary, RecordProgress, RecordSummary, SyncState } from '@/device';
 import { reasonText } from '@/device/wording';
-import { formatBytes, formatTime } from '@/lib/i18n/format';
+import { formatBytes, formatRelative, formatTime } from '@/lib/i18n/format';
 import type { RecordState } from '@/ui/states';
 import { t } from '../words';
 
@@ -24,8 +24,15 @@ export const titleOf = (r: Pick<RecordSummary, 'title' | 'damaged'>): string =>
     r.damaged ? t('damaged_record') : r.title;
 
 /** What stands below a draft in a list, with what to do about one that cannot be read any more. */
-export const draftNote = (r: Pick<RecordSummary, 'damaged'>, about: string): string =>
-    r.damaged ? t('damaged_draft', { about }) : about;
+export function draftNote(
+    r: Pick<RecordSummary, 'damaged' | 'replaces' | 'updatedAt'>,
+    form: string,
+    now: number,
+): string {
+    const when = formatRelative(r.updatedAt, now);
+    const about = t(r.replaces ? 'correction_from' : 'draft_from', { form, when });
+    return r.damaged ? t('damaged_draft', { about }) : about;
+}
 
 /** The line at the top of every main page. */
 export function standing(s: SyncState): Standing {

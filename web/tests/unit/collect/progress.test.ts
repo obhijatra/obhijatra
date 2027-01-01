@@ -47,6 +47,7 @@ const state = (more: Partial<SyncState> = {}): SyncState => ({
 });
 const record = (more: Partial<RecordSummary> = {}) =>
     ({ id: 'r', state: 'waiting', reason: '', sent: 0, size: 0, review: '', ...more }) as RecordSummary;
+const now = Date.now();
 const way = (more: Partial<RecordProgress> = {}): RecordProgress => ({
     state: 'waiting',
     sent: 0,
@@ -278,10 +279,17 @@ describe('a record that cannot be read any more', () => {
     it('is called damaged in every list, with what to do about it', () => {
         expect(titleOf(record({ title: 'House 7', damaged: false }))).toBe('House 7');
         expect(titleOf(record({ title: '', damaged: true }))).toBe('Damaged record');
-        expect(draftNote(record({ damaged: false }), 'Survey, changed today')).toBe('Survey, changed today');
-        expect(draftNote(record({ damaged: true }), 'Survey, changed today')).toMatch(
-            /^Survey, changed today\. It cannot be read .* Tell your supervisor before you delete it\.$/,
+        expect(draftNote(record({ damaged: true, updatedAt: now }), 'Survey', now)).toMatch(
+            /^Survey, changed now\. It cannot be read .* Tell your supervisor before you delete it\.$/,
         );
+    });
+});
+
+describe('a draft in a list', () => {
+    it('says of which form it is, when it was changed, and whether it corrects a record', () => {
+        const note = (replaces: string) => draftNote(record({ replaces, updatedAt: now }), 'Survey', now);
+        expect(note('')).toBe('Survey, changed now');
+        expect(note('uuid:1')).toBe('Correction · Survey, changed now');
     });
 });
 

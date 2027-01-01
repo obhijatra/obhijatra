@@ -182,7 +182,7 @@ describe('what lies on the disk', () => {
         });
         await vault.files.add(record, `${secret}.txt`, `text/${secret}`, new Blob([secret.repeat(200_000)]));
         await vault.library.setSetting('name', secret);
-        const rows = [{ id: 'row-1', uuid: secret, label: secret, version: 1, data: { age: secret } }];
+        const rows = [{ id: 'row-1', uuid: secret, label: secret, version: 1, at: 1, data: { age: secret } }];
         const blocks = await vault.rows.prepare(1, 1, new Map([['list-1', rows]]), []);
         const message = await vault.library.prepare('message', 'message-1', 1, {
             title: secret,
@@ -504,6 +504,7 @@ describe('lists', () => {
         uuid: `name-${n}`,
         label: `Person ${n} of Village ${n % 700}`,
         version: 1,
+        at: 1_000 + n,
         data: {
             age: String(20 + (n % 60)),
             village: `Village ${n % 700}`,
@@ -557,12 +558,15 @@ describe('lists', () => {
         expect(await view.get('name-3')).toBeNull();
         expect(await vault.rows.row('list-1', 'name-2')).toEqual({
             uuid: 'name-2',
+            at: 1002,
             label: 'changed',
             version: 2,
             trunk: 2,
             data: { age: '33' },
         });
-        expect(view.find('person 1')).toEqual([{ uuid: 'name-1', label: 'Person 1 of Village 1' }]);
+        expect(view.names().filter((r) => r.label.startsWith('Person 1 '))).toEqual([
+            { uuid: 'name-1', label: 'Person 1 of Village 1' },
+        ]);
         await page(vault, [row(3, { label: 'back again' })]);
         expect((await vault.rows.row('list-1', 'name-3'))?.label).toBe('back again');
         expect((await vault.rows.list('unknown')).size).toBe(0);
@@ -619,7 +623,7 @@ describe('lists', () => {
         );
         const view = await vault.rows.list('list-1');
         // As the names are kept, their letter য় would stand behind শ.
-        expect(view.find('').map((r) => names.indexOf(r.label))).toEqual([2, 3, 1, 0]);
+        expect(view.names().map((r) => names.indexOf(r.label))).toEqual([2, 3, 1, 0]);
     });
 
     it('stay small although they change often', async () => {
@@ -685,8 +689,9 @@ describe('lists', () => {
         expect(view.size).toBe(total);
         const found = await timed('get', () => view.get('name-34567'));
         expect(found?.uuid).toBe('name-34567');
-        const hits = await timed('find', async () => view.find('village 699', 1000));
-        expect(hits.length).toBe(71);
+        const lines = await timed('lines', () => view.lines(['village', 'nothing']));
+        expect(lines.length).toBe(total);
+        expect(lines.filter((l) => l.values[0] === 'Village 699').length).toBe(71);
         const csv = await timed('csv', () => again.rows.csv('list-1', ['age', 'village', 'note']));
         expect(csv.split('\r\n').length).toBe(total + 2);
         (globalThis as { timings?: unknown }).timings = times;

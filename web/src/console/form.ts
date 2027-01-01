@@ -13,6 +13,8 @@ export interface Submit {
     readonly busy: boolean;
     /** What went wrong with the whole request; belongs in a Banner above the button. */
     readonly failure: string | undefined;
+    /** No answer came, so what was asked for may have been done all the same. */
+    readonly lost: boolean;
     /** What is wrong with single fields, by the name the server knows them by. */
     readonly errors: Readonly<Record<string, string | undefined>>;
     /** For <form novalidate @submit.prevent="form.submit">. True when the work was done. */
@@ -40,10 +42,12 @@ export function useSubmit(
     const state = reactive({
         busy: false,
         failure: undefined as string | undefined,
+        lost: false,
         errors: {} as Record<string, string | undefined>,
         submit,
         clear() {
             state.failure = undefined;
+            state.lost = false;
             state.errors = {};
         },
     });
@@ -54,7 +58,7 @@ export function useSubmit(
         const pressed = form?.ownerDocument.activeElement;
         state.clear();
         const wrong = Object.entries(check()).filter(([, text]) => text);
-        if (wrong.length) {
+        if (wrong.length || unread(form)) {
             state.errors = Object.fromEntries(wrong);
             await toProblem(form, pressed);
             return false;
@@ -64,6 +68,10 @@ export function useSubmit(
             await work(attempt);
             return true;
         } catch (error) {
+            // 503 says for certain that nothing was done; see docs/api.md.
+            state.lost =
+                error instanceof ApiError &&
+                (error.status === 0 || (error.status >= 500 && error.status !== 503));
             const refused = Object.entries(fieldErrors(error));
             const there = (field: string) =>
                 typeof known === 'function' ? known(field) : known.includes(field);
@@ -104,13 +112,18 @@ export function useAttempt(
     return attempt;
 }
 
+/** Whether a day stands there that nobody can read. Its field says so itself, and sent would be no day at all. */
+const unread = (form?: HTMLElement): boolean =>
+    [...(form?.querySelectorAll('input') ?? [])].some((x) => x.validity.customError);
+
 /** To the first field that is wrong, or back to where the keyboard was if being inert has cost it its place. */
 async function toProblem(form?: HTMLElement, pressed?: Element | null): Promise<void> {
     await nextTick();
-    const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    const control = wrong?.matches('input, select, textarea, button')
-        ? wrong
-        : wrong?.querySelector<HTMLElement>('input, select, textarea, button');
+    const CONTROL = ':is(input, select, textarea, button):not(:disabled)';
+    // A field of several controls, such as a day with its time, is marked as a whole.
+    const control = form?.querySelector<HTMLElement>(
+        `.ui-field-wrong ${CONTROL}, ${CONTROL}[aria-invalid="true"], [aria-invalid="true"] ${CONTROL}`,
+    );
     if (control) control.focus();
     else if (pressed && document.activeElement === document.body) (pressed as HTMLElement).focus();
 }

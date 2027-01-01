@@ -304,12 +304,12 @@ func (s Service) ChangeList(ctx context.Context, may authz.Scope, list, title st
 		if err := t.UpdateList(l); err != nil {
 			return err
 		}
-		if now.Property != old.Property && now.Property != "" {
+		if now.Property != old.Property || now.Several != old.Several {
 			if err := t.RefreshMatch(l); err != nil {
 				return err
 			}
 		}
-		if now.Access != old.Access || now.Property != old.Property || now.PersonProperty != old.PersonProperty {
+		if now.Access != old.Access || now.Property != old.Property || now.PersonProperty != old.PersonProperty || now.Several != old.Several {
 			if err := s.AccessChanged(t, l.Project); err != nil {
 				return err
 			}
@@ -333,7 +333,7 @@ func checkSettings(l store.List, in store.ListSettings) (json.RawMessage, error)
 		return nil, Refused{"conflicts", "choice"}
 	}
 	switch in.Access {
-	case "match":
+	case "match", "both":
 		in.Property = composed(in.Property)
 		if !slices.Contains(l.Properties, in.Property) {
 			return nil, Refused{"property", "property_unknown"}
@@ -343,7 +343,7 @@ func checkSettings(l store.List, in store.ListSettings) (json.RawMessage, error)
 			return nil, Refused{"person_property", "required"}
 		}
 	case "all", "owner":
-		in.Property, in.PersonProperty = "", ""
+		in.Property, in.PersonProperty, in.Several = "", "", false
 	default:
 		return nil, Refused{"access", "choice"}
 	}
@@ -357,7 +357,8 @@ func (s Service) AccessChanged(t *store.Tx, project string) error {
 	return t.ProjectRightsChanged(project)
 }
 
-// DeleteList takes away a list that no form uses. Devices drop it and all its rows.
+// DeleteList takes away a list that no form uses and whose people have no links of their own. Devices drop it and
+// all its rows.
 func (s Service) DeleteList(ctx context.Context, may authz.Scope, list, ip string) error {
 	return s.manage(ctx, may, list, func(t *store.Tx, l store.List) error {
 		forms, err := s.UsedBy(t, l)
@@ -366,6 +367,11 @@ func (s Service) DeleteList(ctx context.Context, may authz.Scope, list, ip strin
 		}
 		if len(forms) > 0 {
 			return ErrListInUse
+		}
+		if has, err := t.ListHasLinks(l); err != nil {
+			return err
+		} else if has {
+			return ErrListHasLinks
 		}
 		dropped, submissions, err := t.DropChangesTo(l.ID)
 		if err != nil {

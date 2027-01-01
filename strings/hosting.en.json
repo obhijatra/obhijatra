@@ -49,8 +49,6 @@
   "opens_at_hint": "Open the session before then. Its page tells people when it starts and lets them in by itself.",
   "closes_at": "Ends at",
   "closes_at_hint": "Leave it empty to end the session yourself.",
-  "day": "Day",
-  "time": "Time",
   "time_unclear": "This is not a time. Write it like 14:05.",
   "min_shown": "Show results",
   "min_shown_hint": "Until then only you see them.",

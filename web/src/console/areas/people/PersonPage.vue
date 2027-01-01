@@ -28,6 +28,7 @@ import SaveChanges from '../../parts/SaveChanges.vue';
 import { can, person as me } from '../../session';
 import { useTitle } from '../../title';
 import { t } from '../../words';
+import PersonKeys from '../programs/PersonKeys.vue';
 import { checkLines, type Detail, fromLines, NAMES, type PersonDraft, toLines } from './draft';
 import GiveRole from './GiveRole.vue';
 import GrantList from './GrantList.vue';
@@ -254,6 +255,7 @@ async function turn() {
                 <Button :icon="iconSmartphone" @click="connecting = true">{{ t('device_connect') }}</Button>
             </div>
         </PageSection>
+        <PersonKeys v-if="can('people.manage') && !myself" :person="person" />
         <PageSection
             v-if="may"
             :heading="p(active ? 'off' : 'on')"

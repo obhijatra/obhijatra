@@ -11,7 +11,7 @@
   "ended_subject": "Your old password at {site} no longer works",
   "ended_text": "Somebody who looks after the accounts of {site} has ended your old password, and you are signed out of the website everywhere. Open this link and choose a new password:",
   "ended_rules": "The link works once, and for 7 days at most. After that ask the people who look after the accounts for another one: until you have chosen a password, the page “Forgotten password” cannot send you any. Keep the link to yourself: whoever has it can choose the password.",
-  "ended_unexpected": "Somebody else may know your old password. If you use it anywhere else, change it there too.",
+  "ended_unexpected": "Somebody else may know your old password. If you use it anywhere else, change it there too. Keys that you may have made for other programs have ended as well.",
   "forgot_subject": "Choose a new password for {site}",
   "forgot_text": "Somebody, probably you, said on the website of {site} that the password of your account is forgotten. Open this link and choose a new one:",
   "forgot_rules": "The link works once, and for one hour at most. If you asked more than once, only the newest link works. Keep it to yourself: whoever has it can choose the password.",

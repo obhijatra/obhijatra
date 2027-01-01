@@ -16,6 +16,7 @@
   "forms": "Forms",
   "data": "Data",
   "lists": "Lists",
+  "links": "Links",
   "team": "Team",
   "devices": "Devices",
   "messages": "Messages",
@@ -144,7 +145,7 @@
   "password_link_mail": "With this link {name} chooses a password. Send it by e-mail, or copy it and pass it on yourself.",
   "password_link_ask": "With the link {name} can choose a new password. The old one goes on working until then.",
   "password_end": "End the old password and sign this person out everywhere now",
-  "password_end_hint": "For when somebody else may know the password. Devices that collect data stay connected.",
+  "password_end_hint": "For when somebody else may know the password. Keys that this person made for other programs end too. Devices that collect data stay connected.",
   "password_link_make": "Make the link",
   "password_end_unsure": "No answer came, so the old password may have ended already. Make the link again: only then does {name} have a way in for certain.",
   "password_ended": "The old password has ended, and {name} is signed out everywhere.",
@@ -277,5 +278,7 @@
   "browser_out_done": "Signed out",
   "browsers_out": "Sign out all others",
   "browsers_out_title": "Sign out all other browsers?",
-  "about_you": "About you"
+  "about_you": "About you",
+  "day": "Day",
+  "time": "Time"
 }

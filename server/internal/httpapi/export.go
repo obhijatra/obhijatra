@@ -14,13 +14,14 @@ import (
 	"github.com/obhijatra/obhijatra/server/internal/id"
 )
 
-// ExportIn says what to export and how; see export.Options.
+// ExportIn says what to export and how.
 type ExportIn export.Options
 
 // ExportOut is an export that is ready to be downloaded from .../exports/{id} for ten minutes. It
 // is made while it is downloaded, so that the browser shows it like any other download.
 type ExportOut struct {
-	ID   string `json:"id"`
+	ID string `json:"id"`
+	// Name is a name for the file.
 	Name string `json:"name"`
 }
 
@@ -112,7 +113,8 @@ func (a *API) exportRoutes(exports export.Service) {
 	const base = "/api/v1/forms/{form}/exports"
 	may := Project(authz.SubmissionExport, recordFormProject)
 	desk := &exportDesk{running: map[string]int{}}
-	route(a, "POST "+base, may, func(r *Req, in ExportIn) (ExportOut, error) {
+	route(a, "POST "+base, may.ForPrograms(Doc{Area: "exports", ID: "askForExport",
+		About: "Asks for an export and says under which ID the same key can download it during the next ten minutes. Nothing is made until then."}), func(r *Req, in ExportIn) (ExportOut, error) {
 		j, err := exports.Prepare(r.Ctx(), r.Scope, r.Path("form"), export.Options(in))
 		if err != nil {
 			return ExportOut{}, err
@@ -125,7 +127,9 @@ func (a *API) exportRoutes(exports export.Service) {
 		desk.keep(x, now)
 		return ExportOut{x.id, j.Name}, nil
 	})
-	raw(a, "GET "+base+"/{export}", may, func(r *Req) error {
+	raw(a, "GET "+base+"/{export}", may.ForPrograms(Doc{Area: "exports", ID: "downloadExport",
+		About: "Downloads an export, which is made while it is sent: an answer that breaks off is not complete. As csv, a form with repeats comes as a ZIP file with a table for each.",
+		Sends: export.Types()}), func(r *Req) error {
 		o, ok := desk.find(r.Path("export"), whoAsks(r), r.Path("form"), a.Site.Clock.Ms())
 		if !ok {
 			return Problem{Status: http.StatusNotFound, Code: "not_found"}
@@ -151,4 +155,6 @@ func (a *API) exportRoutes(exports export.Service) {
 }
 
 // whoAsks tells people and keys of an account apart.
-func whoAsks(r *Req) string { return r.Who.Kind + "|" + r.Who.Account + "|" + r.Who.Device }
+func whoAsks(r *Req) string {
+	return r.Who.Kind + "|" + r.Who.Account + "|" + r.Who.Device + "|" + r.Who.Via
+}

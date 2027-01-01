@@ -26,7 +26,8 @@ type SubmissionQuery struct {
 	// any, nothing is found.
 	Scopes []authz.Scope
 	Where  Cond
-	// Search looks in the record's name and its collector's name, and finds a record by its ID.
+	// Search looks in the record's name and, for whoever may know it, its collector's name, and finds a record
+	// by its ID.
 	Search      string
 	Quarantined Include
 	Deleted     Include
@@ -442,9 +443,13 @@ func (q SubmissionQuery) where(k Kind) (sqlPart, error) {
 	}
 	if q.Search != "" {
 		like := containing(q.Search)
-		ps = append(ps, part(`(`+k.contains("s.title")+`
-			OR s.account_id IN (SELECT a.id FROM accounts a WHERE `+k.contains("a.name")+`)
-			OR s.id = ? OR s.current_instance = ? OR s.root_instance = ?)`, like, like, q.Search, q.Search, q.Search))
+		find := []sqlPart{part(k.contains("s.title"), like)}
+		if seesNames(q.Scopes) {
+			find = append(find, part(`s.account_id IN (SELECT a.id FROM accounts a WHERE `+k.contains("a.name")+`)`, like))
+		}
+		find = append(find, part(`s.id = ? OR s.current_instance = ? OR s.root_instance = ?`, q.Search, q.Search, q.Search))
+		either := join(" OR ", find)
+		ps = append(ps, part("("+either.sql+")", either.args...))
 	}
 	c, err := k.cond(q.Where)
 	return join(" AND ", append(ps, c)), err
@@ -475,6 +480,9 @@ func (t *Tx) SubmissionPage(q SubmissionQuery, by SubmissionSort, after *Submiss
 	where, err := q.where(t.kind)
 	if err != nil {
 		return nil, nil, err
+	}
+	if by.Column == "collector" && !seesNames(q.Scopes) {
+		return nil, nil, fmt.Errorf("%w: the names of collectors are not for everyone", ErrQuery)
 	}
 	key, kind, err := t.kind.sortKey(by)
 	if err != nil {
@@ -658,7 +666,7 @@ func (t *Tx) SubmissionChunk(q SubmissionQuery, afterAt int64, afterID string, l
 		if err != nil {
 			return err
 		}
-		out = append(out, s)
+		out = append(out, s.named(q.Scopes))
 		if size += len(s.Data); size > maxBytes {
 			return full
 		}

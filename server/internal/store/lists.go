@@ -20,10 +20,14 @@ import (
 // ListSettings are a list's own settings.
 type ListSettings struct {
 	// Access says which rows people get who fill in forms but may not read lists: "all", "owner"
-	// (rows assigned to them) or "match" (rows whose Property equals the person's PersonProperty).
+	// (rows assigned to them), "match" (rows whose Property equals the person's PersonProperty) or "both"
+	// (rows for which either holds).
 	Access         string `json:"access"`
 	Property       string `json:"property"`
 	PersonProperty string `json:"person_property"`
+	// Several means that Property can hold several values, with spaces between: a row is for everybody whose
+	// own value is one of them.
+	Several bool `json:"several,omitempty"`
 	// Approval makes the new rows of a record wait until the record is approved.
 	Approval bool `json:"approval"`
 	// Conflicts says which value counts when two people changed the same property without seeing each
@@ -31,6 +35,9 @@ type ListSettings struct {
 	// person decides). The row is marked in both cases.
 	Conflicts string `json:"conflicts"`
 }
+
+// several reports whether a property can hold several values.
+func (s ListSettings) several(property string) bool { return s.Several && s.Property == property }
 
 // DefaultListSettings are the settings of a new list.
 func DefaultListSettings() ListSettings { return ListSettings{Access: "all", Conflicts: "newest"} }
@@ -386,12 +393,16 @@ func (t *Tx) writeEntities(l List, writes []EntityWrite) error {
 func (t *Tx) insertEntities(l List, rules ListSettings, writes []EntityWrite) error {
 	var values []string
 	var args []any
+	words := entityWords{list: l.ID}
 	for _, w := range writes {
 		r := w.Row
 		if err := CheckIDs(r.ID); err != nil {
 			return err
 		}
 		f := findable(l, rules, r)
+		if rules.Several {
+			words.add(r.Key, w.Was > 0, r.Data[rules.Property])
+		}
 		if w.Was > 0 {
 			err := t.MustChange(`UPDATE entities SET label = ?, version = ?, data = `+t.kind.JSONParam()+`, conflict = ?, owner_id = ?, updated_at = ?, deleted_at = ?, sort = ?, search = ?, search_cut = ?, search_full = ?, match_value = ? WHERE id = ? AND version = ?`,
 				r.Label, r.Version, JSON(orEmpty(r.Data)), flag(r.Conflict), null(r.Owner), r.UpdatedAt, nullInt(r.DeletedAt), f.sort, f.search, flag(f.full != ""), null(f.full), null(f.match), r.Key, w.Was)
@@ -407,12 +418,78 @@ func (t *Tx) insertEntities(l List, rules ListSettings, writes []EntityWrite) er
 		args = append(args, r.Key, l.ID, r.ID, r.Label, r.Version, JSON(orEmpty(r.Data)), flag(r.Conflict), null(r.Owner), r.CreatedAt, null(r.CreatedBy), r.UpdatedAt,
 			f.sort, f.search, flag(f.full != ""), null(f.full), null(f.match))
 	}
-	if len(values) == 0 {
-		return nil
+	if len(values) > 0 {
+		_, err := t.Exec(`INSERT INTO entities (id, list_id, entity_id, label, version, data, conflict, owner_id, created_at, created_by, updated_at, sort, search, search_cut, search_full, match_value)
+			VALUES `+strings.Join(values, ", "), args...)
+		if err != nil {
+			return err
+		}
 	}
-	_, err := t.Exec(`INSERT INTO entities (id, list_id, entity_id, label, version, data, conflict, owner_id, created_at, created_by, updated_at, sort, search, search_cut, search_full, match_value)
-		VALUES `+strings.Join(values, ", "), args...)
-	return err
+	return words.save(t)
+}
+
+// entityWords are the values that rows of one list have in the property that can hold several.
+type entityWords struct {
+	list string
+	old  []string // rows that may have some already
+	args []any    // of (list_id, word, entity)
+}
+
+func (w *entityWords) add(key string, old bool, value string) {
+	if old {
+		w.old = append(w.old, key)
+	}
+	for _, word := range wordsOf(severalIn(value)) {
+		w.args = append(w.args, w.list, word, key)
+	}
+}
+
+// wordsOf are what stands between the spaces of a text, each of them once and as entity_words has it.
+func wordsOf(text string) []string {
+	words := strings.Split(text, " ")
+	for i, word := range words {
+		words[i] = firstLetters(word, matchLetters)
+	}
+	slices.Sort(words)
+	return slices.DeleteFunc(slices.Compact(words), func(word string) bool { return word == "" })
+}
+
+func (w *entityWords) save(t *Tx) error {
+	for chunk := range slices.Chunk(w.old, 500) {
+		if _, err := t.Exec(`DELETE FROM entity_words WHERE entity IN (`+In(len(chunk))+`)`, Args(chunk)...); err != nil {
+			return err
+		}
+	}
+	for chunk := range slices.Chunk(w.args, 3*1000) {
+		_, err := t.Exec(`INSERT INTO entity_words (list_id, word, entity) VALUES `+strings.TrimSuffix(strings.Repeat("(?, ?, ?), ", len(chunk)/3), ", "), chunk...)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// severalLetters is how much of a property counts that can hold several values. Without a limit one large row
+// could bring half a million of them.
+const severalLetters = 1000
+
+// severalIn is a property that can hold several values, composed and with a space before and after each of them. A
+// value that is cut off at the end has no space after it, so that it is not taken for a shorter one.
+func severalIn(value string) string {
+	return firstLetters(" "+norm.NFC.String(value)+" ", severalLetters)
+}
+
+// severalInSQL is severalIn for a text in the database.
+func (k Kind) severalInSQL(text string) string {
+	return `substr(' ' || ` + k.Composed(text) + ` || ' ', 1, ` + strconv.Itoa(severalLetters) + `)`
+}
+
+// amongSeveral is how one value, which is composed, stands in severalIn. It is empty for a value of spaces alone.
+func amongSeveral(value string) string {
+	if value = strings.Trim(value, " "); value == "" {
+		return ""
+	}
+	return " " + value + " "
 }
 
 func (t *Tx) insertEntityVersions(writes []EntityWrite) error {
@@ -551,16 +628,37 @@ func (t *Tx) RefreshRows(l List) error {
 	}
 }
 
-// RefreshMatch brings match_value up to date after another property began to decide who gets a row.
+// RefreshMatch brings up to date by what rows are found for a person, after another property began to decide who
+// gets a row, or after it began or ceased to hold several values.
 func (t *Tx) RefreshMatch(l List) error {
 	rules, err := l.Rules()
 	if err != nil {
 		return err
 	}
+	if _, err := t.Exec(`DELETE FROM entity_words WHERE list_id = ?`, l.ID); err != nil || rules.Property == "" {
+		return err
+	}
 	text, path := t.kind.JSONText("data", rules.Property)
 	value := `NULLIF(substr(` + t.kind.Composed(text) + `, 1, ` + strconv.Itoa(matchLetters) + `), '')`
-	_, err = t.Exec(`UPDATE entities SET match_value = `+value+` WHERE list_id = ? AND match_value IS DISTINCT FROM `+value, path, l.ID, path)
-	return err
+	if _, err = t.Exec(`UPDATE entities SET match_value = `+value+` WHERE list_id = ? AND match_value IS DISTINCT FROM `+value, path, l.ID, path); err != nil || !rules.Several {
+		return err
+	}
+	for after, n := "", refreshBatch; n == refreshBatch; {
+		words := entityWords{list: l.ID}
+		n = 0
+		err := t.Rows(`SELECT id, COALESCE(`+text+`, '') FROM entities WHERE list_id = ? AND id > ? ORDER BY id LIMIT ?`, []any{path, l.ID, after, refreshBatch},
+			func(scan func(...any) error) error {
+				var value string
+				err := scan(&after, &value)
+				words.add(after, false, value)
+				n++
+				return err
+			})
+		if err := errors.Join(err, words.save(t)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RowAccess says which rows of a list someone may see. The zero value means none.
@@ -571,7 +669,10 @@ type RowAccess struct {
 
 // rowLimit is rows of one owner, or rows with a value in a property. An empty value allows nothing. value is
 // composed; what rows hold is so too, but not in versions from before that was the rule.
-type rowLimit struct{ owner, property, value string }
+type rowLimit struct {
+	owner, property, value string
+	word                   string // see byWords
+}
 
 // EveryRow is no limit.
 func EveryRow() RowAccess { return RowAccess{ok: true} }
@@ -611,8 +712,29 @@ func (a RowAccess) Allows(l List, e Entity) bool {
 		return true
 	}
 	return a.ok && slices.ContainsFunc(a.limits, func(m rowLimit) bool {
-		return m.owner != "" && m.owner == e.Owner || m.value != "" && m.value == norm.NFC.String(e.Data[m.property]) && slices.Contains(l.Properties, m.property)
+		return m.owner != "" && m.owner == e.Owner || m.value != "" && slices.Contains(l.Properties, m.property) && m.in(l, e.Data[m.property])
 	})
+}
+
+// in reports whether the value that a row of a list has is the one that is asked for, or has it among others.
+func (m rowLimit) in(l List, value string) bool {
+	rules, err := l.Rules()
+	if err != nil || !rules.several(m.property) {
+		return err == nil && norm.NFC.String(value) == m.value
+	}
+	one := amongSeveral(m.value)
+	return one != "" && strings.Contains(severalIn(value), one)
+}
+
+// Or is the rows of which one or the other allows.
+func (a RowAccess) Or(b RowAccess) RowAccess {
+	switch {
+	case !a.ok || b.All():
+		return b
+	case !b.ok || a.All():
+		return a
+	}
+	return RowAccess{ok: true, limits: slices.Concat(a.limits, b.limits)}
 }
 
 // versionsShown is how many of the newest versions of a row MovedAwayBy looks at.
@@ -621,12 +743,16 @@ const versionsShown = 100
 // errEnough ends a query whose other rows are not needed.
 var errEnough = errors.New("enough")
 
-// MovedAwayBy reports whether a row is outside of what someone may see only because of records of their
+// MovedAwayBy reports whether a row of a list is outside of what someone may see only because of records of their
 // own: they sent all changes since the last version that they might see, or all there ever were. Of a row
 // with very many such changes it says no. looked is at how many versions it had to look, and read how many bytes
 // they have, more or less.
-func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool, looked, read int, err error) {
-	shown, args := may.version(t.kind)
+func (t *Tx) MovedAwayBy(account string, l List, may RowAccess, key string) (moved bool, looked, read int, err error) {
+	rules, err := l.Rules()
+	if err != nil {
+		return false, 0, 0, err
+	}
+	shown, args := may.version(t.kind, rules)
 	args = append(args, account, key, versionsShown)
 	err = t.Rows(`SELECT CASE WHEN `+shown+` THEN 1 ELSE 0 END, CASE WHEN v.source = 'record' AND v.account_id = ? THEN 1 ELSE 0 END, `+t.kind.jsonSize("v.data")+`
 		FROM entity_versions v WHERE v.entity = ? ORDER BY v.version DESC LIMIT ?`, args, func(scan func(...any) error) error {
@@ -648,10 +774,14 @@ func (t *Tx) MovedAwayBy(account string, may RowAccess, key string) (moved bool,
 	return moved && looked < versionsShown, looked, read, err
 }
 
-// EverAllowed returns those of some rows, by their keys, of which any version was allowed.
-func (t *Tx) EverAllowed(may RowAccess, keys []string) (map[string]bool, error) {
+// EverAllowed returns those of some rows of a list, by their keys, of which any version was allowed.
+func (t *Tx) EverAllowed(l List, may RowAccess, keys []string) (map[string]bool, error) {
 	out := map[string]bool{}
-	shown, args := may.version(t.kind)
+	rules, err := l.Rules()
+	if err != nil {
+		return nil, err
+	}
+	shown, args := may.version(t.kind, rules)
 	for chunk := range slices.Chunk(keys, 500) {
 		err := t.Rows(`SELECT DISTINCT v.entity FROM entity_versions v WHERE v.entity IN (`+In(len(chunk))+`) AND `+shown, append(Args(chunk), args...), func(scan func(...any) error) error {
 			var key string
@@ -668,7 +798,7 @@ func (t *Tx) EverAllowed(may RowAccess, keys []string) (map[string]bool, error) 
 
 // version is a condition on a version v of a row that is true if it was allowed. A property counts also
 // after the list has lost it.
-func (a RowAccess) version(k Kind) (string, []any) {
+func (a RowAccess) version(k Kind, rules ListSettings) (string, []any) {
 	if a.All() {
 		return `1 = 1`, nil
 	}
@@ -677,6 +807,8 @@ func (a RowAccess) version(k Kind) (string, []any) {
 		switch {
 		case m.owner != "":
 			w.add(`v.owner_id = ?`, m.owner)
+		case m.value != "" && rules.several(m.property):
+			w.addSeveral(k, "v.data", m.property, m.value)
 		case m.value != "":
 			text, path := k.JSONText("v.data", m.property)
 			w.add(k.Composed(text)+` = ?`, path, m.value)
@@ -698,7 +830,10 @@ func (a RowAccess) add(w *where, k Kind, l List, rules ListSettings) {
 		case !a.ok:
 		case m.owner != "":
 			or.add(`e.owner_id = ?`, m.owner)
-		case m.value != "" && slices.Contains(l.Properties, m.property):
+		case m.value == "" || !slices.Contains(l.Properties, m.property):
+		case rules.several(m.property):
+			or.addWordOf(k, l, m)
+		default:
 			or.addValue(k, rules, m.property, m.value)
 		}
 	}
@@ -733,6 +868,70 @@ func (w *where) addValue(k Kind, rules ListSettings, property, value string) {
 	default:
 		w.add(`((e.search_cut = 1 OR e.search LIKE ? ESCAPE '\') AND `+same+`)`, likeText(firstLetters(Fold(value), matchLetters)), path, value)
 	}
+}
+
+// addSeveral asks for a value among those that a property holds.
+func (w *where) addSeveral(k Kind, data, property, value string) {
+	one := amongSeveral(value)
+	if one == "" {
+		return
+	}
+	text, path := k.JSONText(data, property)
+	w.add(k.position(k.severalInSQL(text), `?`)+` > 0`, path, one)
+}
+
+// addWordOf is addSeveral for the rows of a list, which are found by a word of the value (see byWords).
+func (w *where) addWordOf(k Kind, l List, m rowLimit) {
+	one := where{}
+	if one.addSeveral(k, "e.data", m.property, m.value); len(one.conds) == 0 {
+		return
+	}
+	w.add(`(e.id IN (SELECT s.entity FROM entity_words s WHERE s.list_id = ? AND s.word = ?) AND `+one.String()+`)`,
+		append([]any{l.ID, m.word}, one.args...)...)
+}
+
+// byWords chooses for each limit on a property with several values the word by which entity_words finds its rows.
+func (t *Tx) byWords(l List, rules ListSettings, may RowAccess) (RowAccess, error) {
+	may.limits = slices.Clone(may.limits)
+	for i := range may.limits {
+		m := &may.limits[i]
+		if !rules.several(m.property) || !slices.Contains(l.Properties, m.property) {
+			continue
+		}
+		var err error
+		if m.word, err = t.rarestWord(l, m.value); err != nil {
+			return may, err
+		}
+	}
+	return may, nil
+}
+
+// rarestWord is the word of a value that the fewest rows of a list have. The rows with the whole value are among them,
+// and each of them is opened to look. The names of many villages begin with the same word: by that one, half of the
+// list would be opened for every page. Counting ends soon after the number of the rarest word is reached.
+func (t *Tx) rarestWord(l List, value string) (string, error) {
+	words := wordsOf(value)
+	if len(words) == 0 {
+		return "", nil
+	}
+	rarest := words[0]
+	for most := 1000; len(words) > 1; most *= 10 {
+		fewest := most
+		for _, word := range words {
+			var n int
+			err := t.Row(`SELECT COUNT(*) FROM (SELECT s.entity FROM entity_words s WHERE s.list_id = ? AND s.word = ? LIMIT ?) found`, []any{l.ID, word, most}, &n)
+			if err != nil {
+				return "", err
+			}
+			if n < fewest {
+				rarest, fewest = word, n
+			}
+		}
+		if fewest < most {
+			break
+		}
+	}
+	return rarest, nil
 }
 
 // addWord asks for a folded word in the label or the values.
@@ -797,6 +996,9 @@ func (t *Tx) EachEntity(l List, may RowAccess, q EntityQuery, each func(Entity, 
 		w.add(`e.deleted_at IS NOT NULL`)
 	} else {
 		w.add(`e.deleted_at IS NULL`)
+	}
+	if may, err = t.byWords(l, rules, may); err != nil {
+		return err
 	}
 	may.add(&w, t.kind, l, rules)
 	if q.Conflict {
@@ -877,24 +1079,71 @@ func (t *Tx) EntityByID(list, id string) (Entity, error) {
 	return Entity{}, ErrNotFound
 }
 
+// fewRows is how many rows are read at once to put them in order.
+const fewRows = 1000
+
 // EntityKeys pages through the keys of a list's rows in their order.
 func (t *Tx) EntityKeys(l List, may RowAccess, after string, limit int) ([]string, error) {
 	rules, err := l.Rules()
 	if err != nil {
 		return nil, err
 	}
+	if may, err = t.byWords(l, rules, may); err != nil {
+		return nil, err
+	}
+	// Each limit is asked for by itself: rows for which one holds can be read from an index, but for those for
+	// which one or another holds the databases go through the list.
+	each := []RowAccess{may}
+	if may.ok && len(may.limits) > 1 {
+		each = nil
+		for _, m := range may.limits {
+			each = append(each, RowAccess{ok: true, limits: []rowLimit{m}})
+		}
+	}
+	var out []string
+	for _, may := range each {
+		keys, err := t.entityKeys(l, rules, may, after, limit)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, keys...)
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	return out[:min(limit, len(out))], nil
+}
+
+func (t *Tx) entityKeys(l List, rules ListSettings, may RowAccess, after string, limit int) ([]string, error) {
+	var out []string
+	read := func(key, from string, w where, rest string, more ...any) error {
+		return t.Rows(`SELECT `+key+` FROM `+from+` WHERE `+w.String()+rest, append(w.args, more...), func(scan func(...any) error) error {
+			var key string
+			err := scan(&key)
+			out = append(out, key)
+			return err
+		})
+	}
 	w := where{}
+	if len(may.limits) == 1 && may.limits[0].word != "" {
+		m := may.limits[0]
+		// The same as what add says, in the order of the words.
+		w.add(`s.list_id = ? AND s.word = ? AND s.entity > ? AND e.id = s.entity AND e.deleted_at IS NULL`, l.ID, m.word, after)
+		w.addSeveral(t.kind, "e.data", m.property, m.value)
+		err := read(`s.entity`, `entity_words s CROSS JOIN entities e`, w, ` ORDER BY s.entity LIMIT ?`, limit)
+		return out, err
+	}
 	w.add(`e.list_id = ?`, l.ID)
 	w.add(`e.deleted_at IS NULL`)
 	may.add(&w, t.kind, l, rules)
+	if t.kind == SQLite && len(may.limits) > 0 {
+		// Asked for an order, SQLite goes through the whole list to find the few rows of one person.
+		if err := read(`e.id`, `entities e`, w, ` LIMIT ?`, fewRows+1); err != nil || len(out) <= fewRows {
+			return slices.DeleteFunc(out, func(key string) bool { return key <= after }), err
+		}
+		out = nil
+	}
 	w.add(`e.id > ?`, after)
-	var out []string
-	err = t.Rows(`SELECT e.id FROM entities e WHERE `+w.String()+` ORDER BY e.id LIMIT ?`, append(w.args, limit), func(scan func(...any) error) error {
-		var key string
-		err := scan(&key)
-		out = append(out, key)
-		return err
-	})
+	err := read(`e.id`, `entities e`, w, ` ORDER BY e.id LIMIT ?`, limit)
 	return out, err
 }
 

@@ -71,6 +71,87 @@ object ForbiddenApiGrants {
             "javax.net.ssl.SSLPeerUnverifiedException",
             "Tells a refused certificate from a line that broke."
         ),
+        // Who may say whom the app believes. Everything else goes by the check of Android and OkHttp.
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.X509ExtendedTrustManager",
+            "Judges servers inside an office: after a full check it believes the site's own authorities, too."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.X509TrustManager",
+            "The system's judge, asked when no authority of the site vouches for a server; and whom new TLS is to ask."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "java.net.Socket",
+            "Only handed on to the system's judge, which looks there which server was meant; nothing is opened."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.SSLEngine",
+            "The same as the socket, for connections that Android makes in its other way."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.SSLContext",
+            "Makes new TLS for each site inside an office and for the unchecked question, so that no session goes on."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.TrustManager",
+            "The form in which SSLContext takes the one judge it is given."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.KeyManager",
+            "Named by the same call of SSLContext, and always null: the app shows no certificate of its own."
+        ),
+        Grant(
+            "$NETWORK/OfficeTrust.kt",
+            "javax.net.ssl.SSLSocketFactory",
+            "What SSLContext gives and OkHttp takes; this file opens nothing with it."
+        ),
+        Grant(
+            "$NETWORK/UncheckedSite.kt",
+            "javax.net.ssl.X509TrustManager",
+            "Believes anybody, for one question inside an office that says nothing and whose answer proves itself."
+        ),
+        Grant(
+            "$NETWORK/UncheckedSite.kt",
+            "javax.net.ssl.SSLSocketFactory",
+            "New TLS for that one question, which nothing else can use; it is thrown away afterwards."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "javax.net.ssl.SSLSocketFactory",
+            "Puts the limit on what comes in over the unchecked connection around TLS that somebody else has made."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "javax.net.ssl.SSLSocket",
+            "Counts the bytes that come in and ends the connection; all the rest goes through as it is."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "java.net.Socket",
+            "The connection that OkHttp has made already and wants to have TLS over; this file makes none."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "java.net.InetAddress",
+            "Java asks for functions that connect to an address; here every one of them refuses."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "javax.net.ssl.SSLSession",
+            "Handed to OkHttp as it is, which compares the name in the certificate with the address."
+        ),
+        Grant(
+            "$NETWORK/LimitedTls.kt",
+            "javax.net.ssl.HandshakeCompletedListener",
+            "Java asks for the two functions that take one; they hand it on."
+        ),
         Grant(
             "$PHONE/AndroidNetwork.kt",
             "android.net.Network.getAllByName",

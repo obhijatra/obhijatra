@@ -75,8 +75,11 @@ const groups = computed(() => {
 </template>
 
 <style>
-.ui-box > .ui-select {
+/* Named twice, or the padding that box.css gives every field wins and long text runs under the arrow. */
+.ui-box > .ui-select.ui-select {
     padding-inline-end: 44px;
+    /* WebKit cuts a long text off, and still counts all of it in the width of the page. */
+    overflow: clip;
     text-overflow: ellipsis;
     cursor: pointer;
 }

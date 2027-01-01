@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.device.sync
 import io.github.obhijatra.app.core.crypto.uuid
 import io.github.obhijatra.app.sync.device.AboutDevice
 import io.github.obhijatra.app.sync.device.Device
+import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceOptions
 import io.github.obhijatra.app.sync.device.RecordProgress
 import io.github.obhijatra.app.sync.device.SyncEngine
@@ -78,6 +79,15 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
     /** Everything between the phone and the server. */
     var line: Line = { server.handle(it) }
 
+    /**
+     * The authority of the certificate that whoever answers shows at an address inside an office; null where the
+     * system vouches for it. What :core:network does with real certificates is tested there.
+     */
+    var shows: (url: String) -> String? = { null }
+
+    /** Where the app has asked over a connection that it cannot check. */
+    val questions = mutableListOf<String>()
+
     private lateinit var app: CoroutineScope
     lateinit var device: Device
         private set
@@ -90,7 +100,17 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
         phone.http = object : Http {
             override suspend fun send(request: HttpRequest): HttpAnswer {
                 step()
+                val authority = shows(request.url)
+                if (authority != null && authority !in request.office.certificates) {
+                    throw DeviceError(DeviceError.Code.CERTIFICATE_UNKNOWN)
+                }
                 return ArrivingAnswer(line(request)).also { step() }
+            }
+
+            override suspend fun askUnchecked(origin: String): ByteArray {
+                step()
+                questions += origin
+                return line(HttpRequest("GET", "$origin/osp/v1/site")).body.also { step() }
             }
         }
         open()
@@ -117,9 +137,11 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
         device = Device(phone, app, DeviceOptions("0.1.0", about, { "bn" }, work, cheapCost))
     }
 
-    suspend fun join(account: String = uuid(), name: String = "Test Collector") {
+    /** With [withNewKey] the phone knows the site with another key, and the person says yes to the new one. */
+    suspend fun join(account: String = uuid(), name: String = "Test Collector", withNewKey: Boolean = false) {
         device.start()
-        val enrolment = device.enrol(readLink(server.link(server.newCode(account, name))))
+        val link = readLink(server.link(server.newCode(account, name)))
+        val enrolment = device.enrol(link, if (withNewKey) checkNotNull(device.findSite(link).newKey) else null)
         engine = device.createVault(enrolment.id, GOOD_PIN)
         sync()
     }

@@ -98,6 +98,27 @@ func TestPhoneMovesARowOutOfItsArea(t *testing.T) {
 	})
 }
 
+// The same for a row that several teams share: the phone of one of them takes its own team out.
+func TestPhoneMovesARowOutOfItsTeam(t *testing.T) {
+	each(t, func(p *place) {
+		kamal := p.person("Kamal", "collector", authz.Rows{Kind: "own"}, vals{"team": "north"})
+		p.set(store.ListSettings{Access: "both", Property: "village", PersonProperty: "team", Several: true})
+		row, branch := p.add("A", vals{"village": "east north"}, "").ID, id.New()
+		p.problems(p.from(kamal, "phone", offline(branch, 1, update(row, 1, vals{"village": "east northern"}))))
+		if got := p.deviceSees(kamal, p.list.ID); len(got) > 0 {
+			t.Errorf("the phone still gets %q", got)
+		}
+		p.problems(p.from(kamal, "phone", offline(branch, 1, update(row, 2, vals{"size": "2"}))))
+		p.is(row, 3, false, vals{"village": "east northern", "size": "2"})
+		p.waits()
+
+		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, row, RowChange{Version: 3, Data: vals{"phone": "7"}}, "")
+		p.must(err)
+		p.problems(p.from(kamal, "phone", offline(branch, 1, update(row, 3, vals{"size": "4"}))), "row_outside:households")
+		p.waits("outside")
+	})
+}
+
 // Records still come after a form was closed or a role has ended.
 func TestLateRecordsOfAClosedForm(t *testing.T) {
 	each(t, func(p *place) {

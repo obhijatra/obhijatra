@@ -35,6 +35,10 @@ internal class RealPhone(folder: File) : Phone {
     @Volatile
     var sentBytes = 0L
         private set
+
+    /** So many times it has asked somebody whose certificate it could not check. */
+    @Volatile
+    var questions = 0
     private val connection = OkHttpHttp(plainHttpHosts = setOf("localhost"))
 
     override val http = object : Http {
@@ -46,6 +50,11 @@ internal class RealPhone(folder: File) : Phone {
             if (!isLost) return answer
             answer.close()
             throw IOException("lost on the way back")
+        }
+
+        override suspend fun askUnchecked(origin: String): ByteArray {
+            questions++
+            return connection.askUnchecked(origin)
         }
     }
 

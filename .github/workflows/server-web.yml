@@ -107,6 +107,7 @@ jobs:
         working-directory: server
         run: |
           go test -timeout 10m -run '^(TestLongListOnManyPhones|TestLongListsAreFast)$' ./internal/osp ./internal/httpapi
+          go test -timeout 10m -run '^TestRowsOfOnePersonInALongList$' ./internal/store
           go test -timeout 10m -run '^(TestLargeRows|TestLargeRowsThatARecordMayNotChange)$' ./internal/entities
           go test -timeout 10m -run '^(TestLargeRecordGoesThroughWhole|TestLargeRecordCorrectedManyTimes)$' ./internal/entities
           go test -timeout 10m -run '^(TestCorrectionsOfARecordThatNamesRowsManyTimes|TestRecordsThatMakeAndChangeTheSameRowsManyTimes)$' ./internal/entities
@@ -357,7 +358,7 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
         # What each part runs is in tools/ci/browsers.sh. None should take more than about 15 minutes.
-        part: [console-1-of-4, console-2-of-4, console-3-of-4, console-4-of-4, live, collect, fill-1-of-2, fill-2-of-2, device]
+        part: [console-1-of-5, console-2-of-5, console-3-of-5, console-4-of-5, console-5-of-5, live, collect, fill-1-of-2, fill-2-of-2, device]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -320,6 +320,9 @@ func (s Service) List(ctx context.Context, sc authz.Scope, form string, rq Recor
 	if rq.Sort == "" {
 		rq.Sort = "@received"
 	}
+	if rq.Sort == "@collector" && !authz.SeesNames(sc.Who(), sc.Project()) {
+		return page, BadQuery{"sort", "unknown_field"} // the order would tell what they are called
+	}
 	after, err := openCursor(rq)
 	if err != nil {
 		return page, err

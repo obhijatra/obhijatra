@@ -22,7 +22,7 @@ import {
     type VaultStore,
     under,
 } from '../vault/schema';
-import type { Answers } from '../vault/records';
+import { type Answers, namedIn } from '../vault/records';
 import { ensureRoom, forNotes } from '../vault/storage';
 import type { Vault } from '../vault/vault';
 import { metaIn } from '@/engine/xml';
@@ -80,7 +80,7 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
     const { mode, recipients } = await vault.library.sealing(current);
     const files = await filesOf(vault, record, o.files);
     // Files that the server has with the record this one corrects need not go again.
-    const known = first && mode === 'sealed' ? await arrived(vault, summary.replaces) : undefined;
+    const known = first && mode === 'sealed' ? await arrived(vault, row.form, summary.replaces) : undefined;
     const isKnown = (f: StoredFile) => known !== undefined && f.from === known;
     const { rows, changes } = await changesOf(vault, form, row, xml);
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -122,7 +122,7 @@ async function pack(vault: Vault, record: string, from: RecordRow['state'][], o:
             parts.unshift({ ...sealed, have: 0 });
             const kept = new Set(files.map((f) => f.id));
             const { replaces } = summary;
-            const box = await vault.records.lockHead(record, { title, replaces, rows });
+            const box = await vault.records.lockHead(record, { title, replaces, rows, about: namedIn(xml) });
             const body = first ? await vault.records.lockBody(record, { xml, title }) : undefined;
             await vault.alone('chain', () =>
                 commit(vault, namedBy(xml, row), {
@@ -174,12 +174,12 @@ async function isPacked(vault: Vault, id: string): Promise<boolean> {
 }
 
 /** The instance of a record on this device if the server has stored it with every file. */
-async function arrived(vault: Vault, instance: string): Promise<string | undefined> {
+async function arrived(vault: Vault, form: string, instance: string): Promise<string | undefined> {
     const records = instance
         ? await vault.db.read(['records'], (tx) => tx.objectStore('records').getAll())
         : [];
     const there = (r: RecordRow) =>
-        r.state === 'sent' && !r.gone && ['accepted', 'duplicate'].includes(r.status);
+        r.form === form && r.state === 'sent' && !r.gone && ['accepted', 'duplicate'].includes(r.status);
     return records.find((r) => r.instance === instance && there(r))?.instance;
 }
 

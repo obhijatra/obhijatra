@@ -7,6 +7,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // never repeats a request by itself and never reads more than it was told to.
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // src/testFixtures: whom the app believes, and whom not. The same tests run on Android itself (:app).
+    `java-test-fixtures`
     // Android's Lint for a plain Kotlin module.
     alias(libs.plugins.android.lint)
 }
@@ -38,6 +40,9 @@ dependencies {
     api(project(":sync:device"))
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
+
+    testFixturesApi(libs.junit)
+    testFixturesImplementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

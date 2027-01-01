@@ -58,7 +58,7 @@ A rule of the form that cannot be worked out holds nobody up: the end of the for
 - `calendars.ts` reckons in other calendars. Records always hold the ordinary date.
 - `map/` draws maps with points, lines and the choices of a list by itself: a grid and a scale without a map file, pictures of the ground with one.
 - `pictures/` turns, shrinks and cleans photos in a worker: a photo loses its place, its time and the name of the phone unless the question has the word `keep-location` in its appearance.
-- The camera, the reader of codes, maps, drawing and the less common controls are fetched when a form first needs them.
+- The camera, the reader of codes, maps, drawing and the less common controls are fetched when a form first needs them. `fetchParts()` fetches them ahead, for a page that must go on working when the connection breaks.
 
 Four appearance words are ours: `bangla` for a date in the Bangla calendar, `keep-location` for a photo that keeps its place, and beside `numbers` the words `numbers-phone` and `numbers-decimal` for the keys that a phone shows.
 

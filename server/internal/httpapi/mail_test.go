@@ -804,7 +804,10 @@ func TestEndThePasswordWithALink(t *testing.T) {
 	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
 		w := newWorld(t, s, c)
 		owner := w.as("Rina Das", authz.RoleOwner, "")
-		mina := w.as("Mina Roy", "", "")
+		water := testkit.Project(t, s, "Water")
+		mina := w.as("Mina Roy", "project-manager", water)
+		program, key := w.program(mina, water, authz.FormRead)
+		others, _ := w.program(owner, water, authz.FormRead)
 		acc := w.account("mina.roy@example.org")
 		path := "/api/v1/people/" + acc.ID + "/link"
 		login := LoginIn{Email: acc.Email, Password: testkit.Password}
@@ -812,6 +815,7 @@ func TestEndThePasswordWithALink(t *testing.T) {
 		// Without the tick everything stays until the link is used.
 		earlier := owner.link(path)
 		mina.ok("GET", "/api/v1/me", nil, nil)
+		program.ok("GET", "/api/v1/projects/"+water, nil, nil)
 		w.browser().ok("POST", "/api/v1/login", login, nil)
 
 		var l LinkOut
@@ -821,6 +825,12 @@ func TestEndThePasswordWithALink(t *testing.T) {
 		w.browser().fails("POST", "/api/v1/login", login, "login_failed")
 		if got := w.reads(earlier); got != "code_invalid" {
 			t.Errorf("%q", got)
+		}
+		// Whoever knows a password can make a key with it, so the keys end too. Those of others go on.
+		program.fails("GET", "/api/v1/projects/"+water, nil, "api_key_invalid")
+		others.ok("GET", "/api/v1/projects/"+water, nil, nil)
+		if e := owner.logged("key.revoked"); e.ObjectID != key || e.ActorName != "Rina Das" {
+			t.Errorf("%+v", e)
 		}
 		if e := owner.logged("account.password_ended"); e.ObjectID != acc.ID || e.ActorName != "Rina Das" {
 			t.Errorf("%+v", e)

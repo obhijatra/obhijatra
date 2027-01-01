@@ -3,11 +3,11 @@
 
 # Which browsers can be used
 
-Obhijatra runs in a browser: the website for the office, the collection app for phones and computers, and live sessions. Any of these four will do, if it is not older than this:
+Obhijatra runs in a browser: the website for the office, the collection app for phones and computers, forms that are opened with a link, and live sessions. Any of these four will do, if it is not older than this:
 
 | What for | Chrome | Edge | Firefox | Safari |
 |---|---|---|---|---|
-| Collecting, live sessions, and the work in the office | 107 | 107 | 104 | 16.4 |
+| Collecting, forms opened with a link, live sessions, and the work in the office | 107 | 107 | 104 | 16.4 |
 | Making forms: the form builder, and turning a spreadsheet into a form | 119 | 119 | 124 | 17.4 |
 
 The first row is from between August 2022 and March 2023, the second from between October 2023 and March 2024. A newer one is always better, also because thieves know the holes of the old ones.
@@ -18,7 +18,7 @@ The first row is from between August 2022 and March 2023, the second from betwee
 
 ## When a browser is too old
 
-The collection app says so before anybody types an answer: "This browser is too old", or, when it cannot run there at all, a few lines in English and Bangla after five seconds. Update the browser: whatever the app has stored on the device stays there. Another browser on the same device does not have it.
+The collection app and a form opened with a link say so before anybody types an answer: "This browser is too old", or, when the page cannot run there at all, a few lines in English and Bangla after five seconds. Update the browser: whatever is stored on the device stays there. Another browser on the same device does not have it.
 
 To see which version a browser has: in Chrome and Edge open the menu, then **Help** or **Settings**, then **About**. In Firefox open the menu, then **Help**, then **About Firefox**. On an iPhone open **Settings**, then **General**, then **About**.
 

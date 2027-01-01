@@ -5,9 +5,10 @@
 
 import * as vue from 'vue';
 import * as engine from '@/engine';
+import { choosesFrom } from '@/engine/chooses';
 import { refusal, runCase } from './harness';
 
-const tools = { vue, engine, runCase, refusal };
+const tools = { vue, engine, choosesFrom, runCase, refusal };
 export type BrowserTools = typeof tools;
 
 declare global {

@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"net/http"
 	"net/url"
 	"time"
 
@@ -357,8 +356,4 @@ func (a *API) enrolCode(r *Req, person, project string, in EnrolIn) (EnrolOut, e
 		return EnrolOut{}, err
 	}
 	return EnrolOut{code[:5] + "-" + code[5:], a.publicURL(r.Request) + "/collect/#e=" + code + "." + keys.Current.KID(), until}, nil
-}
-
-func (a *API) identifyKey(_ *Req, _ string) error {
-	return Problem{Status: http.StatusUnauthorized, Code: "sign_in"}
 }

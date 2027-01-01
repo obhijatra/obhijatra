@@ -59,6 +59,9 @@ dependencies {
     // What every database must do is stated once, in the test fixtures; the PC's SQLite stays out of the phone.
     val contract = testFixtures(project(":sync:device")) as ModuleDependency
     androidTestImplementation(contract.exclude(group = "org.xerial"))
+    // Whom the app believes inside an office, which Android checks with code of its own.
+    androidTestImplementation(project(":core:network"))
+    androidTestImplementation(testFixtures(project(":core:network")))
 }
 
 // Robolectric's copy of Android comes through Gradle, so that dependency verification checks it; the tests

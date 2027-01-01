@@ -63,6 +63,8 @@ func TestMakingLists(t *testing.T) {
 			{ListNew{Name: "x", Settings: store.ListSettings{Conflicts: "oldest"}}, Refused{"conflicts", "choice"}},
 			{ListNew{Name: "x", Settings: store.ListSettings{Access: "match", Property: "area", PersonProperty: "area"}}, Refused{"property", "property_unknown"}},
 			{ListNew{Name: "x", Properties: []string{"area"}, Settings: store.ListSettings{Access: "match", Property: "area"}}, Refused{"person_property", "required"}},
+			{ListNew{Name: "x", Settings: store.ListSettings{Access: "both", Property: "area", PersonProperty: "area"}}, Refused{"property", "property_unknown"}},
+			{ListNew{Name: "x", Properties: []string{"area"}, Settings: store.ListSettings{Access: "both", Property: "area"}}, Refused{"person_property", "required"}},
 		} {
 			_, err := p.CreateList(ctx, manage, c.in, "")
 			p.refused(err, c.want)
@@ -193,6 +195,15 @@ func TestManyRowsFollowTheirList(t *testing.T) {
 		check("new", rows)
 		p.set(byArea)
 		check("the village decides", rows)
+		several := byArea
+		several.Several = true
+		p.set(several)
+		check("there can be several villages", rows)
+		for value, want := range map[string]int{"%_": rows / len(villages), "গ্রাম": rows/len(villages)*3 + 1, "O'Hara": rows / len(villages), "O'Har": 0} {
+			if n := count(store.MatchingRows("village", value), store.EntityQuery{}); n != want {
+				t.Errorf("%d rows have %q among others, want %d", n, value, want)
+			}
+		}
 		p.set(store.ListSettings{Access: "match", Property: "phone", PersonProperty: "area"})
 		if n := count(store.MatchingRows("phone", "017000007"), store.EntityQuery{}); n != 1 {
 			t.Errorf("%d rows with one phone", n)

@@ -85,7 +85,7 @@ Without options the server answers only on the computer it runs on. It refuses t
 |---|---|
 | A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it. The name has to lead to this computer, and its ports 80 and 443 have to be open from the internet |
 | A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy --url https://survey.example.org`: that server encrypts, and tells this one who the visitor is (see below) |
-| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers. For browsers only, so far |
+| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers. The Android app needs none on the phone |
 | A certificate of your own | `--listen 0.0.0.0:443 --tls-cert server.crt --tls-key server.key --url https://survey.example.org`. Keep the two files in a folder such as `/etc/obhijatra-certificate`, where the server's user can read them |
 | A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted, and the Android app refuses to connect |
 
@@ -100,7 +100,7 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 
 An office that has a domain name of its own can spare people the installing: on a computer with internet, get a certificate for a name such as `survey.example.org` with any program that can prove the name through a DNS record, copy the two files to the server (`--tls-cert`, `--tls-key`), and let the router answer the server's address for that name. The server notices within a minute when the files are replaced by newer ones. The overview of the website warns before the certificate ends.
 
-**The Android app** accepts only certificates that Android knows by itself, also when somebody has installed another one on the phone. It reaches a server that has a domain name, with `--domain` or with a certificate for that name, but not yet one with `--office`. Where that is used, phones collect with the browser.
+**The Android app** reaches a server that has a domain name, with `--domain` or with a certificate for that name, and one with `--office`. For the second nobody installs anything on the phone: the server names its authority in what it says about itself, signed with the key that the square code or the 12 characters stand for. The app does not accept certificates that somebody has installed on the phone, so a certificate of your own (`--tls-cert`) must come from an authority that Android knows by itself.
 
 **Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
 
@@ -147,6 +147,37 @@ The server sends links for a password, and word that a password was changed, if 
 - **The password** of the mail server is in the database, encrypted with the key file, and nobody can read it on the website. Backups hold it in the same way, so it is of use only to whoever has the key file as well, or the code that opens the one in the backup. With another name for the mail server it has to be typed again.
 - **Messages that nobody waits for** (forgotten and changed passwords) are only in the memory of the program until they are sent, for ten minutes at most, and are lost when it stops. The log says `a message was not sent` and why, without naming the person, or `too many messages wait for the mail server`.
 - **In a container** the program needs the list of authorities from the computer around it, also in an office. [`container/compose.yaml`](container/compose.yaml) hands it in; do not leave those five lines out. Without them the server trusts no mail server.
+
+## Forms by link
+
+Whoever looks after links in a project can give out a link or a QR code with which people without an account answer a form. Nothing has to be set up on the server for that. Two things to know:
+
+- **Each network address may send only so many records in an hour**, which the link sets. Behind a proxy the server sees the address of the visitor only with the lines [above](#who-can-connect); without them everybody shares one limit.
+- **Another website may show a form in a frame.** Pages below `/f/` and `/live/` allow that, all others refuse it. A proxy that adds `X-Frame-Options` or its own `frame-ancestors` takes that away.
+
+What a page and the server say to each other is in [`contracts/public-v1.md`](../contracts/public-v1.md), and what such links cannot do in [the list of limits](../docs/security/limits.md).
+
+## Other survey apps
+
+ODK Collect and other apps that speak [OpenRosa](https://docs.getodk.org/openrosa/), a public protocol for survey apps, can fetch forms and send records too. What the server offers them is in [`contracts/openrosa-v1.md`](../contracts/openrosa-v1.md), and what is weaker than with our own app is in [the list of limits](../docs/security/limits.md). Read that first.
+
+Nobody gets in that way until an administrator allows it on the website: Settings, "Other apps and programs". Every address below `/openrosa` answers `404` until then, and again when it is switched off.
+
+After that, whoever looks after the devices of a project connects a phone for one person of its team, under Devices, "Other survey apps". The server makes a user name and a password and shows them once, with a code that ODK Collect can scan. In other apps, type:
+
+| Setting | What to enter |
+|---|---|
+| Server address | `https://survey.example.org/openrosa`, without a slash at the end |
+| User name, password | As the server showed them. A lost password cannot be shown again: end that access and make a new one |
+
+The phone then gets the open forms of that project which the person may fill in, with the rows of shared lists that the person gets. It can neither read records nor open the website. End the access when a phone is lost; from that moment it gets nothing more, and a record that is on its way is refused.
+
+- **A form whose records are end-to-end encrypted** is not in the list of these apps, because they could not seal the answers. What a phone still has from before is taken and put aside until somebody at the office has looked at it.
+- **Files.** A request should be at most 10 MB, and the apps divide larger records by themselves. One file may be as large as the settings allow. These apps also send files that no answer names any more; the page of the record lists them.
+- **A form that was made for another server** can name that server, or hold a key of its own. The apps get it without that part, so their records come here and are readable.
+- **Too many wrong passwords** from one network: the server answers wrong ones with `429` for a while. Phones with the right password go on.
+- **Behind a proxy**, the lines [above](#who-can-connect) are enough. The app sends its password only to the name that it was set up with, so the proxy has to pass on the `Host` that the visitor used. If it does not listen on port 443, name the whole address with `--url`. It must leave `Authorization` and `WWW-Authenticate` as they are, and the address of each request too: the password is proved together with it. A proxy that asks for a password of its own shuts these apps out.
+- **`--insecure-http`:** the password does not cross the network then, because only Digest is offered, but every form and every answer does, for anyone to read and to change.
 
 ## Backups
 
@@ -214,9 +245,13 @@ From then on start `serve` with this new `--database`, also where it is set as `
 
 `backup` and `restore` may be typed as administrator (`sudo`): they read what only an administrator can read, and then go on as the user that the data belongs to, so that `serve` can use what they write. If you did not name the key file, it is the one of that user. `serve` does the same after it has opened its ports. Data that belongs to an administrator stays the administrator's. On a new computer there may be no data folder yet; then the owner of the folder that it comes into counts. If that is the administrator, and `serve` runs as another user, give the data folder and the key file to that user; the command says how. A key file that you did not name is then in the administrator's own folder, where no other user can open it: move it first, and start `serve` with its new place as `--keys`.
 
-**What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. What was answered in live sessions since then does not come again. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled. Links with which others read results of live sessions end, because a host may have ended one after the backup; hosts can make new ones. The next backups open with the code that counted when the backup was made. A newer code does not count any more; if there was one, make a new one.
+**What happens afterwards.** A server that was put back knows nothing of what happened after the backup was made. Phones and browsers do: they have fetched changes that are gone, and have receipts for records that are gone. So `restore` makes every phone and browser fetch everything again when it is next in contact, and send once more the records it still has. By default that is what was sent in the last 30 days; each form has its own number. What was answered in live sessions since then does not come again. The rows of shared lists get version numbers that no device has seen. Everyone has to sign in again, and unused links and device codes are cancelled. Links with which others read results of live sessions end, because a host may have ended one after the backup; hosts can make new ones. Webhooks are stopped, and what they have to say waits until a person has looked at each and lets it go on. The next backups open with the code that counted when the backup was made. A newer code does not count any more; if there was one, make a new one.
 
 The rest is for you, and the command prints it as a list: people who were switched off, roles that were taken away, and devices that were disconnected after the backup was made are as they were before. So are live sessions: one that ended after the backup is open again, and without a planned end its names and answers stay for good if nobody ends it once more; texts that were put aside or deleted can be seen again, deleted names and sessions are back, and a changed passcode is the old one. A phone that was connected after the backup is not known any more and needs a new device code. So does every phone and browser if the server's signing key was changed after the backup was made. A backup from during such a change, made before every phone had heard of the new key, is no problem: each phone shows the server which key it knows. Only do not change the key again, and do not connect such a phone with a new device code, before it has been in contact; what waits on it would arrive without the phone learning of it.
+
+Phones with other survey apps do not notice anything. An access that was ended after the backup was made is open again, and one that was made after it does not exist. These apps also do not send again what they have sent once: look for those records on the phones, if the apps still have them.
+
+Links to forms are as they were too: one that was ended since is open again, and one with a limit, or for one answer per person, has forgotten the answers that came after the backup.
 
 Never let two servers run on the same data at the same time.
 
@@ -228,7 +263,7 @@ The new version changes all of the database or nothing. If that fails, the versi
 
 To go back to the version before, use `obhijatra go-back` if the program was [installed](#installing-it-for-good). Otherwise stop `serve`, take the program of that version, and put the copy back over the same data folder: `obhijatra restore --replace obhijatra-…-before-update.zip`. What came in after the update is then gone from the server; phones send again what they still have, as described above.
 
-**Data that came back in another way**, for example with a copy of the whole disk or with `pg_restore`: run `obhijatra after-restore` once, with the same options. It does the same with the devices.
+**Data that came back in another way**, for example with a copy of the whole disk or with `pg_restore`: run `obhijatra after-restore` once, with the same options, before you start `serve`. It does the same with the devices and the webhooks.
 
 If you forget the command, the server does the same by itself when the first phone or browser comes with something that the server does not know. It then writes `put back from a backup` in its log and makes an entry in the audit log. Until then a phone can miss changes, so do not wait for that.
 
@@ -244,7 +279,7 @@ obhijatra change-signing-key
 
 Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a new backup afterwards, since an older one has only the old key.
 
-If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that.
+If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that. The Android app cannot tell your new key from that of somebody else who pretends to be your server. So on a phone that has joined before, it asks the first person who enters a new code whether the office really has a new key. Tell people in person or by telephone that it has; they are told not to trust a message that came with the code. A phone that was away during an ordinary change of the key asks the same.
 
 ## Room on the disk
 
@@ -261,6 +296,14 @@ The server keeps 2 GB of the disk with its data free, so that the database can a
 - **A lost connection.** Changes are made one at a time. If this program loses its power or its network in the middle of one, PostgreSQL ends that change after at most a minute, and only then can the next one start. Until then `serve` waits, also when it starts, and the log says `changes to the database wait for one that has not ended`, with the number (`pid`), program and address of the connection they wait for. A change that waits longer than 30 seconds is refused as busy and can be tried again; a start gives up after two minutes.
 - **Dead connections.** When a firewall forgets the connections, or the database moves to another computer, they look open but nothing arrives any more. The server asks a connection that was not used for a second whether it still works, and replaces it when there is no answer within 5 seconds. Whoever gets a dead one that was in use a moment before is refused as busy after 30 seconds, and can try again. A new connection gets 10 seconds; `serve` also gives up after that when the database does not answer at all. A page or change that was in the middle at that moment fails after about a minute, and the visitor has to load it again. Until then it keeps its connection. The others go on with new ones, but if such pages have all the connections, which is likely when there are only a few (`--database-connections`), everyone else is refused as busy for that minute. The minute is for a server on Linux; on Windows and macOS the system decides, and it can take many minutes unless the visitor leaves. When changes wait for a dead connection, the log says `this program's own connection to the database seems not to answer`. If it says `this server could not find out for what` instead, no connection for reading was free and answered in time: either they are all in use, or they are dead too.
 - **Your own limits.** The server sets `idle_in_transaction_session_timeout`, `lock_timeout` and the `tcp_keepalives` settings itself, after connecting, so that a pooler such as PgBouncer can stand in between. A value in the address wins, for example `?idle_in_transaction_session_timeout=20s`; a pooler may refuse such an address. `?connect_timeout=30` gives a new connection 30 seconds instead of 10. If the address names several computers, each gets that time. The minute after which the server gives up a dead connection that was in use is fixed.
+
+## Other programs
+
+**Keys.** Somebody with the right "Make keys for other programs" makes a key on their own account. A program sends it with each request (`Authorization: Bearer obk_…`). [`docs/api.md`](../docs/api.md) shows how to begin, with examples, and the server describes every request that a program can make at `/api/v1/openapi.json`, in the format OpenAPI 3.1 that many programs read.
+
+**Webhooks.** A project can tell another program when a record comes in, changes, is reviewed or is deleted. What arrives there, and how that program checks that it is real, is in [`contracts/webhooks-v1.md`](../contracts/webhooks-v1.md). The server sends the messages itself while `serve` runs. It needs a way out to the internet for that, over port 443 or the one in the address, and it never uses a proxy. In a container it also needs the list of certificate authorities, which [`compose.yaml`](container/compose.yaml) hands in from the computer around it; without it, every message to an `https://` address fails, and the website says why. If the other side cannot be reached, messages wait and are sent later; after ten failures in a row the webhook stops until somebody lets it go on.
+
+Messages go to `https://` addresses on the internet only. For a program on a computer inside your own network, an administrator names that computer in the settings, under "Other apps and programs": a name, an address, or a range such as `192.168.1.0/24`.
 
 ## Someone is locked out
 
@@ -290,6 +333,7 @@ It adds the person, or gives the role to whoever has this address already, and p
 go vet ./... && go test ./...
 OBHIJATRA_TEST_POSTGRES='postgres://user:password@127.0.0.1:5432/postgres' go test ./...   # also on PostgreSQL
 go test ./internal/httpapi -run TestTypeScript -update                                     # after changing API types
+go test ./internal/httpapi -run TestOpenAPI -update                                        # after changing what other programs can use
 go test ./internal/crypto -run Vectors -update                                             # new test vectors
 go test ./internal/mail -run TestWords -update                                             # after changing strings/email.*.json
 ```

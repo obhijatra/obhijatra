@@ -112,3 +112,9 @@ function century(yy: number): number {
     const y = Math.floor(now / 100) * 100 + yy;
     return y > now + 20 ? y - 100 : y;
 }
+
+/** The moment a day is over where this person is. */
+export function endOfDay(iso: string): number {
+    const day = fromIso(iso)!;
+    return new Date(day.y, day.m - 1, day.d + 1).getTime();
+}

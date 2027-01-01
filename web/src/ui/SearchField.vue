@@ -36,8 +36,9 @@ function send() {
 function typed(e: Event) {
     text.value = (e.target as HTMLInputElement).value;
     clearTimeout(timer);
-    // Letters still being put together by a Bangla or other keyboard are not a search yet.
-    if (!(e as InputEvent).isComposing) timer = setTimeout(send, props.wait);
+    // Letters that are still being put together count too. The keyboard of a phone does that with every word, and what
+    // is typed would be searched for only once somebody leaves the field: just when they press what they have found.
+    timer = setTimeout(send, props.wait);
 }
 
 function clear() {

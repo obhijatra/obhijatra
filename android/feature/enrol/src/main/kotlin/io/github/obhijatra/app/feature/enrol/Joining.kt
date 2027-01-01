@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.input.clearText
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.Enrolment
 import io.github.obhijatra.app.sync.device.FoundSite
+import io.github.obhijatra.app.sync.device.NewKey
 import io.github.obhijatra.app.sync.device.Now
 import io.github.obhijatra.app.sync.device.sync.EnrolmentLink
 import io.github.obhijatra.app.sync.device.sync.readLink
@@ -42,6 +43,15 @@ class Joining {
     /** The server of [link], once it has said who it is. */
     internal var found: FoundSite? = null
 
+    /** The person has said that [found] is the right server. */
+    internal var confirmed: Boolean = false
+
+    /** The new key of [found] that the person trusts, after having been asked about it. */
+    internal var trusted: NewKey? = null
+
+    /** What the person still has to be asked about [found] before the code may go; see [NewKey]. */
+    internal val question: NewKey? get() = found?.newKey.takeIf { confirmed && it != trusted }
+
     internal var enrolment: Enrolment? = null
 
     /** How many steps it was for the person who has just joined; see [stepOf]. */
@@ -64,7 +74,7 @@ class Joining {
 
     internal fun take(link: EnrolmentLink, typed: Boolean) {
         // The same one once more changes nothing about what is known already.
-        if (link != read.value) found = null
+        if (link != read.value) forgetFound()
         read.value = link
         this.typed = typed
         offered = false
@@ -72,8 +82,14 @@ class Joining {
 
     private fun forgetServer() {
         read.value = null
-        found = null
+        forgetFound()
         typed = false
+    }
+
+    internal fun forgetFound() {
+        found = null
+        confirmed = false
+        trusted = null
     }
 
     /** Forgets everything that was begun. */

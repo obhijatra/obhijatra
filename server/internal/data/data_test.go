@@ -280,12 +280,12 @@ func TestReceiveOnce(t *testing.T) {
 			want(w.t, "records that somebody would lose who goes back", fmt.Sprint(since, err), fmt.Sprint(n, nil))
 		}
 
-		// The same again, with another file on its way later.
+		// The same again, with another file on its way later, and one that no answer names.
 		want(w.t, "same record", w.sendFrom("openrosa", w.collector, r, "duplicate", photo), first)
-		w.sendFrom("openrosa", w.collector, r, "duplicate", photo, w.file("b.jpg", "second"), w.file("evil.html", "x"))
+		w.sendFrom("openrosa", w.collector, r, "duplicate", photo, w.file("b.jpg", "second"), w.file("left over.jpg", "x"))
 		got = w.get(first)
 		want(w.t, "files missing after the second", got.FilesMissing, 0)
-		want(w.t, "files", len(got.Files), 2)
+		want(w.t, "files", len(got.Files), 3)
 		want(w.t, "changes to lists happen once", w.lists.got, []string{"h1"})
 
 		// The same name for something else.
@@ -294,9 +294,11 @@ func TestReceiveOnce(t *testing.T) {
 		w.send(w.collector, other, "rejected hash_conflict")
 		want(w.t, "answers", string(w.get(first).Revisions[0].ContentSHA) != "" && len(w.get(first).Revisions) == 1, true)
 
-		// A stranger who sends the very same bytes learns nothing and adds nothing.
-		w.sendFrom("openrosa", w.manager, r, "duplicate", photo, w.file("c.jpg", "third"))
-		want(w.t, "files", len(w.get(first).Files), 2)
+		// A stranger who sends the very same bytes learns nothing and adds nothing. Were that taken for a success,
+		// their app would delete the file.
+		w.sendFrom("openrosa", w.manager, r, "duplicate", photo)
+		w.sendFrom("openrosa", w.manager, r, "rejected hash_conflict", photo, w.file("c.jpg", "third"))
+		want(w.t, "files", len(w.get(first).Files), 3)
 	})
 }
 
@@ -478,9 +480,9 @@ func TestEditByCollector(t *testing.T) {
 		stray := w.send(other, rec("uuid:3", "uuid:2", `{"name":"X"}`), "quarantined edit_not_allowed")
 		want(w.t, "kept apart", stray != sub && !w.get(sub).Conflict, true)
 
-		// Unknown, and not from a device that could still send the original: a new record with a flag.
+		// Unknown, and not from a phone that could still send the original: a new record with a flag.
 		in := w.incoming(w.collector, rec("uuid:5", "uuid:nowhere", `{}`))
-		in.Source = "openrosa"
+		in.Source = "import"
 		n := w.receive(w.collector, in)
 		want(w.t, "status", n.Status, data.Accepted)
 		want(w.t, "flags", w.get(n.Submission).Flags, []xform.Flag{{Path: "meta/deprecatedID", Code: "replaces_unknown"}})

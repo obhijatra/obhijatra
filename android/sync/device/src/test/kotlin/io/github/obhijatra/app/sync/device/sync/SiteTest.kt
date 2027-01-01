@@ -25,16 +25,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Sends every phone this description, whoever has signed it. */
+internal fun MadeUpServer.describeAs(descriptor: String) =
+    put("site", id, json("""{"name":"X","languages":["en"],"policy":{},"descriptor":"$descriptor"}"""))
+
 /**
  * What a server may change after a phone has joined it: its signing key, its address and its rules. And what
  * somebody else may not.
  */
 class SiteTest {
     private suspend fun Field.trusted() = row().siteKeys.map { it.kid }
-
-    /** Sends every phone this description, whoever has signed it. */
-    private fun MadeUpServer.describeAs(descriptor: String) =
-        put("site", id, json("""{"name":"X","languages":["en"],"policy":{},"descriptor":"$descriptor"}"""))
 
     private suspend fun Field.recordAndSync(): Made = record().also { sync() }
 

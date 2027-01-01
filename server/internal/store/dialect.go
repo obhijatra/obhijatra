@@ -121,6 +121,14 @@ func (k Kind) Composed(expr string) string {
 	return "composed(" + expr + ")"
 }
 
+// position returns an SQL expression for the place at which a text stands in another one, counted from 1, or 0.
+func (k Kind) position(in, text string) string {
+	if k == Postgres {
+		return "strpos(" + in + ", " + text + ")"
+	}
+	return "instr(" + in + ", " + text + ")"
+}
+
 // JSONParam returns the placeholder to use when writing JSON text into a JSON column.
 func (k Kind) JSONParam() string {
 	if k == Postgres {

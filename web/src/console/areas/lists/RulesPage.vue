@@ -9,6 +9,7 @@ import { composed } from '@/lib/search';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
+import Checkbox from '@/ui/Checkbox.vue';
 import { confirm } from '@/ui/dialogs';
 import IconButton from '@/ui/IconButton.vue';
 import { iconAdd, iconClose } from '@/ui/icons/icons';
@@ -35,10 +36,13 @@ const may = computed(() => can('list.manage') && !!list.data && coversAll(list.d
 
 const title = ref('');
 const rules = ref<ListSettings>({ ...DEFAULT_RULES });
-const accessText = ({ access, property, person_property }: ListSettings) =>
+type Access = 'all' | 'owner' | 'match' | 'both';
+/** Whether a column of the list is compared with a detail of the person. */
+const compares = (access: string) => access === 'match' || access === 'both';
+const accessText = ({ access, property, person_property, several }: ListSettings) =>
     [
-        l(`access_${access as 'all' | 'owner' | 'match'}`),
-        ...(access === 'match' ? [property, person_property] : []),
+        l(`access_${access as Access}`),
+        ...(compares(access) ? [property, person_property, several ? l('access_several') : ''] : []),
     ]
         .filter(Boolean)
         .join(' · ');
@@ -51,10 +55,14 @@ const whole = useWhole<{ title: string; settings: ListSettings }, ListOut>({
     ],
     values: (x) => ({ title: x.title, settings: x.settings }),
     // As the server keeps it, or a second try would look like the change of somebody else.
-    read: () => ({
-        title: composed(title.value.trim()),
-        settings: { ...rules.value, person_property: composed(rules.value.person_property.trim()) },
-    }),
+    read: () => {
+        const { several, ...other } = rules.value;
+        const person_property = composed(other.person_property.trim());
+        return {
+            title: composed(title.value.trim()),
+            settings: { ...other, person_property, ...(several && { several }) },
+        };
+    },
     write(x) {
         title.value = x.title;
         rules.value = x.settings;
@@ -78,7 +86,7 @@ const form = useSubmit(
         showSnack(l('rules_saved'));
     },
     () =>
-        rules.value.access === 'match'
+        compares(rules.value.access)
             ? {
                   property: rules.value.property ? undefined : l('access_column_needed'),
                   person_property: rules.value.person_property.trim() ? undefined : l('access_detail_needed'),
@@ -192,9 +200,10 @@ async function remove() {
                         { value: 'all', label: l('access_all') },
                         { value: 'owner', label: l('access_owner'), hint: l('access_owner_hint') },
                         { value: 'match', label: l('access_match'), hint: l('access_match_hint') },
+                        { value: 'both', label: l('access_both'), hint: l('access_both_hint') },
                     ]"
                 />
-                <template v-if="rules.access === 'match'">
+                <template v-if="compares(rules.access)">
                     <Select
                         v-model="rules.property"
                         :label="l('access_column')"
@@ -207,6 +216,12 @@ async function remove() {
                         :label="l('access_detail')"
                         :hint="l('access_detail_hint')"
                         :error="form.errors['person_property']"
+                    />
+                    <Checkbox
+                        :model-value="rules.several ?? false"
+                        :label="l('access_several')"
+                        :hint="l('access_several_hint')"
+                        @update:model-value="rules.several = $event"
                     />
                 </template>
             </PageSection>
@@ -239,7 +254,16 @@ async function remove() {
             </PageSection>
         </form>
         <PageSection v-else :heading="l('access')" :text="l('access_text')">
-            <p>{{ l(`access_${data.settings.access as 'all' | 'owner' | 'match'}`) }}</p>
+            <p>{{ l(`access_${data.settings.access as Access}`) }}</p>
+            <p v-if="compares(data.settings.access)">
+                {{
+                    l('access_compared', {
+                        column: data.settings.property,
+                        detail: data.settings.person_property,
+                    })
+                }}
+                <template v-if="data.settings.several">{{ l('access_several_hint') }}</template>
+            </p>
         </PageSection>
         <PageSection v-if="may" :heading="l('list_delete')" :text="l('list_delete_text')">
             <div>

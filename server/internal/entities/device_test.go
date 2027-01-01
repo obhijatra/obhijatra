@@ -6,6 +6,8 @@ package entities
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
@@ -134,6 +136,101 @@ func TestWhatDevicesGet(t *testing.T) {
 	})
 }
 
+// A row can be for one person by name and for others by a detail, and a column can name several teams.
+func TestRowsForOnePersonAndForTeams(t *testing.T) {
+	each(t, func(p *place) {
+		own := authz.Rows{Kind: "own"}
+		kamal := p.person("Kamal", "collector", own, vals{"team": "north"})
+		nila := p.person("Nila", "collector", own, vals{"team": "south"})
+		sumi := p.person("Sumi", "collector", own, nil)
+		area := p.person("Tareq", "supervisor", authz.Rows{Kind: "match", Field: "village", Property: "team"}, vals{"team": "east"})
+		p.form("visit", "project", "[]", p.list.ID)
+		p.add("A", vals{"village": "north"}, nila.Account)
+		p.add("B", vals{"village": "north south"}, "")
+		c := p.add("C", vals{"village": "south east"}, sumi.Account).ID
+		p.add("D", nil, "")
+
+		sees := func(when string, want ...string) {
+			t.Helper()
+			for i, who := range []authz.Principal{kamal, nila, sumi, area} {
+				if got := strings.Join(p.deviceSees(who, p.list.ID), ""); got != want[i] {
+					t.Errorf("%s: %s gets %q, want %q", when, who.Name, got, want[i])
+				}
+			}
+			if got := strings.Join(p.rows(area, Query{}), ""); got != want[3] {
+				t.Errorf("%s: the website shows %q, want %q", when, got, want[3])
+			}
+		}
+		both := store.ListSettings{Access: "both", Property: "village", PersonProperty: "team"}
+		sees("everybody gets every row", "ABCD", "ABCD", "ABCD", "")
+		p.set(both)
+		sees("both rules", "A", "A", "C", "")
+		both.Several = true
+		p.set(both)
+		sees("both rules and several teams", "AB", "ABC", "C", "C")
+		// Rows that are made or changed from now on are found as well.
+		p.add("E", vals{"village": "east north"}, "")
+		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, c, RowChange{Version: 1, Data: vals{"village": "north"}}, "")
+		p.must(err)
+		sees("after changes", "ABCE", "AB", "C", "E")
+		_, err = p.Assign(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, []string{c}, nila.Account, "")
+		p.must(err)
+		sees("for somebody else", "ABCE", "ABC", "", "E")
+		both.Access = "match"
+		p.set(both)
+		sees("only the teams", "ABCE", "B", "", "E")
+		both.Several = false
+		p.set(both)
+		sees("one team for each row", "AC", "", "", "")
+		p.set(store.ListSettings{Access: "owner", Property: "village", Several: true}) // what does not apply is not kept
+		sees("only by name", "", "AC", "", "")
+		both.Several = true
+		p.set(both)
+		sees("several teams again", "ABCE", "B", "", "E")
+	})
+}
+
+// A row that somebody no longer gets is taken from their devices, and nobody else hears of it.
+func TestRowsLeaveWithTheirTeam(t *testing.T) {
+	each(t, func(p *place) {
+		own := authz.Rows{Kind: "own"}
+		kamal := p.person("Kamal", "collector", own, vals{"team": "north"})
+		nila := p.person("Nila", "collector", own, vals{"team": "south"})
+		sumi := p.person("Sumi", "collector", own, vals{"team": "nor"})
+		p.form("visit", "project", "[]", p.list.ID)
+		p.set(store.ListSettings{Access: "both", Property: "village", PersonProperty: "team", Several: true})
+		row := p.add("A", vals{"village": "north south"}, "")
+		hears := func(when string, want ...string) {
+			t.Helper()
+			for i, who := range []authz.Principal{kamal, nila, sumi} {
+				got := "nothing"
+				p.read(func(t *store.Tx) error {
+					items, err := p.RowsForDevice(t, who, []string{row.Key})
+					if item, ok := items[row.Key]; ok {
+						if got = "has it"; item == nil {
+							got = "loses it"
+						}
+					}
+					return err
+				})
+				if got != want[i] {
+					t.Errorf("%s: %s %s, want %s", when, who.Name, got, want[i])
+				}
+			}
+		}
+		hears("two teams", "has it", "has it", "nothing")
+		_, err := p.ChangeRow(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, row.ID, RowChange{Version: 1, Data: vals{"village": "south"}}, "")
+		p.must(err)
+		hears("one team is taken out", "loses it", "has it", "nothing")
+		_, err = p.Assign(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, []string{row.ID}, sumi.Account, "")
+		p.must(err)
+		hears("given to a person", "loses it", "has it", "has it")
+		_, err = p.Assign(ctx, p.may(p.manager, authz.ListEdit), p.list.ID, []string{row.ID}, "", "")
+		p.must(err)
+		hears("taken back", "loses it", "has it", "loses it")
+	})
+}
+
 func TestListsForDevices(t *testing.T) {
 	each(t, func(p *place) {
 		kamal := p.person("Kamal", "collector", authz.Rows{Kind: "own"}, nil)
@@ -167,7 +264,7 @@ func TestListsForDevices(t *testing.T) {
 		row := p.add("A", vals{"village": "Hat"}, kamal.Account)
 		p.read(func(t *store.Tx) error {
 			item, err := p.rowForDevice(t, kamal, row.Key)
-			if want := `{"list":"` + p.list.ID + `","uuid":"` + row.ID + `","label":"A","version":1,"owner":"` + kamal.Account + `","data":{"village":"Hat"}}`; string(item) != want {
+			if want := `{"list":"` + p.list.ID + `","uuid":"` + row.ID + `","label":"A","version":1,"owner":"` + kamal.Account + `","at":` + strconv.FormatInt(row.UpdatedAt, 10) + `,"data":{"village":"Hat"}}`; string(item) != want {
 				p.Errorf("%s", item)
 			}
 			if err != nil {
@@ -212,6 +309,15 @@ func TestDevicesHear(t *testing.T) {
 			{"title", false, func() error { return p.ChangeList(ctx, manage, p.list.ID, "Title", store.ListSettings{}, "") }},
 			{"access", true, func() error {
 				return p.ChangeList(ctx, manage, p.list.ID, "Title", store.ListSettings{Access: "owner"}, "")
+			}},
+			{"both rules", true, func() error {
+				return p.ChangeList(ctx, manage, p.list.ID, "Title", store.ListSettings{Access: "both", Property: "phone", PersonProperty: "area"}, "")
+			}},
+			{"several values", true, func() error {
+				return p.ChangeList(ctx, manage, p.list.ID, "Title", store.ListSettings{Access: "both", Property: "phone", PersonProperty: "area", Several: true}, "")
+			}},
+			{"nothing else", false, func() error {
+				return p.ChangeList(ctx, manage, p.list.ID, "Title", store.ListSettings{Access: "both", Property: "phone", PersonProperty: "area", Several: true}, "")
 			}},
 			{"remove property", false, func() error { return p.RemoveProperty(ctx, manage, p.list.ID, "village", true, "") }},
 			{"property comes back", true, func() error { return p.AddProperties(ctx, manage, p.list.ID, []string{"village"}, "") }},

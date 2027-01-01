@@ -322,7 +322,7 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
 
         <ul
             v-else-if="stacked && rows.length"
-            :class="['ui-table-stack', { 'ui-table-old': list.loading }]"
+            :class="['ui-table-stack', { 'ui-table-old': list.loading, 'ui-table-long': rows.length > 30 }]"
             :aria-label="label"
         >
             <li
@@ -828,15 +828,20 @@ const first = computed(() => (props.list.loading ?? false) && rows.value.length 
 }
 
 .ui-table-block {
+    /* Remembered from the beginning, for when the list gets long. */
+    contain-intrinsic-block-size: auto 11rem;
     display: flex;
     align-items: flex-start;
     gap: var(--kds-space-4);
     margin-inline: calc(-1 * var(--ui-gutter));
     padding: var(--kds-space-12) var(--ui-gutter);
     border-block-end: 1px solid var(--kds-color-divider);
-    /* A long list is laid out only where it is looked at. */
+}
+
+/* A long list is laid out only where it is looked at. Until then the height of a row is a guess, and where a
+   browser does not hold on to what is in view, as Safari, rows move away under the finger once it is known. */
+.ui-table-long > .ui-table-block {
     content-visibility: auto;
-    contain-intrinsic-block-size: auto 11rem;
 }
 
 .ui-table-block > .ui-check {

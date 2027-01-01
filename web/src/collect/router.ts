@@ -7,6 +7,7 @@ import { common, locale } from '@/lib/i18n';
 import { again } from '@/lib/lazily';
 import { showSnack } from '@/ui/snackbar';
 import { moveFocusTo } from '@/ui/use/focus';
+import { readAbout } from './state/about';
 import { app, people, unfinished } from './state/app';
 import { offer } from './state/joining';
 import { t } from './words';
@@ -43,7 +44,7 @@ const routes: RouteRecordRaw[] = [
         path: '/fill/new/:form',
         component: () => import('./pages/FillPage.vue'),
         meta: { title: () => t('filling') },
-        props: true,
+        props: ({ params, query }) => ({ ...params, about: readAbout(query) }),
     },
     {
         path: '/fill/correct/:corrects',
@@ -61,7 +62,7 @@ const routes: RouteRecordRaw[] = [
         path: '/keys/:form',
         component: () => import('./pages/KeysPage.vue'),
         meta: { title: () => t('keys') },
-        props: true,
+        props: ({ params, query }) => ({ ...params, about: readAbout(query) }),
     },
     {
         path: '/messages',

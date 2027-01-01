@@ -47,8 +47,11 @@ func Append(t *store.Tx, at int64, who authz.Principal, e Event) error {
 		return err
 	}
 	actor := who.Account
-	if who.Kind == "device" {
+	switch who.Kind {
+	case "device":
 		actor = who.Device
+	case "apikey", "survey_app", "link":
+		actor = who.Via
 	}
 	r := Entry{seq, at, who.Kind, actor, e.Action, e.ObjectKind, e.ObjectID, e.Project, string(details), e.IP, prev, ""}
 	r.Hash = r.sum()
@@ -166,7 +169,10 @@ func List(t *store.Tx, q Query) ([]Entry, map[string]string, error) {
 		}
 		var n string
 		err := t.Row(`SELECT name FROM accounts WHERE id = ? UNION ALL SELECT name FROM projects WHERE id = ?
-			UNION ALL SELECT name FROM forms WHERE id = ? UNION ALL SELECT name FROM roles WHERE id = ?`, []any{v, v, v, v}, &n)
+			UNION ALL SELECT name FROM forms WHERE id = ? UNION ALL SELECT name FROM roles WHERE id = ?
+			UNION ALL SELECT k.name || ' (' || a.name || ')' FROM api_keys k JOIN accounts a ON a.id = k.account_id WHERE k.id = ?
+			UNION ALL SELECT p.name || ' (' || a.name || ')' FROM survey_apps p JOIN accounts a ON a.id = p.account_id WHERE p.id = ?
+			UNION ALL SELECT name FROM public_links WHERE id = ? UNION ALL SELECT name FROM hooks WHERE id = ?`, []any{v, v, v, v, v, v, v, v}, &n)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, nil, err
 		}
