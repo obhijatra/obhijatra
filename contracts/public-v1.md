@@ -39,9 +39,9 @@ Each request names the token in a header, never in the address: `Authorization: 
 | `intro`, `thanks`, `follow` | A text before the first question, one after sending, and an `https` page to go on to                                                                  |
 | `list`, `prefill`           | With `person`: the shared list, and which of its properties (`label`, `name` for the row's ID, or a property) fills which question                    |
 
-A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking cannot. A link also takes nothing while its form is not open or its project is archived. A shared list cannot be deleted while a link that was not revoked is for its people.
+A link is `active`, `paused` or `revoked`. Pausing can be undone, revoking cannot. A link also takes nothing while its form is not open or its project is archived. A shared list cannot be deleted while a link that was not revoked is for its people, unless the form of that link was deleted.
 
-Every limit for an address is for one link, so what somebody does with one link holds up nobody who has another. Besides its records, an address may in an hour open the form with all its files, try a sum and try to send four times as often as `per_hour` says, and 40 times in any case. It may send as many bytes as `per_hour` records of 10 MiB have, and never less than two of the largest records.
+Every limit for an address and an hour is for one link, so what somebody does with one link uses up nothing of another. Only what is on its way at one moment counts for an address across all links: at most 32 files at a time, and 64 MiB for records. Whoever comes later gets `busy` and tries again. Besides its records, an address may in an hour open the form with all its files, try a sum and try to send four times as often as `per_hour` says, and 40 times in any case. It may send as many bytes as `per_hour` records of 10 MiB have, and never less than two of the largest records.
 
 ## 3. Opening
 

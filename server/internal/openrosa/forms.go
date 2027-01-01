@@ -229,6 +229,8 @@ func (s *Server) manifest(r *request) error {
 	}
 	defer leave()
 	var files []store.FormFile
+	var schema *xform.Schema
+	var lists map[string]store.List
 	var sums map[string]string
 	err = s.Site.DB.Read(r.Context(), func(t *store.Tx) error {
 		p, err := s.fetchable(t, r)
@@ -238,8 +240,10 @@ func (s *Server) manifest(r *request) error {
 		if files, err = t.FormFiles(p.version.ID); err != nil {
 			return err
 		}
-		lists, err := entities.FormReads(t, p.version.ID)
-		if err != nil {
+		if _, _, schema, err = s.Forms.Version(t, p.version.ID); err != nil {
+			return err
+		}
+		if lists, err = entities.FormReads(t, p.version.ID); err != nil {
 			return err
 		}
 		sums = map[string]string{}
@@ -262,13 +266,17 @@ func (s *Server) manifest(r *request) error {
 	base := s.address(r) + Path + "/forms/" + r.PathValue("version")
 	for _, f := range files {
 		m := mediaFile{Filename: f.Name, Hash: sums[f.Name], DownloadURL: base + "/files/" + url.PathEscape(f.Name)}
-		if f.List != "" {
+		if f.List == "" {
+			if m.Hash, err = s.md5Of(r, f.SHA); err != nil {
+				return err
+			}
+		} else if f.Name == lists[f.Name].Name+".csv" && !schema.ReadsAsFile(f.Name) {
 			// The app then shows rows that it has made itself before they have come back from here. It keeps one copy
 			// of such a list for all forms, and renews it only from entries like this one. So a form that only reads
 			// the list has it as well: it would get the old copy for ever once the last form that changes rows is gone.
+			// It knows that copy only by the name of the file, though. Another list under this name would take its
+			// place in every form, so that one goes out as a plain file, which each form has for itself.
 			m.Type, m.IntegrityURL = "entityList", base+"/rows/"+url.PathEscape(f.Name)
-		} else if m.Hash, err = s.md5Of(r, f.SHA); err != nil {
-			return err
 		}
 		out.Files = append(out.Files, m)
 	}

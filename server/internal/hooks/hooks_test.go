@@ -191,6 +191,7 @@ func TestChangingAWebhook(t *testing.T) {
 		d.Headers, d.Name = nil, "Third name"
 		w.ok(w.h.Change(ctx, manage, hook, d, ""))
 		want(w.t, "another name", w.get(hook).Failures, 1)
+		want(w.t, "tried again at once", say(w.all(), w.get(hook).Failures, w.get(hook).RestUntil > 0), "1 2 true")
 		d.URL = other.at(inside, "/in")
 		w.ok(w.h.Change(ctx, manage, hook, d, ""))
 		want(w.t, "another address", say(w.get(hook).Failures, w.get(hook).RestUntil), "0 0")

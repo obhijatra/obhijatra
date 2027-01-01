@@ -81,10 +81,12 @@ func (t *Tx) PublicLinks(form string) ([]PublicLink, error) {
 	return t.publicLinks(linkCounts, `l.form_id = ? ORDER BY l.id DESC`, form)
 }
 
-// ListHasLinks says whether a link that was not revoked is for the single persons of this list.
+// ListHasLinks says whether a link that was not revoked is for the single persons of this list. One to a form that was
+// deleted opens nothing any more.
 func (t *Tx) ListHasLinks(l List) (bool, error) {
-	text, path := t.kind.JSONText("settings", "list")
-	return t.exists(`SELECT 1 FROM public_links WHERE project_id = ? AND status <> 'revoked' AND `+text+` = ?`, l.Project, path, l.ID)
+	text, path := t.kind.JSONText("l.settings", "list")
+	return t.exists(`SELECT 1 FROM public_links l JOIN forms f ON f.id = l.form_id
+		WHERE l.project_id = ? AND l.status <> 'revoked' AND f.deleted_at IS NULL AND `+text+` = ?`, l.Project, path, l.ID)
 }
 
 // LivePublicLinks counts the links of a form that were not revoked.

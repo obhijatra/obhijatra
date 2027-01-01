@@ -177,16 +177,38 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return record, nil }
 	file := photo{name: "front.jpg", sealed: make([]byte, 18<<20)}
 	put := func(i int) string {
-		file.sealed = v.seal(append([]byte{byte(i)}, make([]byte, 19<<20)...))
+		file.plain = append([]byte{byte(i)}, make([]byte, 19<<20)...)
+		file.sealed = v.seal(file.plain)
 		return v.put(&file)
+	}
+	instance := "uuid:" + id.New()
+	xml := strings.Replace(visitXML(instance, "Karim", "", "", "1"), `id="visit"`, `id="`+v.open.Form.ID+`"`, 1)
+	if got := v.send(v.pack(instance, xml)); got != "accepted" {
+		t.Fatal(got)
 	}
 	n := 0
 	for code := ""; code == ""; n++ {
 		if n > 20 {
 			t.Fatal("no end")
 		}
-		if code = put(n); code != "" && code != "disk_full" {
-			t.Fatal(code)
+		if code = put(n); code != "" {
+			if code != "disk_full" {
+				t.Fatal(code)
+			}
+			continue
+		}
+		// None of this takes the file off the count: something else under its name, and a record that is here already,
+		// with this file or also with one that never came.
+		name, pass := "files/"+hashOf(file.sealed), map[string]string{"Obhijatra-Pass": v.open.Pass}
+		if _, _, p := v.do("PUT", name, "application/octet-stream", []byte{1}, pass); p.Code != "record_invalid" {
+			t.Fatal(p)
+		}
+		again := v.pack(instance, xml, file)
+		for _, files := range [][]string{again.Files, {again.Files[0], "none"}} {
+			again.Files = files
+			if got := v.send(again); got != "duplicate" {
+				t.Fatal(got)
+			}
 		}
 	}
 	if n-1 != int(2*record/(19<<20)) {
@@ -200,6 +222,20 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	if got := put(50); got != "" {
 		t.Error("a day later:", got)
 	}
+}
+
+// A link to a form that was deleted opens nothing, and nobody can end it any more. So it does not keep the list of its
+// people here.
+func TestListOfADeletedForm(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		var guests ListOut
+		w.office.ok("POST", "/api/v1/projects/"+w.project+"/lists", ListNew{Name: "guests", Title: "Guests", Settings: store.ListSettings{Access: "owner", Conflicts: "newest"}}, &guests)
+		w.make(func(st *links.LinkSettings) { st.Mode, st.List = "person", guests.ID })
+		w.office.fails("DELETE", "/api/v1/lists/"+guests.ID, nil, "list_has_links")
+		w.office.ok("DELETE", "/api/v1/forms/"+w.form, nil, nil)
+		w.office.ok("DELETE", "/api/v1/lists/"+guests.ID, nil, nil)
+	})
 }
 
 // Whoever began with an earlier version of a form still gets its pictures, and nothing stays in a browser that may

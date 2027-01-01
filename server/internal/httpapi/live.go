@@ -268,8 +268,7 @@ func (a *API) liveRunRoutes(s *live.Service, lead, read Access) {
 
 	// All projects in which this person may see results, or the one that ?project= names.
 	raw(a, "GET /api/v1/live/figures", SignedIn(), func(r *Req) error {
-		q := r.URL.Query()
-		e, err := s.Overview(r.Ctx(), r.Who, q.Get("project"), q.Get("format"), r.Origin.IP)
+		e, err := s.Overview(r.Ctx(), r.Who, r.query("project"), r.query("format"), r.Origin.IP)
 		if err != nil {
 			return err
 		}

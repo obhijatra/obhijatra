@@ -309,6 +309,19 @@ func TestMissingFiles(t *testing.T) {
 		}
 		remove(nil)
 		d.publish(f.ID)
+
+		// Another list than the one with this name is most likely a slip.
+		files[1].List = d.sharedList("trees")
+		if err := d.save(f.ID, form, files...); err != nil {
+			d.t.Fatal(err)
+		}
+		if c := d.check(f.ID); !slices.Equal(c.Warnings, []forms.DraftWarning{{Code: "list_other_name", About: "villages.csv"}}) {
+			d.t.Errorf("%+v", c.Warnings)
+		}
+		remove(5)
+		if c := d.check(f.ID); len(c.Warnings) > 0 {
+			d.t.Errorf("%+v", c.Warnings)
+		}
 	})
 }
 

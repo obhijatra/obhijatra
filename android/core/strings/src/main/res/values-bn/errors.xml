@@ -19,6 +19,7 @@
     <string name="errors_arrived_before" formatted="false">আপনার প্রথম চেষ্টাটি পৌঁছেছিল, শুধু উত্তরটি হারিয়ে গেছে। আবার চেষ্টা করার আগে এখন কী আছে দেখে নিন।</string>
     <string name="errors_project_archived" formatted="false">প্রকল্পটি আর্কাইভ করা আছে, তাই এর কিছুই বদলানো যায় না। আগে প্রকল্পটি ফিরিয়ে আনুন।</string>
     <string name="errors_list_new" formatted="false">এই নামের তালিকা প্রকল্পে এখনো নেই। ফর্মটি প্রকাশ করলে তালিকাটি তৈরি হবে।</string>
+    <string name="errors_list_other_name" formatted="false">এই ফাইলের নামে প্রকল্পে আরেকটি তালিকাও আছে। ঠিক তালিকাটি বেছেছেন কি না দেখুন। অন্য কিছু জরিপ অ্যাপ শুধু এই নাম দেখেই তালিকা চেনে।</string>
     <string name="errors_lists_unfit" formatted="false">ফর্মটি যেভাবে তালিকায় লেখে তা কাজ করবে না। নিচে নাম দেওয়া বিষয়গুলো ফর্মে ঠিক করুন, তারপর আবার চেষ্টা করুন।</string>
     <string name="errors_list_name_invalid" formatted="false">এটি তালিকার নাম হতে পারে না। অক্ষর দিয়ে শুরু করুন; শুধু অক্ষর, সংখ্যা, হাইফেন ও আন্ডারস্কোর চলবে।</string>
     <string name="errors_list_name_taken" formatted="false">প্রকল্পে এই নামেরই একটি তালিকা আছে, শুধু বড় ও ছোট হাতের অক্ষর আলাদা। নামটি হুবহু সেটির মতো লিখুন, অথবা অন্য নাম দিন।</string>
@@ -192,6 +193,7 @@
     <string name="errors_too_many_elements" formatted="false">ফর্মটি সার্ভারের সীমার চেয়ে জটিল। সহজ করুন, অথবা দুটি ফর্মে ভাগ করুন।</string>
     <string name="errors_too_many_attributes" formatted="false">ফর্মটি সার্ভারের সীমার চেয়ে জটিল। সহজ করুন, অথবা দুটি ফর্মে ভাগ করুন।</string>
     <string name="errors_no_instance" formatted="false">এই XForm-এ উত্তর দেওয়ার মতো কিছু নেই। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
+    <string name="errors_model_hidden" formatted="false">এই XForm-এর ভেতরে আরেকটি ফর্ম লুকানো আছে, তাই অ্যাপ একে সার্ভারের চেয়ে আলাদাভাবে পড়তে পারে। যে প্রোগ্রামে তৈরি, সেখান থেকে আবার এক্সপোর্ট করুন।</string>
     <string name="errors_no_form_id" formatted="false">এই XForm-এ ফর্ম আইডি নেই। প্রথম instance-এ id থাকতে হবে; যে প্রোগ্রামে ফাইলটি তৈরি তাতে আইডি দিন।</string>
     <string name="errors_version_too_long" formatted="false">ফর্মের সংস্করণটি খুব লম্বা। ছোট একটি দিন, যেমন আজকের তারিখ।</string>
     <string name="errors_entities_version" formatted="false">ফর্মটি তালিকা এমনভাবে ব্যবহার করে যা এই সার্ভার জানে না। আপনার ফর্ম তৈরির প্রোগ্রামের নতুন সংস্করণে আবার তৈরি করুন।</string>

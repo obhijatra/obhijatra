@@ -83,15 +83,14 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if !known {
 		free = 20 << 30
 	}
-	if !s.unused.add(v.link.ID, sha, r.ContentLength, free, limits.Record) {
+	took, ok := s.unused.take(v.link.ID, sha, r.ContentLength, free, limits.Record)
+	if !ok {
 		return errDisk
 	}
 	stored := false
-	defer func() {
-		if !stored {
-			s.unused.done(v.link.ID, sha)
-		}
-	}()
+	if took {
+		defer func() { s.unused.end(v.link.ID, sha, r.ContentLength, stored) }()
+	}
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
 	in := &arriving{r: r.Body, sum: sha256.New(), head: []byte{}}
@@ -428,11 +427,13 @@ func (s *Service) keep(ctx context.Context, v *visit, p pass, rec data.Incoming,
 	if err != nil {
 		return "", err
 	}
-	if p.Sum != "" && status != data.Duplicate {
-		s.spent.Change(p.Sum, func(n *int) { *n++ })
-	}
-	for _, one := range receipts {
-		s.unused.done(v.link.ID, one.Sealed)
+	if status != data.Duplicate { // a record that was here already has taken none of these files
+		if p.Sum != "" {
+			s.spent.Change(p.Sum, func(n *int) { *n++ })
+		}
+		for _, one := range receipts {
+			s.unused.used(v.link.ID, one.Sealed)
+		}
 	}
 	if status == data.Quarantined {
 		status = "held"

@@ -305,3 +305,47 @@ func TestAListThatAFormOnlyReads(t *testing.T) {
 		}
 	})
 }
+
+// TestAListThatIsAPlainFile: what an app keeps apart it knows by the name of the file alone. So another list under that
+// name would take the place of the first in every form. And questions that look into the file themselves need one.
+func TestAListThatIsAPlainFile(t *testing.T) {
+	eachOffice(t, func(t *testing.T, o *office) {
+		_, a := o.connect(o.karim)
+		south, err := o.lists.CreateList(ctx, o.may(authz.ListManage), entities.ListNew{Name: "south"}, "")
+		o.must(err)
+		_, err = o.lists.CreateRow(ctx, o.may(authz.ListEdit), south.ID, entities.RowNew{Label: "Char South"}, "")
+		o.must(err)
+		o.setForm(forms.StatusClosed)
+		reads := func(name string) string {
+			return strings.Replace(fmt.Sprintf(plainForm, name, name, "1"), "<bind ", `<instance id="villages" src="jr://file-csv/villages.csv"/><bind `, 1)
+		}
+		asks := func(name, question string) string {
+			return strings.Replace(fmt.Sprintf(plainForm, name, name, "1"), `<input ref="/data/name"><label>Name</label></input>`, question, 1)
+		}
+		const items = `<label>Village</label><item><label>label</label><value>name</value></item>`
+		want := map[string]string{}
+		for name, c := range map[string]struct {
+			text, file, list, kind string
+		}{
+			"north":  {reads("north"), "villages.csv", o.list.ID, "entityList"},
+			"south":  {reads("south"), "villages.csv", south.ID, ""},
+			"search": {asks("search", `<select1 ref="/data/name" appearance="minimal search('villages')">`+items+`</select1>`), "villages.csv", o.list.ID, ""},
+			"query":  {asks("query", `<input ref="/data/name" query="instance('x')/root/item"><label>Village</label></input>`), "itemsets.csv", o.list.ID, ""},
+		} {
+			o.made(o.project, c.text, forms.File{Name: c.file, List: c.list})
+			want[name] = c.kind
+		}
+		for _, f := range a.formList() {
+			for _, m := range a.manifest(f) {
+				rows := string(a.fetch(m.DownloadURL))
+				if m.Type != want[f.FormID] || (m.IntegrityURL != "") != (m.Type != "") || m.Hash != "md5:"+md5Of([]byte(rows)) || strings.Contains(rows, "Char South") != (f.FormID == "south") {
+					t.Errorf("%s: %+v\n%s", f.FormID, m, rows)
+				}
+				delete(want, f.FormID)
+			}
+		}
+		if len(want) > 0 {
+			t.Error("without a file:", want)
+		}
+	})
+}

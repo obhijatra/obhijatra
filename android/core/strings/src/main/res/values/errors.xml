@@ -19,6 +19,7 @@
     <string name="errors_arrived_before" formatted="false">Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.</string>
     <string name="errors_project_archived" formatted="false">This project is archived, so nothing in it can be changed. Restore the project first.</string>
     <string name="errors_list_new" formatted="false">The project has no list with this name yet. Publishing the form makes it.</string>
+    <string name="errors_list_other_name" formatted="false">The project also has a shared list with the name of this file. Check that you chose the right list. Some other survey apps tell lists apart only by this name.</string>
     <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the form, then try again.</string>
     <string name="errors_list_name_invalid" formatted="false">This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.</string>
     <string name="errors_list_name_taken" formatted="false">The project has a list whose name differs only in capital letters. Write the name exactly like that one, or choose another.</string>
@@ -192,6 +193,7 @@
     <string name="errors_too_many_elements" formatted="false">This form is more complicated than the server accepts. Make it simpler, or divide it into two forms.</string>
     <string name="errors_too_many_attributes" formatted="false">This form is more complicated than the server accepts. Make it simpler, or divide it into two forms.</string>
     <string name="errors_no_instance" formatted="false">This XForm holds no questions to answer. Export it again from the program that made it.</string>
+    <string name="errors_model_hidden" formatted="false">This XForm hides a second form inside it, so apps could read it differently than this server does. Export it again from the program that made it.</string>
     <string name="errors_no_form_id" formatted="false">This XForm has no form ID. Its first instance needs an id attribute; let the program that made the file add one.</string>
     <string name="errors_version_too_long" formatted="false">The version of the form is too long. Use a short one, such as today\'s date.</string>
     <string name="errors_entities_version" formatted="false">The form uses shared lists in a way this server does not know. Make it again with a current version of your form program.</string>

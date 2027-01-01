@@ -81,16 +81,20 @@ func TestUnusedFiles(t *testing.T) {
 	const free, record = 1000, 50
 	add := func(link, sha string, size int64, want bool) {
 		t.Helper()
-		if got := u.add(link, sha, size, free, record); got != want {
-			t.Errorf("%s %s, %d bytes: %v", link, sha, size, got)
+		took, ok := u.take(link, sha, size, free, record)
+		if ok != want {
+			t.Errorf("%s %s, %d bytes: %v", link, sha, size, ok)
+		}
+		if took {
+			u.end(link, sha, size, true)
 		}
 	}
 	add("a", "1", 150, true)
 	add("a", "1", 150, true) // once more, because the answer was lost: it counts once
 	add("a", "2", 50, true)
 	add("a", "3", 1, false) // a fifth of the disk for one link
-	u.done("a", "1")        // a record has used it
-	u.done("a", "1")
+	u.used("a", "1")        // a record has it
+	u.used("a", "1")
 	add("a", "3", 150, true)
 	add("b", "1", 200, true)
 	add("c", "1", 101, false) // half of it for all
@@ -100,8 +104,44 @@ func TestUnusedFiles(t *testing.T) {
 	add("a", "4", 100, true)
 
 	// A single record always fits, however little room there is.
-	tiny := newUnused(func() time.Time { return now })
-	if !tiny.add("a", "1", 50, 10, 50) || !tiny.add("a", "2", 50, 10, 50) || tiny.add("a", "3", 1, 10, 50) {
+	u = newUnused(func() time.Time { return now })
+	room := func(sha string, size int64) bool {
+		took, ok := u.take("a", sha, size, 10, 50)
+		if took {
+			u.end("a", sha, size, true)
+		}
+		return ok
+	}
+	if !room("1", 50) || !room("2", 50) || room("3", 1) {
 		t.Error("a small disk")
 	}
+}
+
+// Whatever else is sent under the name of a file, what lies on the disk stays on the count.
+func TestUnusedFilesStayOnTheCount(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	u := newUnused(func() time.Time { return now })
+	take := func(sha string, wantTook, wantOK bool) {
+		t.Helper()
+		if took, ok := u.take("a", sha, 50, 10, 50); took != wantTook || ok != wantOK {
+			t.Errorf("%s: %v, %v", sha, took, ok)
+		}
+	}
+	// Two requests bring the same one at once: the slow one fails, or comes second.
+	take("1", true, true)
+	take("1", true, true)
+	u.end("a", "1", 50, true)
+	u.end("a", "1", 50, false)
+	take("2", true, true)
+	take("3", false, false)
+	u.end("a", "2", 50, false)
+	take("2", true, true)
+	u.end("a", "2", 50, true)
+	take("3", false, false)
+	u.used("a", "1")
+	take("3", true, true)
+	take("3", false, false)
+	u.end("a", "3", 50, true)
+	u.end("a", "3", 50, true) // one more for one that is here already gives its room back
+	take("3", false, true)
 }

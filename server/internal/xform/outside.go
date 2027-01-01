@@ -3,7 +3,19 @@
 
 package xform
 
-import "bytes"
+import (
+	"bytes"
+	"slices"
+)
+
+// ReadsAsFile says whether a question looks up its choices in the file with this name itself, with search() or the
+// attribute query. Other survey apps do that only with a file that lies beside the form, never with a shared list that
+// they keep apart.
+func (s *Schema) ReadsAsFile(name string) bool {
+	return slices.ContainsFunc(s.Fields, func(f Field) bool {
+		return f.ChoicesFrom == name && (name == queryFile || searchCall.MatchString(f.Appearance))
+	})
+}
 
 // Span is a piece of a text, from the byte From up to, but without, the byte To.
 type Span struct{ From, To int64 }

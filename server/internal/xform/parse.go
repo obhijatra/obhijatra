@@ -103,7 +103,7 @@ func (p *parser) document(e *elem) error {
 					}
 					return p.model(e)
 				}
-				return nil
+				return p.unknown()
 			})
 		case "body":
 			if p.root == nil {
@@ -111,7 +111,19 @@ func (p *parser) document(e *elem) error {
 			}
 			return p.body("", nil)
 		}
-		return nil
+		return p.unknown()
+	})
+}
+
+// unknown reads past an element that means nothing here. JavaRosa, the engine of the phones, looks inside such elements
+// for the model and takes the first that it meets. So one hidden there would be another form than the one that is read
+// here, and could send its records to another server (Submissions).
+func (p *parser) unknown() error {
+	return p.r.children(func(e *elem) error {
+		if e.name == "model" {
+			return p.r.refuse("model_hidden", "")
+		}
+		return p.unknown()
 	})
 }
 
@@ -483,7 +495,7 @@ func (p *parser) control(e *elem, context string) error {
 	case "input":
 		if e.get("query") != "" {
 			// A list too long for the form: the apps look the choices up in a file of their own.
-			f.Control, f.Type, f.ChoicesFrom = "select1", "select1", "itemsets.csv"
+			f.Control, f.Type, f.ChoicesFrom = "select1", "select1", queryFile
 			p.files[f.ChoicesFrom] = true
 		}
 	}
@@ -521,6 +533,9 @@ func (p *parser) control(e *elem, context string) error {
 	f.Choices = items
 	return nil
 }
+
+// queryFile is where the apps look for the choices of a question with the attribute query.
+const queryFile = "itemsets.csv"
 
 var searchCall = regexp.MustCompile(`(?:^|\s)search\(\s*['"]([^'"]+)['"]`)
 

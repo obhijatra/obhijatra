@@ -14,8 +14,8 @@ import (
 
 // This file bounds what strangers can make the server hold: in memory for a moment, and on the disk for a day.
 
-// pool bounds how much memory strangers take at one moment: in all, by one link and from one network. So nobody
-// can stop the links of others with a few slow connections.
+// pool bounds how much memory strangers take at one moment: in all, by one link and from one network, whatever links
+// it uses. So a few slow connections hold up only people behind the same address.
 type pool struct {
 	all, link, network int64
 	// small is how much more there is for small requests, so that a record without much in it still gets
@@ -106,7 +106,7 @@ func (c counted) Read(p []byte) (int, error) {
 // without a bound strangers could fill the disk with files and never send a record.
 type unused struct {
 	pace *recent.Pace
-	size *recent.Map[int64] // of each such file, by its link and fingerprint
+	size *recent.Map[int64] // of each such file that is on the disk, by its link and fingerprint
 }
 
 func newUnused(c clock.Clock) *unused {
@@ -115,28 +115,43 @@ func newUnused(c clock.Clock) *unused {
 
 const unusedFor = 24 * time.Hour
 
-// add counts a file before it is taken in, unless link or all links together have too many already. free is how
-// much room the disk has, and record how much a single record may bring.
-func (u *unused) add(link, sha string, size, free, record int64) bool {
+// take takes room for a file before it comes in, or says no if link or all links together have too many already.
+// Whoever took room says with end what became of the file. free is how much room the disk has, and record how much a
+// single record may bring.
+func (u *unused) take(link, sha string, size, free, record int64) (took, ok bool) {
 	if u.size.Get(link+sha) > 0 {
-		return true // the same one again, because the answer was lost
+		return false, true // the same one again, because the answer was lost
 	}
 	ofLink, ofAll := float64(max(free/5, 2*record)), float64(max(free/2, 2*record))
 	if ok, _ := u.pace.Take(link, ofLink, ofLink/unusedFor.Hours(), float64(size)); !ok {
-		return false
+		return false, false
 	}
 	if ok, _ := u.pace.Take("", ofAll, ofAll/unusedFor.Hours(), float64(size)); !ok {
 		u.pace.Give(link, float64(size))
-		return false
+		return false, false
 	}
-	u.size.Change(link+sha, func(n *int64) { *n = size })
-	return true
+	return true, true
 }
 
-// done takes a file off the count: a record has used it, or it was not stored.
-func (u *unused) done(link, sha string) {
-	size := u.size.Get(link + sha)
-	u.size.Forget(link + sha)
+// end keeps the room that take took for a file, or gives exactly that back when the file was not stored or when
+// another request has brought the same one meanwhile.
+func (u *unused) end(link, sha string, size int64, stored bool) {
+	if stored {
+		u.size.Change(link+sha, func(n *int64) {
+			if stored = *n == 0; stored {
+				*n = size
+			}
+		})
+	}
+	if !stored {
+		u.give(link, size)
+	}
+}
+
+// used takes a file off the count, because a record has it now.
+func (u *unused) used(link, sha string) { u.give(link, u.size.Take(link+sha)) }
+
+func (u *unused) give(link string, size int64) {
 	u.pace.Give(link, float64(size))
 	u.pace.Give("", float64(size))
 }

@@ -322,13 +322,11 @@ func (s *Service) Change(ctx context.Context, may authz.Scope, hook string, d Dr
 		}
 		if h.URL != was {
 			// The new one is not to blame for what the old one did.
-			h.Failures, h.RestUntil, h.Refused = 0, 0, 0
-			if err := t.SetHookState(h); err != nil {
-				return err
-			}
+			h.Failures, h.Refused = 0, 0
 		}
-		// What was refused before may arrive now, and nobody wants to wait a day to see that.
-		if err := t.WakeHookMessages(h.ID, now); err != nil {
+		// What was refused before, or could not be sent, may arrive now, and nobody wants to wait a day to see that.
+		h.RestUntil = 0
+		if err := errors.Join(t.SetHookState(h), t.WakeHookMessages(h.ID, now)); err != nil {
 			return err
 		}
 		return s.log(t, may.Who(), h, "hook.updated", said(d, u), ip)
@@ -420,7 +418,7 @@ func (s *Service) NewSecret(ctx context.Context, may authz.Scope, hook, ip strin
 		return "", err
 	}
 	return key.text(), s.edit(ctx, may, hook, func(t *store.Tx, h store.Hook, now int64) error {
-		// Whoever knows the secret can make up messages with answers, for a program that believes them.
+		// Whoever gives the other program this secret can also make up messages with answers that it believes.
 		if err := maySend(may, h); err != nil {
 			return err
 		}

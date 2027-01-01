@@ -54,6 +54,17 @@ func (m *Map[V]) Change(key string, fn func(*V)) {
 	fn(&e.Value.(*entry[V]).value)
 }
 
+// Take removes key and returns its value, or the zero value.
+func (m *Map[V]) Take(key string) (v V) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.keys[key]; e != nil {
+		v = e.Value.(*entry[V]).value
+		m.drop(e)
+	}
+	return v
+}
+
 // Forget removes key.
 func (m *Map[V]) Forget(key string) {
 	m.mu.Lock()
