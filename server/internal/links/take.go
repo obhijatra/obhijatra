@@ -68,6 +68,11 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	if err != nil || rest < 0 || rest > maxRest {
 		return errRecord
 	}
+	// Without a mark of its record it is one of its own.
+	record := cmp.Or(r.Header.Get("Obhijatra-Record"), sha)
+	if record != sha && !instanceID.MatchString(record) {
+		return errRecord
+	}
 	limits := s.limits(v.settings)
 	switch {
 	case r.ContentLength < 0:
@@ -75,7 +80,7 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	case r.ContentLength > sealedLimit(limits.File):
 		return errTooLarge
 	}
-	if err := s.roomLeft(); err != nil {
+	if err := s.roomLeft(r.Context()); err != nil {
 		return err
 	}
 	room := s.files.hold(v.link.ID, v.network)
@@ -85,7 +90,7 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request, v *visit) err
 	}
 	// Whoever hangs up when all of it has arrived finds the file here when they come back.
 	ctx := context.WithoutCancel(r.Context())
-	coming := unusedFile{link: v.link.ID, network: v.network, sha: sha, size: max(r.ContentLength, smallFile)}
+	coming := unusedFile{link: v.link.ID, network: v.network, record: record, sha: sha, size: max(r.ContentLength, smallFile)}
 	// Enough for as many records as may come, with a few photographs each.
 	pace, perHour := "bytes|"+v.link.ID+"|"+v.network, float64(max(v.settings.PerHour*(10<<20), 2*limits.Record))
 	if err := s.fast(pace, perHour, perHour, float64(coming.size)); err != nil {
@@ -145,14 +150,14 @@ func (s *Service) roomFor(l limitsOut) room {
 	return room{disk: disk, record: sealedLimit(l.Record), largest: sealedLimit(max(s.Site.Settings().Policy.MaxFileBytes, maxRecord))}
 }
 
-// makeWay deletes files that no record has used for a while. What cannot be deleted goes back on the account.
+// makeWay deletes files whose records have not come for a while. What cannot be deleted goes back on the account.
 func (s *Service) makeWay(ctx context.Context, old []unusedFile) (err error) {
 	for _, f := range old {
 		if err == nil {
 			_, err = s.Site.RemoveFileAfter(ctx, f.stored, unusedRest)
 		}
 		if err != nil {
-			s.unused.end(f, false, true)
+			s.unused.back(f)
 		}
 	}
 	return err
@@ -241,7 +246,8 @@ func (s *Service) takeRecord(w http.ResponseWriter, r *http.Request, v *visit) e
 	if len(in.Files) > data.MaxFiles {
 		return errRecord
 	}
-	if err := s.roomLeft(); err != nil {
+	s.unused.alive(v.link.ID, v.network, in.Instance)
+	if err := s.roomLeft(r.Context()); err != nil {
 		return err
 	}
 	// Opening a record is work, also when it turns out to be here already.

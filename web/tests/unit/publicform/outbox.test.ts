@@ -29,8 +29,8 @@ Object.defineProperty(navigator, 'locks', {
 class Made {
     readonly got: (RecordToSend & { pass: string })[] = [];
     readonly uploads: string[] = [];
-    /** What it was told would come after each. */
-    readonly rests: (number | undefined)[] = [];
+    /** To which record each belongs, and what it was told would come after it. */
+    readonly rests: (string | number | undefined)[][] = [];
     answers: (Refusal | null)[] = [];
     /** What it says to files instead of taking them. */
     noFiles: Refusal | null = null;
@@ -39,9 +39,9 @@ class Made {
     opens: Partial<Opening> = { pass: 'second' };
     as = () => this as unknown as Server;
     opening = async () => this.opens as Opening;
-    upload = async (sha: string, _: Blob, pass: string, { stop, rest }: Way) => {
+    upload = async (sha: string, _: Blob, pass: string, { stop, record, rest }: Way) => {
         this.uploads.push(`${sha} with ${pass}`);
-        this.rests.push(rest);
+        this.rests.push([record, rest]);
         await this.over(stop);
         if (this.noFiles) throw this.noFiles;
         return `receipt of ${sha}`;
@@ -123,7 +123,7 @@ test('a record goes with its files and is forgotten when the server has it', asy
     await vi.waitFor(() => expect(state(r.id)).toBe('sent'));
     expect(server.uploads).toEqual(['aa with first', 'cc with first', 'dd with first']);
     // The server lets a record begin only when there is room for all that comes.
-    expect(server.rests).toEqual([11, 6, 0]);
+    expect(server.rests).toEqual([11, 6, 0].map((rest) => [r.id, rest]));
     expect(server.got[0]).toMatchObject({
         instance: r.id,
         pass: 'first',
@@ -187,6 +187,21 @@ test('a used pass is exchanged, and a missing file goes again', async () => {
     await vi.waitFor(() => expect(state(r.id)).toBe('sent'));
     expect(server.uploads).toEqual(['aa with second']);
     expect(server.got[0]).toMatchObject({ pass: 'second', files: ['receipt of aa'] });
+});
+
+test('files that are missing again and again are sent later, and the page needs nobody for that', async () => {
+    const files = ['aa', 'bb', 'cc'].map((sha256) => ({ sha256, size: 3, receipt: 'old' }));
+    const r = row({ files });
+    const missing = (...files: number[]) => new Refusal('files_missing', 409, 0, { files });
+    const used = new Refusal('pass_needed', 403);
+    server.answers = [used, missing(0), used, missing(1), missing(0, 2)];
+    await finish(r);
+    await vi.waitFor(() => expect(state(r.id)).toBe('waiting files_missing'));
+    expect(server.uploads).toEqual(['aa with second', 'bb with second']);
+    expect((await store.waiting())[0]!.files.map((f) => f.receipt)).toEqual(['', 'receipt of bb', '']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.waitFor(() => expect(state(r.id)).toBe('sent'));
+    expect(server.uploads.slice(2)).toEqual(['aa with second', 'cc with second']);
 });
 
 test('a sum that is asked again holds only the records of its link', async () => {

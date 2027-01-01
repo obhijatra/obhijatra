@@ -53,6 +53,9 @@ const LOCK = 'obhijatra-forms-send';
 /** With these the server says that it does not have a record (contracts/public-v1.md, section 5). */
 const NOT_THERE = ['link_closed', 'link_paused', 'link_full', 'already_answered', 'files_missing'];
 
+/** These pass by themselves. Files that are missing again and again had to make way, because the disk is nearly full. */
+const WAITS = ['link_paused', 'link_early', 'files_missing'];
+
 /** With these it did not take the record just now. Of an earlier try that got no answer they say nothing. */
 const notTaken = ({ code, status }: Refusal): boolean =>
     code === 'disk_full' || (status >= 400 && status < 500 && status !== 408);
@@ -232,7 +235,7 @@ export class Outbox {
                     // One sum at a time. The records of another link ask for theirs when this one is solved.
                     this.view.sum ??= { token: row.token, link: row.link, sum };
                     Object.assign(parcel, { state: 'waiting', why: 'pass_needed' });
-                } else if (why.passes || why.code === 'link_paused' || why.code === 'link_early') {
+                } else if (why.passes || WAITS.includes(why.code)) {
                     Object.assign(parcel, { state: 'waiting', why: why.code });
                     this.failures++;
                     wait = Math.max(wait, why.wait, Math.min(LONGEST, SHORTEST * 2 ** this.failures));
@@ -280,7 +283,7 @@ export class Outbox {
         const server = this.server(row.token);
         await this.ask(row);
         // A pass can have been used up by the record before this one, and files can have waited for too long.
-        for (let tries = 1; ; tries++) {
+        for (let tries = 1, passes = 1; ;) {
             Object.assign(parcel, { state: 'sending', sent: 0 });
             let full: Refusal | null = null;
             try {
@@ -295,13 +298,13 @@ export class Outbox {
                 const why = refusalOf(e);
                 // Files that the server does not want cannot be sent again either.
                 if (full && why.code === 'files_missing') throw full;
-                if (tries > 2) throw why;
-                if (why.code === 'pass_needed') await this.newPass(row, server);
-                else if (why.code === 'files_missing') {
+                if (why.code === 'files_missing') {
                     const gone = new Set(why.more.files);
                     const files = row.files.map((f, i) => (gone.has(i) ? { ...f, receipt: '' } : f));
                     await this.change(row, { files });
-                } else throw why;
+                    if (++tries > 3) throw why;
+                } else if (why.code === 'pass_needed' && ++passes <= 3) await this.newPass(row, server);
+                else throw why;
             }
         }
     }
@@ -327,6 +330,7 @@ export class Outbox {
         try {
             const receipt = await server.upload(sha256, bytes, row.pass, {
                 stop,
+                record: row.id,
                 rest: others.reduce((n, f) => n + f.size, 0),
                 onProgress: (n) => (parcel.sent = before + Math.min(n, bytes.size)),
             });

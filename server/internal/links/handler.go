@@ -316,13 +316,21 @@ func (s *Service) fast(key string, burst, perHour, n float64) error {
 	return nil
 }
 
-// room says whether there is room on the disk for what strangers send. They have to stop earlier than devices
-// and people with an account.
-func (s *Service) roomLeft() error {
-	if free, known := s.Site.FreeSpace(); known && free < s.stopAt() {
-		return errDisk
+// roomLeft says whether there is room on the disk for what strangers send. They have to stop earlier than devices
+// and people with an account. Before they do, files make way whose records have not come for a while.
+func (s *Service) roomLeft(ctx context.Context) error {
+	for {
+		if free, known := s.Site.FreeSpace(); !known || free >= s.stopAt() {
+			return s.Site.Room()
+		}
+		old := s.unused.old()
+		if len(old) == 0 {
+			return errDisk
+		}
+		if err := s.makeWay(ctx, old); err != nil {
+			return err
+		}
 	}
-	return s.Site.Room()
 }
 
 // stopAt is how much of the disk must be free for strangers to send anything.

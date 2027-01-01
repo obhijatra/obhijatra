@@ -7,7 +7,7 @@
   "why_already_answered": "This link has been used already. Each person can answer once.",
   "why_pass_needed": "This page was open for too long. Send once more.",
   "why_sum_wrong": "That is not right. Here is another one.",
-  "why_files_missing": "Some files have to be sent again.",
+  "why_files_missing": "Some files have to be sent again. The page does that by itself.",
   "why_record_invalid": "The server cannot read these answers.",
   "why_version_unknown": "The form has changed. Load the page again.",
   "why_too_large": "A file is too large. Use a smaller one.",

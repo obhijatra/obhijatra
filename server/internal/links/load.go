@@ -106,25 +106,31 @@ func (c counted) Read(p []byte) (int, error) {
 // unused is the account of the files that came and that no record has used yet. They lie on the disk for a day
 // (site.CleanFiles), so without a bound strangers could fill it with files and never send a record.
 type unused struct {
-	clock clock.Clock
-	mu    sync.Mutex
-	files map[string]*chain.Element // by link and fingerprint
-	order *chain.List               // the one that goes next at the front
-	by    map[string]heap           // for each of unusedFile.places, with those that are still coming
-	lie   int64                     // bytes of those that are on the disk
-	last  int64                     // what the clock said
-	// spent is how much of the disk records have taken since then. For the bounds it still counts as room for a
-	// while, or they would shrink under the feet of those who have begun.
-	spent, since int64
+	clock   clock.Clock
+	mu      sync.Mutex
+	files   map[string]*chain.Element // by link and fingerprint
+	order   *chain.List               // the one that came first at the front
+	records map[string]begun          // those that the files belong to
+	all     shelf                     // these two also count the files that are still coming
+	links   map[string]shelf
+	lie     int64 // bytes of those that are on the disk
+	last    int64 // what the clock said
+	// had is how much room there was at most since then. What others take meanwhile does not count for a while, or
+	// the bounds would shrink under the feet of those who have begun.
+	had, since int64
 }
 
 type (
 	heap struct{ files, bytes int64 }
+	// shelf is how much came from each network.
+	shelf map[string]heap
+	// begun is a record of which files are here or coming, and when the last one began or came.
+	begun struct{ files, coming, at int64 }
 	// unusedFile is one of them, or one that is coming. The network is the one that sent it first.
 	unusedFile struct {
-		link, network, sha string
-		stored             string // the fingerprint under which it lies on the disk
-		size, at           int64
+		link, network, record, sha string
+		stored                     string // the fingerprint under which it lies on the disk
+		size, at                   int64
 	}
 	// room is how much of the disk the files of strangers may take in all, and how much a single record may bring: by
 	// this link, and by any.
@@ -134,27 +140,28 @@ type (
 const (
 	// unusedFor is an hour longer than files stay, because site.CleanFiles looks once an hour.
 	unusedFor = 25 * time.Hour
-	// unusedRest is how long they stay at least, for records that come over a slow line.
+	// unusedRest is how long they stay at least after the last sign of their record.
 	unusedRest = 2 * time.Hour
 	// Small files fill no disk, but each needs a place in its directory and in this account.
 	mostOfAll, mostOfLink = 100_000, 50_000
 )
 
 func newUnused(c clock.Clock) *unused {
-	return &unused{clock: c, files: map[string]*chain.Element{}, order: chain.New(), by: map[string]heap{}}
+	return &unused{clock: c, files: map[string]*chain.Element{}, order: chain.New(), records: map[string]begun{}, all: shelf{}, links: map[string]shelf{}}
 }
 
 // take takes room for a file before it comes in, or says no if there is none. Whoever asked says with end what
 // became of the file, and deletes those that had to make way.
 //
 // All such files together may have half of the room that they could take, and those of one link half of that. One
-// network gets no more than half of either, so what comes from one address never keeps those at another address from
-// sending.
+// network gets no more than half of either. It may have more by now, because the disk has filled up since; but then
+// it still counts with half. So what comes from one address never keeps those at another address from sending.
 //
 // rest is how much the same record still brings after this file. Room for the first is given only where the others
 // would fit as well. So of many who send at the same moment the one who got room last can go on to the end, and then
 // gives all of it back. Otherwise everybody could have sent half and wait for the others. Some never come back, and
-// some never meant to send a record: when there is no room, their files make way after a while.
+// some never meant to send a record: when there is no room, their files make way after a while. A record never pushes
+// out files of its own, which it would only have to bring again.
 func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []unusedFile) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -163,48 +170,91 @@ func (u *unused) take(f unusedFile, rest int64, r room) (took, ok bool, gone []u
 		u.drop(e)
 	}
 	if u.files[f.link+f.sha] != nil {
+		u.sign(f, 0, 1)
 		return false, true, nil // the same one again, because the answer was lost
 	}
-	if now < u.since || now-u.since >= unusedRest.Milliseconds() {
-		u.spent, u.since = 0, now
+	if r.disk += u.lie; r.disk > u.had || now < u.since || now-u.since >= unusedRest.Milliseconds() {
+		u.had, u.since = r.disk, now
 	}
-	disk := r.disk + u.lie + u.spent
-	all := heap{mostOfAll, max(disk/2, 2*r.largest)}
-	link := heap{mostOfLink, max(disk/4, 2*r.record)}
-	most := [...]heap{all, link, all.half(), link.half()}
 	comes := max(f.size, min(f.size+rest, r.record))
-	var has [len(most)]heap
-	for i, key := range f.places() {
-		has[i] = u.by[key]
-	}
-	full := func(i int) bool { return has[i].files >= most[i].files || has[i].bytes+comes > most[i].bytes }
+	all := u.all.seen(f.network, comes, heap{mostOfAll, min(max(u.had/2, 2*r.largest), u.had)})
+	link := u.links[f.link].seen(f.network, comes, heap{mostOfLink, min(max(u.had/4, 2*r.record), u.had)})
 	var old []*chain.Element
-	for e := u.order.Front(); full(0) || full(1) || full(2) || full(3); e = e.Next() {
+	for e := u.order.Front(); all.full() || link.full(); e = e.Next() {
 		if e == nil || now-e.Value.(*unusedFile).at < unusedRest.Milliseconds() {
 			return false, false, nil
 		}
 		one := e.Value.(*unusedFile)
-		link, network := one.link == f.link, one.network == f.network
-		shares := [len(most)]bool{true, link, network, link && network} // as in places
-		if !full(0) && !(link && full(1)) && !(network && full(2)) && !(link && network && full(3)) {
-			continue
-		}
-		old = append(old, e)
-		for i, yes := range shares {
-			if yes {
-				has[i] = heap{has[i].files - 1, has[i].bytes - one.size}
+		if one.owner() != f.owner() && u.waits(one, now) && (all.helps(one) || one.link == f.link && link.helps(one)) {
+			old = append(old, e)
+			all.without(one)
+			if one.link == f.link {
+				link.without(one)
 			}
 		}
 	}
 	for _, e := range old {
-		gone = append(gone, *e.Value.(*unusedFile))
-		u.drop(e)
+		gone = append(gone, *u.drop(e))
 	}
 	u.count(f, 1)
+	u.sign(f, 1, 1)
 	return true, true, gone
 }
 
+// seen is a shelf as one network sees it that wants to bring so many bytes: what it has there itself, and what all
+// the others have, of whom none counts with more than half of the most.
+type seen struct {
+	shelf        shelf
+	network      string
+	comes        int64
+	most         heap
+	mine, others heap
+	less         shelf // what the others would have to give up
+}
+
+func (s shelf) seen(network string, comes int64, most heap) *seen {
+	v := &seen{shelf: s, network: network, comes: comes, most: most, mine: s[network], less: shelf{}}
+	for name, has := range s {
+		if name != network {
+			v.others = v.others.plus(has.atMost(most.half()), 1)
+		}
+	}
+	return v
+}
+
+func (v *seen) fits(has, most heap) bool {
+	return has.files < most.files && has.bytes+v.comes <= most.bytes
+}
+
+func (v *seen) alone() bool { return v.fits(v.mine, v.most.half()) }
+
+func (v *seen) together() bool { return v.fits(v.mine.plus(v.others, 1), v.most) }
+
+func (v *seen) full() bool { return !v.alone() || !v.together() }
+
+func (v *seen) helps(f *unusedFile) bool {
+	return !v.together() || !v.alone() && f.network == v.network
+}
+
+func (v *seen) without(f *unusedFile) {
+	one := heap{1, f.size}
+	if f.network == v.network {
+		v.mine = v.mine.plus(one, -1)
+		return
+	}
+	before := v.shelf[f.network].plus(v.less[f.network], -1)
+	v.less[f.network] = v.less[f.network].plus(one, 1)
+	half := v.most.half()
+	v.others = v.others.plus(before.atMost(half), -1).plus(before.plus(one, -1).atMost(half), 1)
+}
+
 func (h heap) half() heap { return heap{h.files / 2, h.bytes / 2} }
+
+func (h heap) atMost(m heap) heap { return heap{min(h.files, m.files), min(h.bytes, m.bytes)} }
+
+func (h heap) plus(m heap, sign int64) heap {
+	return heap{h.files + sign*m.files, h.bytes + sign*m.bytes}
+}
 
 // end keeps the room for a file that lies on the disk now, for as long as it stays there from now on. It gives back
 // what take took when the file was not stored, or when another request has brought the same one meanwhile.
@@ -214,19 +264,49 @@ func (u *unused) end(f unusedFile, took, stored bool) {
 	e := u.files[f.link+f.sha]
 	if took && (!stored || e != nil) {
 		u.count(f, -1)
+		u.sign(f, -1, 0)
 	}
+	f.at = u.now()
 	switch {
 	case !stored:
 	case e != nil:
-		e.Value.(*unusedFile).at = u.now()
+		e.Value.(*unusedFile).at = f.at
 		u.order.MoveToBack(e)
 	default:
-		if !took { // a record has used it while it came once more, or it could not be deleted
+		if !took { // a record has used it while it came once more
 			u.count(f, 1)
+			u.sign(f, 1, 0)
 		}
-		f.at = u.now()
-		f.sha = strings.Clone(f.sha) // or the whole address of the request would stay in memory with it
+		// Or the whole request would stay in memory with them.
+		f.sha, f.record = strings.Clone(f.sha), strings.Clone(f.record)
 		u.files[f.link+f.sha] = u.order.PushBack(&f)
+		u.lie += f.size
+	}
+	u.sign(f, 0, -1)
+}
+
+// old takes some files off the account that have to make way because the disk is nearly full.
+func (u *unused) old() (gone []unusedFile) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	now := u.now()
+	for e := u.order.Front(); e != nil && len(gone) < 100 && now-e.Value.(*unusedFile).at >= unusedRest.Milliseconds(); {
+		one := e
+		if e = e.Next(); u.waits(one.Value.(*unusedFile), now) {
+			gone = append(gone, *u.drop(one))
+		}
+	}
+	return gone
+}
+
+// back puts a file on the account again that had to make way and could not be deleted.
+func (u *unused) back(f unusedFile) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.files[f.link+f.sha] == nil {
+		u.count(f, 1)
+		u.sign(f, 1, 0)
+		u.files[f.link+f.sha] = u.order.PushFront(&f)
 		u.lie += f.size
 	}
 }
@@ -236,38 +316,76 @@ func (u *unused) used(link, sha string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if e := u.files[link+sha]; e != nil {
-		u.spent += e.Value.(*unusedFile).size
 		u.drop(e)
 	}
+}
+
+// alive says that somebody is still busy with a record.
+func (u *unused) alive(link, network, record string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	f := unusedFile{link: link, network: network, record: record}
+	u.sign(f, 0, 1)
+	u.sign(f, 0, -1)
+}
+
+// waits reports whether nothing of a file's record has come for so long that the file may make way.
+func (u *unused) waits(f *unusedFile, now int64) bool {
+	r := u.records[f.owner()]
+	return r.coming == 0 && now-max(r.at, f.at) >= unusedRest.Milliseconds()
 }
 
 // now is the time. When somebody has put the clock back, no file counts for longer than one that came just now.
 func (u *unused) now() int64 {
 	now := u.clock.Ms()
-	for e := u.order.Back(); now < u.last && e != nil && e.Value.(*unusedFile).at > now; e = e.Prev() {
-		e.Value.(*unusedFile).at = now
+	if now < u.last {
+		for e := u.order.Back(); e != nil && e.Value.(*unusedFile).at > now; e = e.Prev() {
+			e.Value.(*unusedFile).at = now
+		}
+		for key, r := range u.records {
+			r.at = min(r.at, now)
+			u.records[key] = r
+		}
 	}
 	u.last = now
 	return now
 }
 
-func (u *unused) drop(e *chain.Element) {
+func (u *unused) drop(e *chain.Element) *unusedFile {
 	f := u.order.Remove(e).(*unusedFile)
 	delete(u.files, f.link+f.sha)
 	u.lie -= f.size
 	u.count(*f, -1)
+	u.sign(*f, -1, 0)
+	return f
 }
 
-// places are where a file counts: in all, for its link, for its network, and for its network by this link.
-func (f unusedFile) places() [4]string {
-	return [4]string{"", "l" + f.link, "n" + f.network, "h" + f.link + "|" + f.network}
+// owner names the record, which somebody at another address cannot keep alive.
+func (f unusedFile) owner() string { return f.link + "|" + f.network + "|" + f.record }
+
+// sign counts the files of a record and those on their way. Each that sets out or arrives is a sign of it.
+func (u *unused) sign(f unusedFile, files, coming int64) {
+	key := f.owner()
+	r := u.records[key]
+	r.files += files
+	if r.coming += coming; coming != 0 {
+		r.at = u.now()
+	}
+	if u.records[key] = r; r.files == 0 && r.coming == 0 {
+		delete(u.records, key)
+	}
 }
 
 func (u *unused) count(f unusedFile, sign int64) {
-	for _, key := range f.places() {
-		now := heap{u.by[key].files + sign, u.by[key].bytes + sign*f.size}
-		if u.by[key] = now; now.files == 0 {
-			delete(u.by, key)
+	if u.links[f.link] == nil {
+		u.links[f.link] = shelf{}
+	}
+	for _, s := range []shelf{u.all, u.links[f.link]} {
+		if s[f.network] = s[f.network].plus(heap{1, f.size}, sign); s[f.network].files == 0 {
+			delete(s, f.network)
 		}
+	}
+	if len(u.links[f.link]) == 0 {
+		delete(u.links, f.link)
 	}
 }

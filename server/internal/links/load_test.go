@@ -97,14 +97,22 @@ func newLedger(t *testing.T, disk, record int64) *ledger {
 	return l
 }
 
-// add brings a file, if there is room for it and for what its record still brings.
-func (l *ledger) add(link, network, sha string, size, rest int64) bool {
-	f := unusedFile{link: link, network: network, sha: sha, size: size}
+// begin makes room for a file, if there is any for it and for what its record still brings. The name of a file begins
+// with that of its record and a space; without a space it is the only one.
+func (l *ledger) begin(link, network, sha string, size, rest int64) (f unusedFile, took, ok bool) {
+	record, _, _ := strings.Cut(sha, " ")
+	f = unusedFile{link: link, network: network, record: record, sha: sha, size: size}
 	took, ok, gone := l.take(f, rest, l.room)
 	for _, old := range gone {
 		l.gone[old.link+old.sha] = true
 		l.disk += old.size
 	}
+	return f, took, ok
+}
+
+// add brings a file at once.
+func (l *ledger) add(link, network, sha string, size, rest int64) bool {
+	f, took, ok := l.begin(link, network, sha, size, rest)
 	if ok {
 		l.end(f, took, true)
 	}
@@ -158,7 +166,7 @@ func TestUnusedFiles(t *testing.T) {
 	l.want("a", "v", "4", 100, true)
 	l.pass(25*time.Hour, 250)
 	l.want("a", "v", "5", 250, true)
-	if len(l.gone) != 0 || len(l.files) != 1 || l.order.Len() != 1 || len(l.by) != 4 || l.by[""] != (heap{1, 250}) || l.lie != 250 || l.disk != 1750 {
+	if len(l.gone) != 0 || len(l.files) != 1 || l.order.Len() != 1 || len(l.records) != 1 || len(l.links) != 1 || l.all["v"] != (heap{1, 250}) || l.lie != 250 || l.disk != 1750 {
 		t.Errorf("%+v", l.unused)
 	}
 }
@@ -193,8 +201,37 @@ func TestUnusedFilesMakeWay(t *testing.T) {
 	gone("a0", "a1", "a3")
 }
 
-// However little room there is, whoever is alone at one address leaves enough for a record of the largest size from
-// another one, by any link.
+// The files of a record stay for as long as something of it comes, and it never pushes out its own.
+func TestUnusedFilesStayWithTheirRecord(t *testing.T) {
+	l := newLedger(t, 2000, 100)
+	l.want("a", "v", "long 1", 100, true)
+	l.want("a", "v", "left 1", 100, true)
+	l.pass(unusedRest, 0)
+	l.want("a", "v", "long 2", 100, true)
+	if len(l.gone) != 1 || !l.gone["aleft 1"] {
+		t.Error(l.gone)
+	}
+	l.pass(unusedRest-time.Minute, 0)
+	l.want("a", "v", "long 3", 10, true)
+	slow, took, _ := l.begin("a", "v", "long 4", 10, 0)
+	l.pass(unusedRest, 0)
+	l.want("a", "v", "other 1", 50, false) // that one is still on its way
+	l.end(slow, took, true)
+	l.pass(unusedRest-time.Minute, 0)
+	l.alive("a", "v", "long")
+	l.alive("a", "v", "nobody")
+	l.pass(unusedRest-time.Minute, 0)
+	l.alive("a", "w", "long") // somebody at another address
+	l.want("a", "v", "other 1", 50, false)
+	l.pass(time.Minute, 0)
+	l.want("a", "v", "other 1", 50, true)
+	if len(l.gone) != 2 || !l.gone["along 1"] || len(l.records) != 2 {
+		t.Error(l.gone, l.records)
+	}
+}
+
+// However little room there is, whoever is alone at one address leaves half of it to the others, or enough for a
+// record of the largest size, whatever link they use.
 func TestUnusedFilesOnASmallDisk(t *testing.T) {
 	for _, disk := range []int64{0, 10, 100, 300, 500, 600, 700, 1000, 1200} {
 		for _, links := range []string{"aa", "ab"} {
@@ -208,12 +245,52 @@ func TestUnusedFilesOnASmallDisk(t *testing.T) {
 				for l.add(link, "v", strconv.Itoa(l.order.Len()), 1, 0) {
 				}
 			}
+			if l.disk < disk/2 {
+				t.Errorf("one address has left only %d of %d", l.disk, disk)
+			}
 			l.record = 50
-			l.want(links[1:], "w", "1", 50, true)
+			if size := min(50, disk/2); size > 0 {
+				l.want(links[1:], "w", "1", size, true)
+			}
 		}
 	}
 	if l := newLedger(t, 100, 50); !l.add("a", "v", "1", 20, 31) {
 		t.Error("a record with a little more than it may have never begins")
+	}
+}
+
+// One address has filled its share when the disk fills up with other things, and sends everything again and again so
+// that it stays. Others still find room, and when all of it makes way, only as much goes as is needed.
+func TestUnusedFilesWhenTheDiskFillsUp(t *testing.T) {
+	l := newLedger(t, 4000, 50)
+	junk := func(link, network string, n int) {
+		for i := range n {
+			l.add(link, network, network+strconv.Itoa(i), 10, 0)
+		}
+	}
+	for range 2 {
+		junk("a", "v", 50)
+		junk("b", "v", 50)
+	}
+	if l.lie != 1000 {
+		t.Fatal(l.lie)
+	}
+	l.disk = 1000
+	for range 3 {
+		l.pass(unusedRest-time.Minute, 0)
+		junk("a", "v", 50)
+		junk("b", "v", 50)
+	}
+	// The room is 2000 now: 1000 for all and 500 for one link, and the first address counts with half of either.
+	l.want("c", "v", "v", 1, false)
+	l.want("a", "w", "w1", 250, true)
+	l.want("a", "w", "w2", 1, false)
+	l.want("c", "x", "x1", 250, true)
+	l.want("c", "y", "y1", 1, false)
+	l.pass(unusedRest, 0)
+	l.want("a", "x", "x2", 250, true)
+	if a, b := l.links["a"]["v"].files, l.links["b"]["v"].files; len(l.gone) != 75 || a != 0 || b != 25 || l.gone["aw1"] {
+		t.Errorf("%d had to make way: %v", len(l.gone), l.gone)
 	}
 }
 
@@ -287,7 +364,7 @@ func TestACrowdNeverBlocksItself(t *testing.T) {
 			}
 			crowd = slices.DeleteFunc(crowd, func(one *person) bool { return one == p })
 		}
-		if !disturbed && len(crowd) == 0 && (len(l.by) != 0 || l.lie != 0 || l.disk != 2000-used) {
+		if !disturbed && len(crowd) == 0 && (len(l.all) != 0 || len(l.links) != 0 || len(l.records) != 0 || l.lie != 0 || l.disk != 2000-used) {
 			t.Errorf("%+v, %d free", l.unused, l.disk)
 		}
 		return l.time.Sub(began)
@@ -299,11 +376,119 @@ func TestACrowdNeverBlocksItself(t *testing.T) {
 		}
 	}
 	t.Log(slowest)
-	if slowest[0] > time.Hour || slowest[1] > 4*time.Hour {
+	// After the first two hours some of those who still send have to wait for the files of one another once more.
+	if slowest[0] > time.Hour || slowest[1] > 2*unusedRest+time.Hour {
 		t.Error("the last one got through after", slowest[:2])
 	}
 	if slowest[2] < unusedRest {
 		t.Error("the crowd is too small to show anything")
+	}
+}
+
+// Behind one address a slow line is shared by people who send much more than there is room for at once, for hours.
+// Nobody loses a file to somebody else while still sending, though some take longer than files without a record stay.
+func TestACrowdOnASlowLine(t *testing.T) {
+	type person struct {
+		left   []int64 // what each file still has to send
+		now    unusedFile
+		took   bool
+		file   int // the one on its way, or -1
+		next   time.Time
+		leaves int // closes the page when so many files are here
+	}
+	const people, files, size = 60, 10, 3000
+	const all = people * files * size
+	// run gives how long the last one needed, and how much was sent more than once.
+	run := func(seed uint64, speed, disk int64, leavers, marks bool) (took time.Duration, twice int64) {
+		r := rand.New(rand.NewPCG(seed, 2))
+		l := newLedger(t, disk, 100_000)
+		began := l.time
+		crowd := make([]*person, people)
+		for i := range crowd {
+			p := &person{file: -1, left: make([]int64, files), leaves: files + 1, next: l.time.Add(time.Duration(r.IntN(600)) * time.Second)}
+			for f := range p.left {
+				p.left[f] = size
+			}
+			if leavers && r.IntN(4) == 0 {
+				p.leaves = r.IntN(files)
+			}
+			crowd[i] = p
+		}
+		const step = 10
+		for l.time.Sub(began) < 48*time.Hour {
+			l.pass(step*time.Second, 0)
+			var busy []*person
+			for i, p := range crowd {
+				if p == nil {
+					continue
+				}
+				name := func(f int) string {
+					if marks {
+						return fmt.Sprint(i, " ", f)
+					}
+					return fmt.Sprint(i, "-", f)
+				}
+				if p.file < 0 && !l.time.Before(p.next) {
+					rest, here := int64(0), 0
+					for f := range p.left {
+						if l.gone["a"+name(f)] {
+							delete(l.gone, "a"+name(f))
+							p.left[f], twice = size, twice+size
+						}
+						if p.left[f] == 0 {
+							here++
+						} else if p.file < 0 {
+							p.file = f
+						} else {
+							rest += size
+						}
+					}
+					switch {
+					case here >= p.leaves:
+						crowd[i] = nil
+						continue
+					case p.file < 0:
+						for f := range p.left {
+							l.used("a", name(f))
+						}
+						crowd[i], took = nil, l.time.Sub(began)
+						continue
+					}
+					var ok bool
+					if p.now, p.took, ok = l.begin("a", "v", name(p.file), size, rest); !ok {
+						p.file, p.next = -1, l.time.Add(time.Duration(60+r.IntN(240))*time.Second)
+					}
+				}
+				if p.file >= 0 {
+					busy = append(busy, p)
+				}
+			}
+			if len(busy) == 0 && !slices.ContainsFunc(crowd, func(p *person) bool { return p != nil }) {
+				return took, twice
+			}
+			for _, p := range busy {
+				if p.left[p.file] -= speed * step / int64(len(busy)); p.left[p.file] <= 0 {
+					l.end(p.now, p.took, true)
+					l.disk -= size
+					p.left[p.file], p.file, p.next = 0, -1, l.time
+				}
+			}
+		}
+		return 48 * time.Hour, twice
+	}
+	for _, how := range []struct{ speed, disk int64 }{{125, 8_000_000}, {60, 4_000_000}} {
+		for _, leavers := range []bool{false, true} {
+			least := time.Duration(people*files*size/how.speed) * time.Second
+			for seed := range uint64(10) {
+				took, twice := run(seed, how.speed, how.disk, leavers, true)
+				if took > least*3/2 || twice > all/5 {
+					t.Errorf("%+v, leavers %v, seed %d: %v instead of %v, and %d MB twice", how, leavers, seed, took, least, twice/1000)
+				}
+			}
+		}
+		if took, twice := run(1, how.speed, how.disk, false, false); twice < all {
+			t.Errorf("%+v: without a mark of its record each file lasted as long: %v, and %d MB twice", how, took, twice/1000)
+		}
 	}
 }
 
@@ -354,7 +539,7 @@ func TestUnusedFilesKeepNoRequests(t *testing.T) {
 
 // Whatever else is sent under the name of a file, what lies on the disk stays on the account, once.
 func TestUnusedFilesStayOnTheCount(t *testing.T) {
-	u := newLedger(t, 0, 100)
+	u := newLedger(t, 200, 100)
 	file := func(sha string) unusedFile { return unusedFile{link: "a", network: "v", sha: sha, size: 50} }
 	take := func(sha string, wantTook, wantOK bool) {
 		t.Helper()

@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net"
@@ -175,7 +176,7 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	v := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 10_000 }).URL)
 	v.mustOpen()
 	record := v.open.Limits.Record
-	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return record, nil }
+	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return 4 * record, nil }
 	file := photo{name: "front.jpg", sealed: make([]byte, 18<<20)}
 	put := func(i int) string {
 		file.plain = append([]byte{byte(i)}, make([]byte, 19<<20)...)
@@ -293,6 +294,69 @@ func TestUnusedFilesAreBounded(t *testing.T) {
 	lie(false, true, false, false)
 }
 
+// When the disk is nearly full, files make way whose records have not come for two hours, before links take in nothing
+// more. What somebody is still busy with stays.
+func TestUnusedFilesMakeWayOnAFullDisk(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, c *testkit.Clock) {
+		w := newLinkWorld(t, s, c)
+		v := w.visitor(w.make(nil).URL)
+		v.mustOpen()
+		put := func(record, text, want string) photo {
+			t.Helper()
+			p := photo{name: "front.jpg", plain: []byte(text), sealed: v.seal([]byte(text))}
+			_, out, problem := v.do("PUT", "files/"+hashOf(p.sealed), "application/octet-stream", p.sealed, map[string]string{"Obhijatra-Pass": v.open.Pass, "Obhijatra-Record": record})
+			if problem.Code != want {
+				t.Errorf("%s: %q, not %q", text, problem.Code, want)
+			}
+			var got struct{ Receipt string }
+			_ = json.Unmarshal(out, &got)
+			p.receipt = got.Receipt
+			return p
+		}
+		put("somebody", "no mark of a record", "record_invalid")
+		busy, late := "uuid:"+id.New(), "uuid:"+id.New()
+		left, first, whole := put("", "left behind", ""), put(busy, "the first", ""), put(late, "the whole", "")
+		c.Add(90 * time.Minute)
+		put(busy, "the second", "")
+		c.Add(90 * time.Minute)
+		v.mustOpen()
+
+		const keep = 1 << 30
+		gone := photo{} // the disk is nearly full until this one is gone
+		s.Config.KeepFree, s.Free = keep, func(string) (int64, error) {
+			if gone.name != "" && !s.Blobs.Has(hashOf(gone.plain)) {
+				return 3 * keep, nil
+			}
+			return 2*keep - 1, nil
+		}
+		there := func(want ...bool) {
+			t.Helper()
+			for i, p := range []photo{left, first, whole} {
+				if s.Blobs.Has(hashOf(p.plain)) != want[i] {
+					t.Errorf("%s is on the disk: %v", p.plain, !want[i])
+				}
+			}
+		}
+		// Its record comes at last, and that is what keeps its file.
+		gone = left
+		xml := strings.Replace(visitXML(late, "Karim", "front.jpg", "", "1"), `id="visit"`, `id="`+v.open.Form.ID+`"`, 1)
+		if got := v.send(v.pack(late, xml, whole)); got != "accepted" {
+			t.Error("a record whose file has waited:", got)
+		}
+		there(false, true, true)
+		gone = photo{}
+		if got := v.send(v.fill("Asha")); got != "disk_full" {
+			t.Error("nothing more can make way:", got)
+		}
+		there(false, true, true)
+		gone = first
+		put("", "another", "disk_full")
+		c.Add(30 * time.Minute)
+		put("", "another", "")
+		there(false, false, true)
+	})
+}
+
 // What a record has taken counts no more, so a busy link goes on for as long as the disk has room.
 func TestUsedFilesAreNotBounded(t *testing.T) {
 	s, c := testkit.Open(t, "")
@@ -300,7 +364,7 @@ func TestUsedFilesAreNotBounded(t *testing.T) {
 	v := w.visitor(w.make(func(st *links.LinkSettings) { st.PerHour = 10_000 }).URL)
 	v.mustOpen()
 	record := v.open.Limits.Record
-	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return record, nil }
+	s.Config.KeepFree, s.Free = 1, func(string) (int64, error) { return 2 * record, nil }
 	for i := range int(2*record/(19<<20)) + 3 {
 		file := photo{name: "front.jpg", plain: append([]byte{byte(i)}, make([]byte, 19<<20)...)}
 		file.sealed = v.seal(file.plain)
