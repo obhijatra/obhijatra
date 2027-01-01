@@ -39,6 +39,10 @@ class OfficeTest {
     /** The server starts again with a new authority. */
     private suspend fun Field.renew(authority: String = "second") {
         pass(MINUTES)
+        renewNow(authority)
+    }
+
+    private fun Field.renewNow(authority: String = "second") {
         server.isInOffice(authority)
         shows = { authority }
     }
@@ -140,6 +144,24 @@ class OfficeTest {
         start(first, unlock = true)
         sendsWell()
         assertEquals(listOf(OFFICE), questions)
+    }
+
+    /** The check found everything well, and then a request was refused. So the connection is looked at again first. */
+    @Test
+    fun `asks soon when the server changes its authority in the middle of a round`() {
+        for (requests in 1..6) {
+            atWorkInTheOffice {
+                line = noNetwork
+                val made = record()
+                pass(MINUTES)
+                var left = requests
+                line = { r -> server.handle(r).also { if (--left == 0) renewNow() } }
+                sync()
+                pass(MINUTES)
+                assertTrue("after $requests", made.instance in server.packages.records)
+                assertNull("after $requests", sync().error)
+            }
+        }
     }
 
     /** One of them learns of it in the middle of the other one's check, which has been refused until then. */
@@ -250,6 +272,22 @@ class OfficeTest {
         assertNull(state.error)
         assertTrue(made.instance in server.packages.records)
         assertEquals(asked + 1, questions.size)
+    }
+
+    /** The same in a café: by then it would wait for hours before it asks that stranger again. */
+    @Test
+    fun `asks at once in the office when the authority changed during a day elsewhere`() = atWorkInTheOffice {
+        networkChanged(NetworkFacts(offline = false, metered = false, id = "wifi-2"))
+        shows = { "theirs" }
+        line = { answer(404) }
+        val made = record()
+        pass(24 * HOURS)
+        renew()
+        direct()
+        networkChanged(NetworkFacts(offline = false, metered = false, id = "wifi-1"))
+        pass(MINUTES)
+        assertTrue(made.instance in server.packages.records)
+        assertEquals(listOf("second"), authorities())
     }
 
     @Test

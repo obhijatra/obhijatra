@@ -120,6 +120,17 @@ class OfficeJoiningTest {
         assertTrue(other.log.all { it == "GET /osp/v1/site" })
     }
 
+    /** His own description lets him in, and then he passes on the real one, whose letters the person would know. */
+    @Test
+    fun `shows nobody the letters of one site over the connection of another`() = inTheOffice {
+        val other = MadeUpServer(phone::now)
+        other.isInOffice("his own")
+        shows = { "his own" }
+        line = { if (questions.size > other.log.size) other.handle(it) else server.handle(it) }
+        assertFails(Code.WRONG_SITE) { device.findSite(typed()) }
+        assertEquals(listOf(1, 1), listOf(other, server).map { it.log.size })
+    }
+
     @Test
     fun `asks once, and takes nothing for an answer that is none`() {
         val stranger: Line = { answer(200, "<html>Welcome to the printer</html>") }
