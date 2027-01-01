@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<!--
+  A trap (tools/ci/gate_traps.sh, mode manifest), only ever in the made-up build type gatetrap: it breaks each rule for
+  merged manifests once, and the gate has to name every one of them and nothing else, besides a window that a library
+  brings. In this mode the build type is open to tools that measure as well (android/app/build.gradle.kts). The two
+  activities do not exist: only the merged manifest is looked at.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Three that the reviewed list has not got, and one that it has. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission-sdk-23
+        android:name="android.permission.READ_CALENDAR"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="true" />
+    <uses-permission
+        android:name="android.permission.CAMERA"
+        tools:node="remove" />
+
+    <queries>
+        <package android:name="org.example.other" />
+    </queries>
+
+    <!-- largeHeap is refused whatever it says. The build type itself is not debuggable. -->
+    <application
+        android:allowBackup="true"
+        android:debuggable="true"
+        android:largeHeap="false"
+        android:usesCleartextTraffic="true"
+        tools:ignore="HardcodedDebugMode"
+        tools:remove="android:dataExtractionRules"
+        tools:replace="android:allowBackup">
+        <activity
+            android:name="io.github.obhijatra.app.GateTrapExportedActivity"
+            android:exported="true"
+            android:taskAffinity="" />
+        <activity
+            android:name="io.github.obhijatra.app.GateTrapAffinityActivity"
+            android:exported="false" />
+    </application>
+</manifest>

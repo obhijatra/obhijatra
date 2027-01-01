@@ -88,7 +88,8 @@ class SupplyChainGatesTest {
             swaps = listOf(Swap("runtimeClasspath", "org.getodk", "engine-fixture", "fixture:fork:1.0")),
             foreign = listOf(Foreign("debugRuntimeClasspath", "project :made-up", ":made-up")),
             projects = listOf(ProjectNode("runtimeClasspath", ":engine:javarosa")),
-            prebuilt = listOf(Prebuilt("default", "libs/vendor.jar"))
+            prebuilt = listOf(Prebuilt("default", "libs/vendor.jar")),
+            fixtures = listOf(Fixtures("runtimeClasspath", ":engine:javarosa"))
         )
         assertEquals(facts, Facts.parse(facts.toLines()))
     }
@@ -573,6 +574,24 @@ class SupplyChainGatesTest {
         val failure = Gates.failure("googleFreeGate", ":app", gaps, emptyList())
         val expected = "debugRuntimeClasspath has project :made-up from the build :made-up, which has no gates"
         assertTrue(failure, failure!!.startsWith(Coverage.CODE) && failure.contains(expected))
+    }
+
+    @Test
+    fun trapTestFixturesInWhatIsShipped() {
+        engine.pluginManager.apply("java-test-fixtures")
+        val careless = child(root, "careless", File(root.projectDir, "careless"))
+        careless.pluginManager.apply("java-library")
+
+        fun gapsWithFixturesIn(project: Project, configuration: String): List<String> {
+            project.dependencies.add("implementation", engineProject())
+            project.dependencies.add(configuration, project.dependencies.testFixtures(engineProject()))
+            return Coverage.gaps(emptyList(), emptyList(), facts(project))
+        }
+
+        assertEquals(emptyList<String>(), gapsWithFixturesIn(consumer, "testImplementation"))
+        val gaps = gapsWithFixturesIn(careless, "runtimeOnly")
+        assertEquals(gaps.toString(), 1, gaps.size)
+        assertHas(gaps, "runtimeClasspath has the test fixtures of $ENGINE, which are for tests only")
     }
 
     @Test
