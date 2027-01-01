@@ -19,7 +19,7 @@
     <string name="errors_arrived_before" formatted="false">Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.</string>
     <string name="errors_project_archived" formatted="false">This project is archived, so nothing in it can be changed. Restore the project first.</string>
     <string name="errors_list_new" formatted="false">The project has no list with this name yet. Publishing the form makes it.</string>
-    <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.</string>
+    <string name="errors_lists_unfit" formatted="false">The form writes to lists in a way that does not work. Correct what is named below in the form, then try again.</string>
     <string name="errors_list_name_invalid" formatted="false">This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.</string>
     <string name="errors_list_name_taken" formatted="false">The project has a list whose name differs only in capital letters. Write the name exactly like that one, or choose another.</string>
     <string name="errors_property_name_invalid" formatted="false">A column of the list has a name that cannot be used. Start with a letter, and use only letters, digits, dots, hyphens and underscores.</string>
@@ -65,6 +65,7 @@
     <string name="errors_form_id_changed" formatted="false">The form ID in this file is not the ID of this form. Put the old ID back in the settings sheet, or make a new form with this file.</string>
     <string name="errors_draft_changed" formatted="false">Someone else saved this draft in the meantime. Load the page again to see their work before you save yours.</string>
     <string name="errors_no_draft" formatted="false">This form has no draft. Upload a file or make a change first.</string>
+    <string name="errors_draft_unfinished" formatted="false">The newest changes to this form have mistakes, or were not checked to the end, so it cannot be published. Open it with “Edit on the screen”: it says there what is left to do.</string>
     <string name="errors_warnings_unconfirmed" formatted="false">Read the warnings about this version, then confirm that you want to publish it all the same.</string>
     <string name="errors_dangers_unconfirmed" formatted="false">Some changes can make earlier answers unusable. Read them, then confirm that you want to publish.</string>
     <string name="errors_not_published" formatted="false">This form has not been published yet. Publish it first.</string>
@@ -189,6 +190,7 @@
     <string name="errors_live_passcode" formatted="false">A passcode has 6 to 64 characters.</string>
     <string name="errors_live_times" formatted="false">The session would end before it begins. Choose a later end.</string>
     <string name="errors_live_far" formatted="false">This is more than ten years away. Check the year.</string>
+    <string name="errors_live_names_fixed" formatted="false">The settings of this server allow no other choice about names. Load the page again.</string>
     <string name="errors_live_past" formatted="false">This time has passed already. Choose a later one, or leave it empty and end the session yourself.</string>
     <string name="errors_live_link" formatted="false">Enter a complete address that starts with https://.</string>
     <string name="errors_live_blocked" formatted="false">Each blocked word needs at least one letter or digit, and at most 50 characters.</string>
@@ -200,5 +202,6 @@
     <string name="errors_live_questions_once" formatted="false">This session has audience questions already. One session has them once.</string>
     <string name="errors_live_step" formatted="false">This is not possible at this point any more. Look at where the session is now, then try again.</string>
     <string name="errors_live_pictures_full" formatted="false">A session can have at most 500 pictures. Delete polls you no longer need, or start another session.</string>
+    <string name="errors_live_shares_full" formatted="false">A session can have at most 20 links to its results. End one that is not needed any more.</string>
     <string name="errors_live_picture_type" formatted="false">This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file.</string>
 </resources>

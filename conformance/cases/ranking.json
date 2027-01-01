@@ -138,7 +138,6 @@
     },
     {
       "name": "a ranking is there again when the earlier answer is put right",
-      "only": ["web"],
       "steps": [
         { "set": { "/data/village": "pond" } },
         { "set": { "/data/needs": "school clinic water" } },
@@ -146,6 +145,18 @@
         { "expect": { "/data/needs": { "value": null, "required": true } } },
         { "set": { "/data/village": "pond" } },
         { "expect": { "/data/needs": { "value": "school clinic water" } } }
+      ]
+    },
+    {
+      "name": "so it is in an entry that was taken out and put back in between",
+      "steps": [
+        { "set": { "/data/village": "pond", "/data/person[1]/wants": "water school clinic" } },
+        { "set": { "/data/village": "road" } },
+        { "remove": "/data/person[1]" },
+        { "undo": true },
+        { "expect": { "/data/person[1]/wants": { "value": null, "gone": [] } } },
+        { "set": { "/data/village": "pond" } },
+        { "expect": { "/data/person[1]/wants": { "value": "water school clinic" } } }
       ]
     }
   ]

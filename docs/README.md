@@ -12,6 +12,8 @@ What Obhijatra is made of, what works, and why it was built this way.
 | [`decisions/`](decisions/) | One short page for each larger decision. Those about the inside of the Android app are in [`android/docs/decisions/`](../android/docs/decisions) |
 | [`releasing.md`](releasing.md) | How a release is made |
 | [`security/limits.md`](security/limits.md) | What Obhijatra does not protect against |
+| [`security/permissions.md`](security/permissions.md) | Every permission of the Android app, who brings it and why. The build fails if the app asks for anything else |
+| [`security/exported-components.md`](security/exported-components.md) | Every part of the Android app that other apps can open, and what guards it. Checked in the same way |
 | `spikes/` | The results note of each short experiment (spike), for example S-18-0 |
 | `devices/` | Readings of the test phones (for example the Galaxy A03s), always without serial numbers |
 

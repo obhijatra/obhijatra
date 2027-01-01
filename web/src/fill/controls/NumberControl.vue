@@ -79,6 +79,7 @@ function count(by: number) {
     <p v-if="reading" class="ui-field-note fill-reading">
         {{ t('reads_as') }} <strong class="ui-num">{{ reading }}</strong>
     </p>
+    <p v-if="question.appearance.external" class="ui-field-note">{{ t('other_app') }}</p>
 </template>
 
 <style>

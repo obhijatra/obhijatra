@@ -15,7 +15,7 @@
   "arrived_before": "Your first try did arrive, only the answer got lost. Look at what is there now before you try once more.",
   "project_archived": "This project is archived, so nothing in it can be changed. Restore the project first.",
   "list_new": "The project has no list with this name yet. Publishing the form makes it.",
-  "lists_unfit": "The form writes to lists in a way that does not work. Correct what is named below in the spreadsheet, then upload it again.",
+  "lists_unfit": "The form writes to lists in a way that does not work. Correct what is named below in the form, then try again.",
   "list_name_invalid": "This cannot be the name of a list. Start with a letter, and use only letters, digits, hyphens and underscores.",
   "list_name_taken": "The project has a list whose name differs only in capital letters. Write the name exactly like that one, or choose another.",
   "property_name_invalid": "A column of the list has a name that cannot be used. Start with a letter, and use only letters, digits, dots, hyphens and underscores.",
@@ -61,6 +61,7 @@
   "form_id_changed": "The form ID in this file is not the ID of this form. Put the old ID back in the settings sheet, or make a new form with this file.",
   "draft_changed": "Someone else saved this draft in the meantime. Load the page again to see their work before you save yours.",
   "no_draft": "This form has no draft. Upload a file or make a change first.",
+  "draft_unfinished": "The newest changes to this form have mistakes, or were not checked to the end, so it cannot be published. Open it with “Edit on the screen”: it says there what is left to do.",
   "warnings_unconfirmed": "Read the warnings about this version, then confirm that you want to publish it all the same.",
   "dangers_unconfirmed": "Some changes can make earlier answers unusable. Read them, then confirm that you want to publish.",
   "not_published": "This form has not been published yet. Publish it first.",
@@ -185,6 +186,7 @@
   "live_passcode": "A passcode has 6 to 64 characters.",
   "live_times": "The session would end before it begins. Choose a later end.",
   "live_far": "This is more than ten years away. Check the year.",
+  "live_names_fixed": "The settings of this server allow no other choice about names. Load the page again.",
   "live_past": "This time has passed already. Choose a later one, or leave it empty and end the session yourself.",
   "live_link": "Enter a complete address that starts with https://.",
   "live_blocked": "Each blocked word needs at least one letter or digit, and at most 50 characters.",
@@ -196,5 +198,6 @@
   "live_questions_once": "This session has audience questions already. One session has them once.",
   "live_step": "This is not possible at this point any more. Look at where the session is now, then try again.",
   "live_pictures_full": "A session can have at most 500 pictures. Delete polls you no longer need, or start another session.",
+  "live_shares_full": "A session can have at most 20 links to its results. End one that is not needed any more.",
   "live_picture_type": "This is not a picture the server takes. Use a PNG, JPEG, WebP or GIF file."
 }

@@ -96,9 +96,20 @@ func TestFormLife(t *testing.T) {
 		}
 		b.ok("PUT", at+"/draft", draft, &d)
 		b.fails("PUT", at+"/draft", draft, "draft_changed")
-		if len(d.Blocks) != 0 || len(d.Missing) != 0 || !d.Draft.HasWorkbook {
+		if len(d.Blocks) != 0 || len(d.Missing) != 0 || !d.Draft.HasWorkbook || d.Unfinished || d.SavedBy.Name != "Rina Das" || d.SavedBy.ID == "" {
 			t.Fatalf("%+v", d)
 		}
+		// Built on the screen, and at the moment with a mistake.
+		half := draft
+		half.Base, half.Workbook, half.Unfinished = d.Draft.Version.SavedAt, b.formFile(p, `{"sheets": []}`), true
+		b.ok("PUT", at+"/draft", half, &d)
+		b.ok("GET", at, nil, &f)
+		if !d.Unfinished || len(d.Blocks) != 1 || d.Blocks[0] != "draft_unfinished" || !f.Draft.Unfinished {
+			t.Fatalf("%+v", d)
+		}
+		b.fails("POST", at+"/publish", PublishIn{Base: d.Draft.Version.SavedAt, AcceptWarnings: true}, "draft_unfinished")
+		draft.Base, draft.Workbook = d.Draft.Version.SavedAt, b.formFile(p, workbook)
+		b.ok("PUT", at+"/draft", draft, &d)
 		b.ok("POST", at+"/publish", PublishIn{Base: d.Draft.Version.SavedAt, Notes: "first", AcceptWarnings: true}, &f)
 		if f.Status != "open" || f.Version != "1" || f.VersionID == "" || f.Draft != nil {
 			t.Fatalf("%+v", f)

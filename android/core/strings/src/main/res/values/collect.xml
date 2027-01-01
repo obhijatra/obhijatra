@@ -16,13 +16,19 @@
     <string name="collect_line_offline_waiting" formatted="false">{n, plural, one {No connection. # record waits safely on this device} other {No connection. # records wait safely on this device}}</string>
     <string name="collect_line_waiting" formatted="false">{n, plural, one {# record waiting to be sent} other {# records waiting to be sent}}</string>
     <string name="collect_line_forms_coming" formatted="false">Forms are being fetched</string>
+    <string name="collect_line_forms_wifi" formatted="false">Files of forms wait for Wi-Fi</string>
+    <string name="collect_line_forms_missing" formatted="false">Some forms are not complete yet</string>
     <string name="collect_line_offline" formatted="false">No connection. You can go on working</string>
     <string name="collect_line_never" formatted="false">Not connected with the server yet</string>
+    <string name="collect_line_refused" formatted="false">Not connected with the server any more</string>
     <string name="collect_line_sent" formatted="false">Everything is sent</string>
     <string name="collect_line_contact" formatted="false">Last contact: {when}</string>
     <string name="collect_sync_more" formatted="false">More about sending</string>
     <string name="collect_sync_title" formatted="false">Sending</string>
     <string name="collect_sync_nothing" formatted="false">Nothing is waiting. Finished records are sent by themselves when there is a connection.</string>
+    <string name="collect_sync_attention" formatted="false">Some records need your attention. Open them in the Outbox to see what to do.</string>
+    <string name="collect_sync_forms_wifi" formatted="false">Nothing is waiting to be sent. Large files of forms wait for Wi-Fi.</string>
+    <string name="collect_sync_forms_missing" formatted="false">Nothing is waiting to be sent. Some forms are not complete yet; the rest is fetched when the connection is good enough.</string>
     <string name="collect_sync_done" formatted="false">Everything has been sent, and the forms are up to date.</string>
     <string name="collect_why_sending" formatted="false">Records are on their way. You can go on working or close the app; it goes on where it stopped.</string>
     <string name="collect_why_offline" formatted="false">There is no connection. The records are stored safely on this device and are sent when there is one.</string>
@@ -32,6 +38,7 @@
     <string name="collect_why_later" formatted="false">The last try did not get through. The app tries again at {time}.</string>
     <string name="collect_why_soon" formatted="false">Sending starts in a moment.</string>
     <string name="collect_why_by_hand" formatted="false">These records are sent only when you press “Send now”.</string>
+    <string name="collect_why_by_hand_wifi" formatted="false">Large files wait for Wi-Fi. When you have it, press “Send now”. The office sees a record when all of it has arrived.</string>
     <string name="collect_why_wifi" formatted="false">Large files wait for Wi-Fi. The office sees a record when all of it has arrived.</string>
     <string name="collect_waiting" formatted="false">Waiting to be sent</string>
     <string name="collect_need_attention" formatted="false">Need your attention</string>
@@ -57,9 +64,12 @@
     <string name="collect_forms_none_found" formatted="false">No form has this in its name. Try fewer letters.</string>
     <string name="collect_form_coming" formatted="false">Being fetched, {size} to go</string>
     <string name="collect_form_coming_list" formatted="false">Being fetched</string>
+    <string name="collect_form_waits" formatted="false">Not complete yet. The rest comes when the connection is good enough.</string>
+    <string name="collect_form_wifi" formatted="false">Not complete yet. {size} wait for Wi-Fi.</string>
     <string name="collect_form_closing" formatted="false">Closed for new records. What you have begun can still be finished and sent.</string>
     <string name="collect_form_version" formatted="false">Version {version}</string>
     <string name="collect_form_newer" formatted="false">A newer version is being fetched</string>
+    <string name="collect_form_newer_waits" formatted="false">A newer version is not complete yet</string>
     <string name="collect_form_e2ee" formatted="false">End-to-end encrypted</string>
     <string name="collect_first_heading" formatted="false">Fetching your forms</string>
     <string name="collect_first_text" formatted="false">This needs a connection once. Afterwards you can work without one.</string>
@@ -94,6 +104,7 @@
     <string name="collect_record_sent" formatted="false">{form}, sent {when}</string>
     <string name="collect_record_finished" formatted="false">{form}, finished {when}</string>
     <string name="collect_state_sent" formatted="false">Sent</string>
+    <string name="collect_state_gone" formatted="false">Not on the server any more</string>
     <string name="collect_state_attention" formatted="false">Needs your attention</string>
     <string name="collect_state_sending" formatted="false">Sending</string>
     <string name="collect_state_waiting" formatted="false">Ready to send</string>
@@ -104,6 +115,7 @@
     <string name="collect_state_wifi" formatted="false">Large files wait for Wi-Fi</string>
     <string name="collect_state_by_hand" formatted="false">Waits until you press “Send now”</string>
     <string name="collect_part_of" formatted="false">{part} of {whole}</string>
+    <string name="collect_press_with_wifi" formatted="false">When you have Wi-Fi, press “Send now”.</string>
     <string name="collect_already_there" formatted="false">{amount} are already there.</string>
     <string name="collect_review_has_issues" formatted="false">Has issues</string>
     <string name="collect_review_approved" formatted="false">Approved</string>
@@ -174,7 +186,9 @@
     <string name="collect_list_size" formatted="false">{n, plural, one {# entry} other {# entries}}</string>
     <string name="collect_list_search" formatted="false">Search by name</string>
     <string name="collect_list_first" formatted="false">The first {n} of {all} entries. Type a few letters to find one.</string>
+    <string name="collect_list_first_found" formatted="false">The first {n} that fit. Type more letters to find one.</string>
     <string name="collect_list_found" formatted="false">{n, plural, =0 {Nothing found. Try fewer letters.} one {# entry} other {# entries}}</string>
+    <string name="collect_list_none" formatted="false">This list has no entries yet.</string>
     <string name="collect_list_more" formatted="false">Show more</string>
     <string name="collect_entry" formatted="false">Entry</string>
     <string name="collect_entry_changed_here" formatted="false">A record on this device has changed this entry. The others see it when the record has been sent.</string>
@@ -303,6 +317,7 @@
     <string name="collect_leave_again" formatted="false">To come back you need a new code.</string>
     <string name="collect_leave_unsent" formatted="false">{n, plural, one {# finished record has not been sent} other {# finished records have not been sent}}</string>
     <string name="collect_leave_unsent_text" formatted="false">{n, plural, one {It belongs to your organisation. Send it first; you can leave after that.} other {They belong to your organisation. Send them first; you can leave after that.}}</string>
+    <string name="collect_leave_attention_text" formatted="false">They belong to your organisation, so you can leave only when they have arrived. Open them in the Outbox to see what to do. Ask your supervisor if that does not help.</string>
     <string name="collect_leave_ask" formatted="false">Remove {name} from this device?</string>
     <string name="collect_leave_text" formatted="false">{drafts, plural, =0 {{sent, plural, =0 {There are no drafts and no sent records to delete here.} one {# sent record is deleted here.} other {# sent records are deleted here.}}} one {{sent, plural, =0 {{drafts} draft is deleted here.} one {{drafts} draft and # sent record are deleted here.} other {{drafts} draft and # sent records are deleted here.}}} other {{sent, plural, =0 {{drafts} drafts are deleted here.} one {{drafts} drafts and # sent record are deleted here.} other {{drafts} drafts and # sent records are deleted here.}}}} This cannot be undone.</string>
     <string name="collect_leave_yes" formatted="false">Remove from this device</string>

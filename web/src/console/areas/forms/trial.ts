@@ -20,6 +20,16 @@ export interface TrialFiles {
     invented: Set<string>;
 }
 
+/** What a form on screen has with it. */
+export interface TrialParts {
+    files: readonly { name: string; list?: string | undefined }[];
+    fetchFile(name: string): Promise<Blob | null>;
+    /** The shared lists of the project, as far as this person may know them. */
+    lists: readonly ListName[];
+    /** The columns of a list that the form itself will make when it is published. */
+    columnsOf(list: string): readonly string[];
+}
+
 /** A draft or a version, to open it on this page. */
 export async function trialOf(
     form: string,
@@ -27,22 +37,26 @@ export async function trialOf(
     { project, can }: ReturnType<typeof useProject>,
     signal: AbortSignal,
 ) {
+    const { version, files, schema } = detail;
     const [res, lists] = await Promise.all([
-        send('GET', partOf(form, detail.version.id, 'xform'), { signal }),
-        can('form.edit') && detail.schema?.files.length
+        send('GET', partOf(form, version.id, 'xform'), { signal }),
+        can('form.edit') && schema?.files.length
             ? call('GET /api/v1/projects/{project}/list-names', { path: { project: project.id }, signal })
             : [],
     ]);
-    const trial = trialFiles(form, detail, lists, can('list.read'), (n) => f('invented', { n }));
-    return { xform: await res.text(), ...trial };
+    const saved = (list: string) => (schema?.entities ?? []).filter((e) => e.list === list);
+    const parts: TrialParts = {
+        files,
+        fetchFile: async (name) => (await send('GET', partOf(form, version.id, 'files', name))).blob(),
+        lists,
+        columnsOf: (list) => [...new Set(saved(list).flatMap((e) => Object.keys(e.save_to)))],
+    };
+    return { xform: await res.text(), ...trialFiles(parts, can('list.read')) };
 }
 
 export function trialFiles(
-    form: string,
-    detail: FormVersionDetail,
-    lists: readonly ListName[],
+    { files: attached, fetchFile, lists, columnsOf }: TrialParts,
     mayReadLists: boolean,
-    inventedLabel: (n: number) => string,
 ): TrialFiles {
     const invented = shallowReactive(new Set<string>());
     const invent = (name: string, properties: readonly string[]) => {
@@ -50,36 +64,26 @@ export function trialFiles(
         return listTable(
             [1, 2, 3].map((n) => ({
                 id: `example-${n}`,
-                label: inventedLabel(n),
+                label: f('invented', { n }),
                 version: 1,
-                data: Object.fromEntries(properties.map((p) => [p, inventedLabel(n)])),
+                data: Object.fromEntries(properties.map((p) => [p, f('invented', { n })])),
             })),
             properties,
         );
     };
 
     async function files(name: string): Promise<Blob | null> {
-        const file = detail.files.find((x) => x.name === name);
+        const file = attached.find((x) => x.name === name);
         const bare = name.replace(/\.csv$/i, '');
         const list = lists.find((l) => (file?.list ? l.id === file.list : l.name === bare));
-        if (file && !file.list) {
-            const res = await send('GET', partOf(form, detail.version.id, 'files', name));
-            return res.blob();
-        }
+        if (file && !file.list) return fetchFile(name);
         if (!file && !list && !/\.csv$/i.test(name)) return null;
-        const properties = list?.properties ?? entityProperties(detail, bare);
+        const properties = list?.properties ?? columnsOf(bare);
         if (!list || !mayReadLists) return new Blob([invent(name, properties)]);
         return new Blob([listTable(await rowsOf(list.id), properties)]);
     }
     return { files, invented };
 }
-
-/** The columns of a list that the form itself will make when it is published. */
-const entityProperties = ({ schema }: FormVersionDetail, list: string): string[] => [
-    ...new Set(
-        (schema?.entities ?? []).filter((e) => e.list === list).flatMap((e) => Object.keys(e.save_to)),
-    ),
-];
 
 interface TableRow {
     id: string;

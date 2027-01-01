@@ -1,7 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from 'vue';
+import { ref } from 'vue';
+import { lazily } from '@/lib/lazily';
 import { composed } from '@/lib/search';
 import Button from '@/ui/Button.vue';
 import { iconQrCodeScanner } from '@/ui/icons/icons';
@@ -10,7 +11,7 @@ import { t } from '../wording';
 import { type ControlProps, useTyped } from './control';
 import '@/ui/styles/box.css';
 
-const ScannerDialog = defineAsyncComponent(() => import('./ScannerDialog.vue'));
+const ScannerDialog = lazily(() => import('./ScannerDialog.vue'));
 
 // The text of a barcode or QR code: scanned, or typed when the code is damaged.
 const props = defineProps<ControlProps<'barcode'>>();

@@ -5,14 +5,23 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, reactive } from 'vue';
-import { draftOf, newDraft, withoutBlanks, withStepsOf } from '@/console/areas/live/draft';
+import {
+    draftOf,
+    gatherable,
+    newDraft,
+    surveyOf,
+    withoutBlanks,
+    withStepsOf,
+} from '@/console/areas/live/draft';
 import { ApiError } from '@/lib/api/client';
 import type { LiveContent, LiveInteraction, LiveItem } from '@/lib/api/types.gen';
+import { judged, type Tried } from '@/live/check/network';
 import { Mine, type Result } from '@/live/mine';
 import { type Event, sessionWith, Ticket } from '@/live/ticket';
 import { useEntries } from '@/polls/entries';
 import { emptyRoom } from '@/polls/room';
 import { useSettle } from '@/polls/settle';
+import { similar } from '@/polls/similar';
 
 // The parts of live sessions that hold on to what somebody has written when something else goes wrong.
 
@@ -292,6 +301,23 @@ describe('a list of entries', () => {
         scope.stop();
     });
 
+    it('fetches everything to print it, and no more than before from then on', async () => {
+        const { totals, asked, list, scope } = setUp(() => [['a'], ['b'], ['c'], ['d']]);
+        await tick();
+        const over = await list.whole();
+        expect([ids(list), list.more]).toEqual(['abcd', false]);
+        // Something new arrives while another list is still on its way to the paper.
+        totals.changed = 2;
+        await tick(1_000);
+        expect([ids(list), list.more]).toEqual(['abcd', false]);
+        over();
+        asked.length = 0;
+        totals.changed = 3;
+        await tick(1_000);
+        expect(asked).toEqual(['sort=new']);
+        scope.stop();
+    });
+
     it('tries again after a failure, and after a new start of the server', async () => {
         const { totals, asked, list, scope, breaks } = setUp(() => [['a']], 7, true);
         await tick();
@@ -352,6 +378,42 @@ describe('writing a poll that others lead', () => {
         expect(draftOf(saved({ parts }, { kind: 'survey' })).content.parts![0]!.rank).toBe(0);
     });
 
+    it('gathers polls into one survey', () => {
+        const choice = saved(
+            { options: options('A', 'B'), min: 1, max: 1, stays: true },
+            { state: 'draft', title: 'Which?', picture: 'p' },
+        );
+        const text = saved({ length: 200, moderated: true }, { state: 'draft', kind: 'text', title: 'Why?' });
+        const right = [{ id: 'a', text: 'A', correct: true }];
+        const all = [
+            choice,
+            text,
+            { ...choice, state: 'live' as const },
+            saved({ options: right }, { state: 'draft' }),
+            saved({}, { state: 'draft', kind: 'questions' }),
+        ];
+        // Not one that has begun, that has a right answer, or that is a list of its own.
+        expect(all.map(gatherable)).toEqual([true, true, false, false, false]);
+
+        const { kind, title, content } = surveyOf('About today', [choice, text]);
+        expect([kind, title]).toEqual(['survey', 'About today']);
+        const [first, second] = content.parts!;
+        expect(first).toMatchObject({ kind: 'choice', title: 'Which?', picture: 'p', max: 1 });
+        expect(first!.options!.map((o) => o.text)).toEqual(['A', 'B']);
+        expect(first).not.toHaveProperty('stays');
+        expect(second).toEqual({ id: expect.any(String), kind: 'text', title: 'Why?', length: 200 });
+        expect(first!.id).not.toBe(second!.id);
+
+        // Hidden results stay hidden, and texts that a host wanted to read first are not on the wall by themselves.
+        const results = (...polls: LiveInteraction[]) => surveyOf('About today', polls).results;
+        const open = { ...choice, results: 'shown' };
+        const texts = { ...text, results: 'shown' };
+        const free = { ...texts, content: { length: 200 } };
+        expect(results(open, free)).toBe('shown');
+        expect(results(open, texts)).toBe('hidden');
+        expect(results(choice, free)).toBe('hidden');
+    });
+
     it('leaves the steps of others as they are now', () => {
         const before = saved({ asking: true, voting: true, length: 200 }, { kind: 'questions' });
         const draft = { ...draftOf(before), title: 'Ask the doctor' };
@@ -365,7 +427,28 @@ describe('writing a poll that others lead', () => {
         const mine = { ...draftOf(saved({})), results: 'shown' };
         expect(withStepsOf(mine, saved({}), saved({}))).toMatchObject({ results: 'shown' });
         expect(withStepsOf(mine, saved({}), saved({})).content.asking).toBeUndefined();
+        // The order on the screen is chosen with a button too, from the start of the poll on.
+        const ideas = (sort: string, state: string) => saved({ sort, length: 200 }, { kind: 'ideas', state });
+        const order = (state: string) =>
+            withStepsOf(draftOf(ideas('new', state)), ideas('new', state), ideas('star', state)).content.sort;
+        expect([order('live'), order('draft')]).toEqual(['star', 'new']);
     });
+});
+
+it('a question is like another one when most of its words are there, whatever their endings', () => {
+    const all = [
+        'When will the road to the school be repaired?',
+        'Who pays for the new well?',
+        'স্কুলের রাস্তা কবে মেরামত হবে?',
+    ].map((text) => ({ text }));
+    const like = (text: string) => similar(text, all).map((x) => all.indexOf(x));
+    expect(like('when will the roads be repaired')).toEqual([0]);
+    expect(like('স্কুলের রাস্তার মেরামত কবে')).toEqual([2]);
+    expect(like('Who is it for?')).toEqual([]);
+    // One or two words say too little.
+    expect(like('the school')).toEqual([]);
+    expect(like('')).toEqual([]);
+    expect(similar('one two three', Array(5).fill({ text: 'Three, two, one!' }))).toHaveLength(2);
 });
 
 it('a second press is part of the first for a moment, counted from the last step', async () => {
@@ -380,4 +463,24 @@ it('a second press is part of the first for a moment, counted from the last step
     await tick(400);
     expect(settle.on).toBe(false);
     scope.stop();
+});
+
+describe('trying out a network', () => {
+    const tried = (o: Partial<Tried> = {}): Tried => ({
+        trips: [40, 45, 50, 400],
+        lost: 0,
+        signs: [0, 400, 800, 1_200, 1_600],
+        ...o,
+    });
+
+    it('is judged by what is usual, what is slowest, what got lost and how updates come', () => {
+        expect(judged(tried())).toBe('good');
+        expect(judged(tried({ trips: [600, 700, 40] }))).toBe('slow');
+        expect(judged(tried({ trips: [40, 40, 4_000] }))).toBe('slow');
+        expect(judged(tried({ lost: 1 }))).toBe('slow');
+        expect(judged(tried({ signs: [900, 900, 901, 902, 902] }))).toBe('slow');
+        expect(judged(tried({ signs: [0, 1_600] }))).toBe('slow');
+        expect(judged(tried({ trips: [2_500, 2_600, 100] }))).toBe('bad');
+        expect(judged(tried({ trips: [], lost: 3, signs: [] }))).toBe('bad');
+    });
 });

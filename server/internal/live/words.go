@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/obhijatra/obhijatra/server/internal/spelling"
 )
 
@@ -21,16 +23,58 @@ func Key(word string) string {
 	return word
 }
 
+// small words say nothing about what follows them ("the river", "to sleep"), and alone they are seldom an answer. "In",
+// "on" and the like count, because "on time" is not "time", and so does "it": some people work in IT.
+var small = strings.Fields("a an the and or to ও এবং আর বা")
+
+// key is what two entries have in common that count as one in this word cloud.
+func (c Content) key(word string) string {
+	if c.Similar {
+		return nearly(word)
+	}
+	return Key(word)
+}
+
+// nearly is what two entries have in common that are nearly equal. It is the same for an entry and for its own key.
+func nearly(word string) string {
+	k := unaccented(Key(word))
+	for {
+		first, rest, more := strings.Cut(k, " ")
+		if !more || !slices.Contains(small, first) {
+			return k
+		}
+		k = unaccented(Key(rest))
+	}
+}
+
+// empty reports whether an entry is nothing but small words. A host can put it back: it may be a grade or a blood group.
+func (c Content) empty(key string) bool {
+	return c.Similar && !slices.ContainsFunc(strings.Fields(key), func(w string) bool { return !slices.Contains(small, w) })
+}
+
+// unaccented drops the accents of Latin letters. In other scripts such signs make another word, in Bangla the vowels.
+func unaccented(s string) string {
+	latin := false
+	return norm.NFC.String(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) && latin {
+			return -1
+		}
+		latin = unicode.Is(unicode.Latin, r)
+		return r
+	}, norm.NFD.String(s)))
+}
+
 // lower returns a text in small letters, as it is compared. A few capitals with a mark are two signs and their small
 // letters one, so what is kept in one sign is looked at again afterwards.
 func lower(s string) string {
 	return spelling.Kept(strings.ToLower(spelling.Kept(visible(s))))
 }
 
-// visible drops signs that nobody sees, such as those that only say how letters are to be joined.
+// visible drops signs that nobody sees, such as those that only say how letters are to be joined, or that a heart is to
+// be drawn in colour.
 func visible(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
+		if unicode.In(r, unicode.Cf, unicode.Variation_Selector) {
 			return -1
 		}
 		return r
@@ -76,18 +120,77 @@ type Word struct {
 	Blocked bool `json:"blocked,omitempty"`
 }
 
-// cloud joins what each participant wrote, most frequent first. out holds words that hosts have taken out;
-// they, and those with blocked words, are in the second list.
-func cloud(entries [][]string, out map[string]bool, blocked Blocked) (shown, left []Word) {
+// What stands before the key of a word on the list of those that hosts have taken out. No key begins with these signs.
+const (
+	// putBack: a host wants to see this one after all.
+	putBack = " "
+	// broadly: it was taken out while nearly equal words counted as one, and so everything nearly equal is out, also
+	// what somebody writes later and when words count one by one again.
+	broadly = "\t"
+)
+
+// takenOut is the list of the words that hosts have taken out and put back, ready to be asked.
+type takenOut struct {
+	c                    Content
+	one, broad, returned map[string]bool
+}
+
+func (c Content) takenOut(list []string) takenOut {
+	o := takenOut{c, map[string]bool{}, map[string]bool{}, map[string]bool{}}
+	for _, k := range list {
+		switch {
+		case strings.HasPrefix(k, putBack):
+			o.returned[c.key(k)] = true
+		case strings.HasPrefix(k, broadly):
+			o.broad[nearly(k)] = true
+		default:
+			o.one[c.key(k)] = true
+		}
+	}
+	return o
+}
+
+// has reports whether the entries with this key are out. While nearly equal words count as one, what was taken out like
+// that is out as a whole.
+func (o takenOut) has(key string) bool {
+	return o.one[key] || o.broad[nearly(key)] && (o.c.Similar || !o.returned[key]) || o.c.empty(key) && !o.returned[key]
+}
+
+// takeOut returns the list with a word taken out or put back.
+func (c Content) takeOut(list []string, word string, out bool) []string {
+	k := Key(word)
+	list = slices.DeleteFunc(slices.Clone(list), func(have string) bool {
+		return (c.Similar || !strings.HasPrefix(have, broadly)) && c.key(have) == c.key(k)
+	})
+	switch still := c.takenOut(list).has(c.key(k)); {
+	case out && c.Similar:
+		return append(list, broadly+k)
+	case out && !still:
+		return append(list, k)
+	case !out && still:
+		return append(list, putBack+k)
+	}
+	return list
+}
+
+// cloud joins what each participant wrote, most frequent first. out is the list of what hosts have taken out and put
+// back; those that are out, those with blocked words, and small words that nobody has put back are in the second list.
+func (c Content) cloud(entries [][]string, out []string, blocked Blocked) (shown, left []Word) {
 	type word struct {
 		n         int64
 		spellings map[string]int64
 	}
+	taken := c.takenOut(out)
+	// An entry with a blocked word counts by itself, so that it neither joins the others nor takes them along.
+	const alone = "\n"
 	all := map[string]*word{}
 	for _, mine := range entries {
 		seen := map[string]bool{}
 		for _, text := range mine {
-			k := Key(text)
+			k := c.key(text)
+			if blocked.In(text) {
+				k = alone + Key(text)
+			}
 			if seen[k] {
 				continue
 			}
@@ -109,8 +212,8 @@ func cloud(entries [][]string, out map[string]bool, blocked Blocked) (shown, lef
 				best = text
 			}
 		}
-		one := Word{best, w.n, blocked.In(best) || blocked.In(k)}
-		if out[k] || one.Blocked {
+		one := Word{best, w.n, strings.HasPrefix(k, alone) || blocked.In(k)}
+		if one.Blocked || taken.has(k) {
 			left = append(left, one)
 		} else {
 			shown = append(shown, one)

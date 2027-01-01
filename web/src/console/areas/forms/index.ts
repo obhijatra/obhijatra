@@ -4,6 +4,7 @@
 import { defineArea } from '../../area';
 import { k } from '../../parts/keys';
 import { t } from '../../words';
+import { b, builderWords } from '../builder/words';
 import { draftWords, f, guideWords } from './words';
 
 export default defineArea({
@@ -62,6 +63,16 @@ export default defineArea({
                             strings: draftWords,
                         },
                         component: () => import('./DraftPage.vue'),
+                    },
+                    {
+                        path: 'build',
+                        meta: {
+                            alone: true,
+                            needs: 'form.edit',
+                            title: () => b('build'),
+                            strings: builderWords,
+                        },
+                        component: () => import('../builder/BuilderPage.vue'),
                     },
                     {
                         path: 'versions/:version',

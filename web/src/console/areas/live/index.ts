@@ -31,6 +31,11 @@ export default defineArea({
                         component: () => import('./ResultsPage.vue'),
                     },
                     {
+                        path: 'invite',
+                        meta: { alone: true, title: () => h('invite') },
+                        component: () => import('./InvitePage.vue'),
+                    },
+                    {
                         path: 'settings',
                         meta: { needs: 'live.host', title: () => t('project_settings') },
                         component: () => import('./SettingsPage.vue'),

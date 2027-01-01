@@ -8,6 +8,7 @@ import Icon from '@/ui/Icon.vue';
 import { iconArrowUpward, iconCheckCircle } from '@/ui/icons/icons';
 import { type AskList, useEntries } from '@/polls/entries';
 import { given, REACTIONS, reactionName } from '@/polls/reactions';
+import { screenOrder } from '@/polls/room';
 import { w } from '@/polls/words';
 
 // What the audience has written, as cards on the wall.
@@ -15,13 +16,11 @@ const props = defineProps<{ poll: LiveInteraction; ask: AskList; part?: string |
 /** More than this nobody can read from their seat. The others are on the phones. */
 const MOST = 12;
 
+const order = computed(() => screenOrder(props.poll.kind, props.poll.content));
 const list = useEntries(props.ask, {
     changed: () =>
         (props.part ? props.poll.totals?.parts?.[props.part]?.changed : props.poll.totals?.changed) ?? 0,
-    filter: () =>
-        props.part
-            ? { part: props.part }
-            : { sort: props.poll.kind === 'questions' ? 'liked' : (props.poll.content.sort ?? 'new') },
+    filter: () => (props.part ? { part: props.part } : { sort: order.value }),
     every: 1_000,
 });
 const shown = computed<readonly LiveItem[]>(() => list.items.slice(0, MOST));
@@ -36,7 +35,10 @@ const group = (id: string | undefined) =>
 </script>
 
 <template>
-    <p v-if="list.round && !shown.length" class="s-hint">{{ w('nothing_written') }}</p>
+    <template v-if="list.round && !shown.length">
+        <p v-if="!all" class="s-hint">{{ w('nothing_written') }}</p>
+        <p v-else-if="!part && order === 'star'" class="s-hint">{{ w('none_marked') }}</p>
+    </template>
     <ul :class="['s-wall', { 's-wall-list': poll.kind === 'questions' }]">
         <li
             v-for="(i, n) in shown"

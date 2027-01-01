@@ -17,7 +17,7 @@ from pyxform.parsing.expression import is_xml_tag
 from pyxform.validators.pyxform.control_content import QUESTION_TYPE_HAS_CONTROL
 from pyxform.xls2json import RE_BEGIN_CONTROL, RE_END_CONTROL, RE_SELECT
 
-from . import vocabulary
+from . import expressions, vocabulary
 from .limits import MAX_GROUP_DEPTH
 from .report import Place, Report
 from .source import Row, Source, Table
@@ -51,7 +51,10 @@ _TYPE_HABITS = {
     "textarea": "text",
     "yes_no": "select_one",
 }
-_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, aliases.select)) + r")(?:\s+(.*))?$")
+# The longest first: "select one from file" begins with "select one from".
+_SELECTS = sorted(aliases.select, key=len, reverse=True)
+_SELECT_START = re.compile(r"^(" + "|".join(map(re.escape, _SELECTS)) + r")(?:\s+(.*))?$")
+_TICK_LABELS = re.compile(r"tick_labelset\s*=\s*(\S+)")
 # Stata cuts longer names off, SPSS allows 64; two long names that start alike then become one.
 _SHORT_NAME = 32
 
@@ -76,7 +79,11 @@ class Survey:
     lists_used: set[str] = field(default_factory=set)
     # For every named row, the names of the groups around it.
     parents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Of these groups only the repeats.
+    repeats_around: dict[str, tuple[str, ...]] = field(default_factory=dict)
     repeats: dict[str, Row] = field(default_factory=dict)
+    # For every shared list, the repeats around the answers that go into it; "" is the only list there is.
+    saved_in: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def is_disabled(table: Table, row: Row) -> bool:
@@ -134,6 +141,7 @@ class _SurveyCheck:
             self._begin(row, aliases.control[begin["type"]], name, begin["list_name"])
             return
         canonical = self._type(row, type_)
+        self._save_to(row)
         self._label(row, canonical)
         if canonical == "calculate" and not self.table.value(row, "calculation"):
             if not self.table.value(row, "default"):
@@ -194,7 +202,20 @@ class _SurveyCheck:
                 self.report.warning("name_used_by_export", at, name=name)
         self.survey.names[name] += 1
         self.survey.parents[name] = tuple(s.name for s in self.scopes[1:])
+        self.survey.repeats_around[name] = self._repeats()
         return name
+
+    def _repeats(self) -> tuple[str, ...]:
+        """The names of the open repeats, the outermost first."""
+        return tuple(s.name for s in self.scopes if s.kind == constants.REPEAT)
+
+    def _save_to(self, row: Row) -> None:
+        save_to = self.table.value(row, "save_to")
+        if save_to:
+            list_name = save_to.partition("#")[0] if "#" in save_to else ""
+            known = self.survey.saved_in.get(list_name, ())
+            # They all stand in one repeat, or pyxform says so.
+            self.survey.saved_in[list_name] = max(known, self._repeats(), key=len)
 
     def _type(self, row: Row, type_: str) -> str:
         """Check the question type and give its plain name ("select one", "text")."""
@@ -203,13 +224,21 @@ class _SurveyCheck:
             self._select(row, select)
             return aliases.select[select["select_command"]]
         canonical = aliases._type_alias_map.get(type_, type_)
+        labels = canonical == "range" and _TICK_LABELS.search(self.table.value(row, "parameters"))
+        if labels and _has_apostrophe(labels[1]):
+            self.report.error("choice_list_apostrophe", self.table.at(row, "parameters"), list=labels[1])
         if vocabulary.is_known_type(type_):
             return canonical
         at = self.table.at(row, "type")
         start = _SELECT_START.match(type_)
         if start:
             list_name = start[2] or ""
-            if not list_name:
+            if start[1] in vocabulary.FILE_SELECTS:
+                if not list_name:
+                    self.report.error("choice_file_not_named", at, type=start[1])
+                else:
+                    self.report.error("choice_file_with_space", at, file=list_name)
+            elif not list_name:
                 self.report.error("choice_list_not_named", at, type=start[1])
             else:
                 self.report.error("choice_list_with_space", at, list=list_name)
@@ -223,6 +252,8 @@ class _SurveyCheck:
         if select["specify_other"] and self.table.value(row, "choice_filter"):
             self.report.error("or_other_with_filter", self.table.at(row, "choice_filter"))
         if command in vocabulary.FILE_SELECTS:
+            if _has_apostrophe(list_name):
+                self.report.error("choice_file_apostrophe", at, file=list_name)
             if not list_name.lower().endswith((".csv", ".xml", ".geojson")):
                 self.report.error("choice_file_extension", at, file=list_name)
             group = self.scopes[-1].row
@@ -232,6 +263,9 @@ class _SurveyCheck:
         if "${" in list_name:
             return
         self.survey.lists_used.add(list_name)
+        if _has_apostrophe(list_name):
+            self.report.error("choice_list_apostrophe", at, list=list_name)
+            return
         external = command == "select_one_external"
         lists = self.external_lists if external else self.lists
         if external and list_name not in self.lists and not self.table.value(row, "choice_filter"):
@@ -271,6 +305,11 @@ class _SurveyCheck:
                 row = next(r for r in self.table.rows if self.table.value(r, "name") == name)
                 at = self.table.at(row, "name")
                 self.report.hint("name_too_long", at, name=name, other=other, length=_SHORT_NAME)
+
+
+def _has_apostrophe(list_name: str) -> bool:
+    """The form asks for choices with instance('name'), and an apostrophe ends that name too early."""
+    return "'" in expressions.straighten(list_name)
 
 
 def check_name(name: str, at: Place, report: Report) -> None:

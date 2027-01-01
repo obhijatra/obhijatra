@@ -7,24 +7,25 @@ import { call } from '@/lib/api/client';
 import { locale } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import PageHeader from '@/ui/PageHeader.vue';
-import RadioGroup from '@/ui/RadioGroup.vue';
 import TextField from '@/ui/TextField.vue';
 import { useSubmit, useUnsaved } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
-import { emptySettings, nameChoices } from './settings';
+import { person } from '../../session';
+import NamesField from './NamesField.vue';
+import { emptySettings } from './settings';
 import { h } from './words';
 
 // The few things a session needs to begin with. The others are on its page of settings.
 const { project, at, above } = useProject();
 const router = useRouter();
-const draft = ref(emptySettings(locale.value));
+const draft = ref({ ...emptySettings(locale.value), names: person().site.live_names });
 let made = false;
 useUnsaved(() => !made && !!(draft.value.name.trim() || draft.value.place.trim()));
 
 const form = useSubmit(
-    ['name', 'place'],
+    ['name', 'place', 'names'],
     async (attempt) => {
         const { session } = await call('POST /api/v1/projects/{project}/live', {
             path: { project: project.id },
@@ -58,7 +59,7 @@ const form = useSubmit(
             />
         </PageSection>
         <PageSection :heading="h('names')" :text="h('names_text')">
-            <RadioGroup v-model="draft.names" hide-label :label="h('names')" :options="nameChoices()" />
+            <NamesField v-model="draft.names" :error="form.errors['names']" />
             <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
             <div class="c-form-actions">
                 <SaveChanges fresh dirty :label="h('make')" :busy="form.busy" />

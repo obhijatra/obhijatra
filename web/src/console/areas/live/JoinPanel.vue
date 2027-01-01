@@ -6,11 +6,11 @@ import { formatDate, formatDateTime } from '@/lib/i18n';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import CodeText from '@/ui/CodeText.vue';
-import { iconCoPresent, iconPlayArrow, iconSchedule } from '@/ui/icons/icons';
+import { iconCoPresent, iconPersonAdd, iconPlayArrow, iconSchedule } from '@/ui/icons/icons';
 import QrCode from '@/ui/QrCode.vue';
 import { useClock } from '@/polls/clock';
-import { spacedCode, toType } from '@/polls/room';
-import { person } from '../../session';
+import { spacedCode } from '@/polls/room';
+import { useJoining } from './joining';
 import ScreenDialog from './ScreenDialog.vue';
 import { useSession } from './session';
 import { h } from './words';
@@ -18,9 +18,7 @@ import { h } from './words';
 // How people join, or what has to happen before they can.
 const session = useSession();
 const it = computed(() => session.session);
-const { url, spelled, certificate_page: page } = person().site;
-const address = `${url}/live/`;
-const link = computed(() => `${address}#${encodeURIComponent(it.value.code)}`);
+const { address, link, certificate } = useJoining();
 const counts = computed(() => session.room.counts);
 const showing = ref(false);
 /** Only a draft waits for a time here. */
@@ -54,6 +52,7 @@ const time = useClock(session.now, () => it.value.state === 'draft' && it.value.
                 >{{ h('open') }}</Button
             >
             <Button :icon="iconCoPresent" @click="showing = true">{{ h('screen') }}</Button>
+            <Button :icon="iconPersonAdd" :to="session.at('invite')">{{ h('invite') }}</Button>
         </template>
     </Banner>
     <section v-else class="h-join" :aria-label="h('join')">
@@ -62,11 +61,11 @@ const time = useClock(session.now, () => it.value.state === 'draft' && it.value.
             <p v-if="it.state === 'soon'" class="h-join-soon">
                 {{ h('soon_text', { when: formatDateTime(it.opens_at) }) }}
             </p>
-            <p class="ui-muted">{{ h('join_how', { address: toType(address, spelled) }) }}</p>
+            <p class="ui-muted">{{ h('join_how', { address }) }}</p>
             <p class="h-join-code ui-num" translate="no">{{ spacedCode(it.code) }}</p>
             <p v-if="it.passcode" class="ui-muted">{{ h('join_passcode') }}</p>
             <CodeText :text="link" :label="h('join_link')" />
-            <p v-if="page" class="ui-muted">{{ h('join_certificate', { address: `${page}/live/` }) }}</p>
+            <p v-if="certificate" class="ui-muted">{{ h('join_certificate', { address: certificate }) }}</p>
         </div>
         <div class="h-join-side">
             <p v-if="counts" class="h-join-count" role="status">
@@ -83,6 +82,7 @@ const time = useClock(session.now, () => it.value.state === 'draft' && it.value.
                     >{{ h('open_now') }}</Button
                 >
                 <Button :icon="iconCoPresent" @click="showing = true">{{ h('screen') }}</Button>
+                <Button :icon="iconPersonAdd" :to="session.at('invite')">{{ h('invite') }}</Button>
             </template>
         </div>
     </section>

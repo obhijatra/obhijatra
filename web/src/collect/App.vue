@@ -1,8 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue';
+import { computed } from 'vue';
 import { RouterView } from 'vue-router';
+import { lazily } from '@/lib/lazily';
 import PageOverlays from '@/ui/PageOverlays.vue';
 import Spinner from '@/ui/Spinner.vue';
 import { common } from '@/lib/i18n';
@@ -13,7 +14,7 @@ import { app, engine, person } from './state/app';
 
 // What is on screen: why the app cannot start, the page, or in its place the question for the PIN.
 // The address stays as it is while the app is locked, so whoever unlocks it is where they were.
-const LockScreen = defineAsyncComponent(() => import('./pages/LockScreen.vue'));
+const LockScreen = lazily(() => import('./pages/LockScreen.vue'));
 const route = router.currentRoute;
 const ready = computed(() => app.state === 'ready' && route.value.matched.length > 0);
 </script>

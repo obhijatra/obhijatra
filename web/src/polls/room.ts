@@ -126,6 +126,10 @@ export function shuffled(options: readonly LiveOption[], seed: string): LiveOpti
 /** The interaction takes answers. For a quiz its course decides as well. */
 export const isOpen = (i: LiveInteraction): boolean => i.state === 'live' && !i.step?.revealed;
 
+/** The order in which the screen shows entries. */
+export const screenOrder = (kind: string, content: LiveContent): string =>
+    content.sort ?? (kind === 'questions' ? 'liked' : 'new');
+
 export const pictureUrl = (picture: string): string => `/live/v1/pictures/${encodeURIComponent(picture)}`;
 
 /** "482913" is easier to read and to type as "482 913". A code that a host has chosen stays as it is. */

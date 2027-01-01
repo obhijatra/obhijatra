@@ -5,6 +5,108 @@
 
 Newest first. Facts only: what was built, how it was checked, what is still open. Counts per platform come from `python3 tracker/check.py`.
 
+## 1 January 2027: faults of the browser app, corrected
+
+A close comparison of the browser app with the form engine of the phone, and of what it says about sending with what really happens, found faults that no test had shown. They are corrected, each with a test.
+
+**Filling in forms**
+
+- Codes and identity numbers are compared letter by letter, as on the phone: `007` is no longer the same as `7`, and two long numbers that differ in the last digit are no longer equal.
+- Where a list offers the people of a household, or a condition reads an answer of it, both apps take the own household. Before, the browser could take the first one, or all, and the Android app refused forms in which people choose each other, such as the mother of a child, or offered no choices as soon as there was a second household. This holds too where the names stand in a group of their own.
+- `indexed-repeat(${name}, ${person}, 1)`, the first person of a household, gave the browser the first person of the first household. It is that of the own one now, as on the phone.
+- `0.7 + 0.2 + 0.1` is 1. Totals and shares are right after an entry was changed or taken out.
+- An answer whose choice has left the list for a moment is not lost when its entry is taken out and put back.
+- Words of the form in a calculation follow the language that is chosen. Numbers in labels with HTML or code stand there as they are.
+- Choices in random order with a number of one's own (`seed=${number}`) have the order of the person that is asked, on both.
+- The area or the length of a way over places that are walked one by one leaves out a place that is still empty. The Android app took it for a point in the Atlantic, and a field had hundreds of square kilometres. That app also understands now when a condition is only a path, such as `${job}[hours > 3]`: whoever has such a job. A number 0 says no there, on both.
+- 37 more small stories in `conformance/`, 281 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
+
+**Sending**
+
+- After a break the app looks at the connection as soon as the wait is over, and it keeps a wait that the server asked for. One press of "Send now" ends the waits once.
+- News from the office and large files take turns, so neither holds up the other for good on a poor line.
+- The app says what is true: whether only large files are left of a record, whether they wait for Wi-Fi, when it tries again, and that a device was cut off by the office. Nothing is green while something needs a person.
+- A part of the app that the browser loses on the way is asked for again; before, its place on the screen stayed empty until the page was loaded anew.
+- When somebody joins again with an earlier store on the phone, the office's last orders for it are heard before its records are brought over, and a record that had arrived does not stand as not sent.
+
+**Forms from a spreadsheet**
+
+- The converter names a shared list whose row pyxform would leave out without a word.
+- The form builder names more formulas over repeated groups that find nothing, and says nothing where no other way is certain. It gives the right way for a common wish, a name that may stand there only once: `count(${person}[name = current()/.]) <= 1`.
+
+**Open**
+
+- Everything that `conformance/differences.md` lists under "Left as they are".
+- When a person has put a calculation right by hand and an entry is added in the middle, the browser keeps what the person wrote and the Android app works it out anew. What is wanted has not been decided.
+- In the choice filter of a list, `count(${person}[…])` counts the people of all households, in both apps, because the converter writes it so. And where the names stand in a group and the filter asks for something outside of this group, the converter takes the answer of the person who is asked and not of the one who is offered. Put what the filter needs into the same group.
+- The new Bangla wording is a draft. Nothing was tried on a real phone.
+
+## 31 December 2026: live sessions, second part
+
+What was still missing around the event: before it, beside the host, and after it.
+
+**Built**
+
+- **Before:** a sheet to print with the QR code, the code and the address, and the QR code as a file for one's own poster. A page that says whether the network of a room is good enough, at `/live/check/`: how long answers take, whether updates come at once, and whether the connection is encrypted. It cannot say how the network does with a full room.
+- **Helpers:** the new role "Live session helper" (`live.lead`) starts polls, looks at texts first and answers questions, but cannot change polls or see the settings.
+- **In between:** polls that stay open while others come and go; several polls made into one survey; the order of ideas and questions on the screen, also only those with a star; how many people are writing at the moment; a hint when a question was asked already; a hint to write one idea at a time; all questions put aside at once; a picture alone on the screen first; nearly equal words of a cloud counted as one.
+- **After:** figures (who joined, who took part, answers, questions, votes); all results on paper or as PDF; a word cloud as a picture; and a link with which others read chosen results without signing in, for 1 to 90 days or until a host ends it. That page has no names, no own words from surveys, and only polls that nobody can answer any more. The figures of all sessions, of one project or of all, are one file.
+- **For the whole organisation:** the settings of the server say whether new sessions ask for names, and whether hosts can choose otherwise.
+
+**How it is checked**
+
+- Server tests on SQLite and PostgreSQL for each of these, and 31 more tests in a real browser. The pictures of all new pages were looked at in English and Bangla, light and dark, on a phone and on a computer, and as PDF.
+
+**Open**
+
+- Not built, on purpose: joining only with an e-mail address or through another service, add-ins for presentation programs, and anything that needs artificial intelligence. Several rooms at once are several sessions.
+- The Bangla wording is a draft.
+
+## 31 December 2026: a form builder on the screen
+
+A form can now be made on the website without Excel, and a form that came from Excel can be changed there.
+
+**Built**
+
+- **The outline and the question.** The questions of a form stand on one side, the chosen one beside it as people will see it. On a phone each question is a page of its own. Questions are added, moved, put into groups, copied, also into another form, and deleted, by mouse, touch or with the keyboard alone, with undo and redo.
+- **Everything a question can say**: wording in every language, hints, pictures, sound and films, choices from a list of the form, of the project or of a file, choices that belong to an earlier answer, conditions as rows of "question, is, value" or as a formula with help while typing, checks, calculations, looks and limits.
+- **Languages** side by side, or as a table that goes to a spreadsheet and comes back translated. **Settings** of the form, and which shared list its answers fill.
+- **Changes that take care of each other.** Codes stay with their wording and with the records that hold them, rules follow a name or a code that changes, and conditions keep their meaning when a question changes between one and several choices. What the builder can tell does not follow is named. A piece of a spreadsheet that is pasted over the choices is taken as a whole or not at all.
+- **Trying the form** at any moment, as on a phone, without saving it.
+- **Saving by itself** as a draft. A form with mistakes is kept as well, but cannot be published; every mistake leads to its place. The builder looks at every formula itself after the converter, because some mistakes would show only on a phone. When somebody else has changed the same form, nothing is overwritten. Without a connection the work stays on the page and is saved later.
+- **The rest of a spreadsheet stays**: the builder changes single cells of it. Cells, columns, sheets and formulas that it does not know stay as they were. Comments, drop-down lists, colours, column widths, pictures and charts of an Excel file are not kept (`docs/decisions/0015-form-builder.md`).
+
+**How it is checked**
+
+- About 3,200 small tests, among them round trips: whatever is done and undone, the spreadsheet is the same afterwards. Saving is tried in random orders of typing, undoing, files, lost connections, somebody else who saves too, and days in between: what the server holds is never older than what it had, nothing that was given up comes back, a form is called finished only when it can be published, and "Saved" is shown only when it is true.
+- Twelve tests against the real server program, two of them for each of three sizes of screen, which GitHub runs in Chromium, Firefox and WebKit for every change: from an empty page to a published form that is filled in with the collection app, two people at once, a lost connection, the keyboard alone, a phone, and two languages with districts and villages. Every page is looked at in light, dark and high contrast, English and Bangla, on desktop, tablet and phone, and with letters of twice the size.
+
+**Found by separate automatic reviews, and corrected**
+
+No human being has reviewed this yet. The reviews were made by separate sessions of Claude, the AI that also wrote the code; none of them had taken part in writing it.
+
+- They tried the joined version and found 57 faults. A second look at the corrections found 19 more, 5 of them serious: when the converter was slow, an older state could be saved over a newer one for a moment; a picture that could not be saved was not always named; a new photo with the same name could take the place of another question's picture; a file could be lost when the one meant to replace it did not arrive; and a group that repeats as long as the answer is yes was called a mistake.
+- A third look found 23 more, among them one that could spoil a form without a word: changing the code of a choice also changed rules about other questions that only looked something up in the same list. Others were that a state which somebody had just given up for a colleague's was saved over it for some seconds, and that a table chosen for one question could take the place of another question's table with the same name.
+- What was corrected after the third look was looked at once more. About saving that found nothing critical, one major point and seven small ones, all rare: nobody could keep their work as a copy when a colleague had taken a file out more than a day before, because the server had cleaned that file up. The copy is now made without it, and says that it is missing. About rules and codes it found nine points, four of them major: the page stood still for seconds when a code changed in a form that puts a text together step by step, and three kinds of formulas over repeated groups or several choices went through although the form would not open, or would stop, on a phone.
+- A last look before the merge tried saving in 25,000 random rounds and compared some 1,200 formulas with what the engine of the phone makes of them. No usual formula was called a mistake without being one, and no work was lost. It found ten points in rare situations, four of them major: undoing a rule for a shared list could block choosing its rows; a form could count as finished although a table lacked a column; a repeat inside a repeat could be counted wrongly without a word; and a condition that kept a form from being published did not show what was wrong with it. The check of these corrections found that some of the new advice for repeats inside repeats was wrong; it was written anew, looked at again and written once more, because it still guessed where nobody can know which entry is meant. Now it shows both ways there, or says nothing. A further look found seven rare cases, one of them major, where two names in one condition belong to the same entry; they are corrected. The advice was compared with worked-out results in both engines in about 1,500 cases.
+- All are corrected, most with a test of their own, except the many lines in the audit log, which are left on purpose (see below).
+
+**Open**
+
+- Not tried with a real screen reader, on a real phone or by touch dragging on one.
+- The Bangla wording is a draft.
+- Not built: ready-made forms to start from, a library of questions to use again, a view of all values while trying a form, and two people writing in one form letter by letter.
+- Every automatic save of a draft stands in the audit log with up to three lines, one for each of its two files and one for the draft, and one more for each new picture, sound, film or table. This stays, because every change by a person belongs there.
+- Hidden questions with which a form makes a new row of a shared list show as calculations.
+- A formula that makes an ID with `uuid()` inside `coalesce()` gives another ID when a sent record is corrected; the builder writes `once(uuid())`, but nothing warns about the other way in a spreadsheet.
+- Where the row of a shared list takes an answer from a repeat further inside, the builder advises `sum(${age})` in that same field. If no group holds the saved answers, the converter then still refuses the form, and says that the sum belongs in a calculation of its own.
+- What the builder says about formulas that a phone cannot work out is not said when a spreadsheet is brought in from a file; it shows once the form is opened in the builder. Some rare formulas are not named: calculating with codes, `search()`, a number question as the first value of `selected()`, a name without `${…}` in the square brackets behind a question, and, outside of a repeat or in another one, comparing each of its entries with the highest or the sum of all, as in `count(${member}[age = max(${age})])`, which counts every entry; `max(../member/age)` is right there.
+- Some formulas over repeated groups give one answer in the browser and another one on a phone, and nothing warns about them. `${member}[position() = count(${member})]/name`, the name of the last entry, gives the first one on a phone; `count(../member)` in the square brackets is right in both.
+- From inside both of two nested repeats, a formula that begins with the outer one and goes on to the inner one, such as `count(${member}/illness[cost > 5])`, looks only at the illnesses of the same member, and nothing says so. `count(../../../member/illness[cost > 5])` takes those of all members when the question stands directly in the inner repeat.
+- From a group or a repeat further inside, a formula that begins with one answer of the entry around it and names another one, such as `sum(${age}[${sex} = 'f'])`, finds nothing. The builder does not say so, because it cannot know whether that one answer is meant or those of all entries. The same holds from a repeat further inside for `count(${member}[age > max(${cost})])`: `max(illness/cost)` is the highest cost of the member that is looked at, `max(current()/../../illness/cost)` that of the member with the formula.
+- From inside a repeat, `sum(${age})` and `sum(${member}/age)` take only the one age of the same entry, and the builder does not say so when no condition stands behind them. The sum of all is `sum(${member}[true()]/age)` there.
+- When no answer at all is saved to a shared list, its row belongs to the repeat of the answers that name it. The builder still says there that the answer comes from a repeat, although it is right.
+
 ## 31 December 2026: installing, updating and going back
 
 **Built**
@@ -89,7 +191,7 @@ Somebody with a computer and a screen asks a room, and people answer on their ow
 **How it is checked**
 
 - The server's tests run on SQLite and on PostgreSQL. Every route is called by a stranger, by somebody without roles and by somebody from another project.
-- 87 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
+- 88 tests in a real browser against the real server program: a lost connection, an answer whose receipt was lost, two tabs of one person, a network that lets no continuous updates through, moderation, a quiz, two hosts at once, people who may only read, and what a host can do by mistake in front of a full room, such as pressing a button twice. axe-core checks each page in several sizes, colours and languages.
 - `contracts/vectors/live.json` holds examples of points, totals and words that the server and the pages must work out alike.
 - **A thousand people who all answer within two seconds** are played through on GitHub's computer for every change, with both databases. The job "Server with a lot of data" shows how long each step took and how much memory the program needed, and fails when it is too much.
 
@@ -183,7 +285,7 @@ The parts that were built side by side now work as one: a form goes from a sprea
 **Open**
 
 - **No outside expert has audited anything.** Do not use it for real data yet.
-- **Not built yet:** public forms in the browser, drawing a form on the screen instead of in a spreadsheet, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
+- **Not built yet:** public forms in the browser, passing data on to other systems, keys for other programs, an export of the audit log, links between an office server and a cloud server, and a connection for the app ODK Collect.
 - Nothing was tried on a real phone, on a real iPhone, with a real screen reader or on a Raspberry Pi. WebKit in the tests is not Safari itself; its camera, sound and video were not tested.
 - A spreadsheet can say for its form whether finished records go by themselves and whether people may correct sent ones (`auto_send`, `client_editable`). The server reads this but does not take it over yet; choose it in the settings of the form.
 - What the browser cannot do in a form, and where it differs from the Android engine, is listed in `conformance/web-gaps.md` and `conformance/differences.md`.

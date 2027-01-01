@@ -35,7 +35,7 @@ GitHub Actions builds and tests everything on every pull request (`.github/workf
 ```bash
 ./gradlew :app:assembleDebug                      # the test app, "Obhijatra TEST"
 ./gradlew testDebugUnitTest test                  # all tests that need no phone, and those of the release
-./gradlew obhijatraGates                          # the checks on every library (CLAUDE.md)
+./gradlew obhijatraGates                          # the checks on libraries, forbidden calls and permissions
 python3 core/strings/tools/generate.py            # after changing strings/
 ```
 

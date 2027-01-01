@@ -1,0 +1,107 @@
+{
+  "form": "tools.xml",
+  "cases": [
+    {
+      "name": "a list leaves out what another question has, and has it again with the answer",
+      "steps": [
+        { "set": { "/data/team[1]/own": "hoe" } },
+        { "set": { "/data/team[1]/wanted": "net spade" } },
+        {
+          "expect": {
+            "/data/team[1]/wanted": { "choices": ["net", "spade", "sickle"] }
+          }
+        },
+        { "set": { "/data/team[1]/own": "net" } },
+        {
+          "expect": {
+            "/data/team[1]/wanted": {
+              "value": "spade",
+              "choices": ["spade", "sickle", "hoe"],
+              "gone": []
+            }
+          }
+        },
+        { "remove": "/data/team[1]" },
+        { "undo": true },
+        {
+          "expect": { "/data/team[1]/wanted": { "value": "spade", "gone": [] } }
+        },
+        { "set": { "/data/team[1]/own": "hoe" } },
+        { "expect": { "/data/team[1]/wanted": { "value": "net spade" } } },
+        { "finalise": "ok", "record": { "/data/team[1]/wanted": "net spade" } }
+      ]
+    },
+    {
+      "name": "a list leaves out what the other entries have, but not what its own has",
+      "steps": [
+        { "set": { "/data/team[1]/lent": "net spade" } },
+        { "add": "/data/team" },
+        {
+          "expect": {
+            "/data/team[1]/lent": {
+              "value": "net spade",
+              "choices": ["net", "spade", "sickle", "hoe"]
+            },
+            "/data/team[2]/lent": { "choices": ["sickle", "hoe"] }
+          }
+        },
+        { "set": { "/data/team[2]/lent": "hoe" } },
+        {
+          "expect": {
+            "/data/team[1]/lent": {
+              "value": "net spade",
+              "choices": ["net", "spade", "sickle"]
+            }
+          }
+        },
+        { "remove": "/data/team[1]" },
+        {
+          "expect": {
+            "/data/team[1]/lent": {
+              "value": "hoe",
+              "choices": ["net", "spade", "sickle", "hoe"]
+            }
+          }
+        },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/team[1]/lent": {
+              "value": "net spade",
+              "choices": ["net", "spade", "sickle"],
+              "gone": []
+            },
+            "/data/team[2]/lent": {
+              "value": "hoe",
+              "choices": ["sickle", "hoe"],
+              "gone": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an entry that comes back keeps all its answers, also those that another one has taken since",
+      "steps": [
+        { "set": { "/data/team[1]/lent": "net spade" } },
+        { "add": "/data/team" },
+        { "remove": "/data/team[1]" },
+        { "set": { "/data/team[1]/lent": "net hoe" } },
+        { "undo": true },
+        {
+          "expect": {
+            "/data/team[1]/lent": { "value": "net spade" },
+            "/data/team[2]/lent": { "value": "net hoe" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/team[1]/lent": "net spade",
+            "/data/team[2]/lent": "net hoe"
+          }
+        }
+      ]
+    }
+  ]
+}

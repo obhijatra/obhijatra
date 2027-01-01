@@ -34,7 +34,6 @@
     },
     {
       "name": "also in a repeat within a repeat, and after an entry is taken out",
-      "only": ["web"],
       "steps": [
         { "set": { "/data/person[1]/name": "Mina" } },
         { "add": "/data/person" },

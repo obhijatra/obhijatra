@@ -55,7 +55,6 @@
     },
     {
       "name": "a list follows when an answer that narrows it down comes or goes, also after its words were looked up",
-      "only": ["web"],
       "steps": [
         { "expect": { "/data/team": { "choices": [] }, "/data/helpers": { "choices": [] } } },
         { "set": { "/data/consent": "yes" } },

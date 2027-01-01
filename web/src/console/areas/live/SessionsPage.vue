@@ -5,15 +5,18 @@ import { computed } from 'vue';
 import { call } from '@/lib/api/client';
 import type { LiveSessionOut } from '@/lib/api/types.gen';
 import { formatDate, formatDateTime } from '@/lib/i18n';
+import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
 import DataTable from '@/ui/DataTable.vue';
-import { iconAdd } from '@/ui/icons/icons';
+import { iconAdd, iconExpandMore } from '@/ui/icons/icons';
+import Menu from '@/ui/Menu.vue';
 import StatusChip from '@/ui/StatusChip.vue';
 import { useKeyset } from '@/ui/use/keyset';
 import { spacedCode } from '@/polls/room';
 import TabHeader from '../../parts/TabHeader.vue';
 import { useProject } from '../../project';
 import { t } from '../../words';
+import { useFigures } from './exports';
 import { sessionLook } from './session';
 import { h } from './words';
 
@@ -28,6 +31,11 @@ const sessions = useKeyset<LiveSessionOut>(async (before, signal) => {
     });
     return { rows: page.sessions, next: page.more ? page.sessions.at(-1)?.id : undefined };
 });
+const files = useFigures(project.id);
+const figures = computed(() => [
+    { id: 'here', label: h('save_figures_here'), note: h('save_figures_note') },
+    { id: 'all', label: h('save_figures_all'), note: h('save_figures_note') },
+]);
 const columns = computed(() => [
     { key: 'name', label: h('session'), value: (x: LiveSessionOut) => x.name, wrap: true, min: '14rem' },
     { key: 'state', label: h('state'), value: (x: LiveSessionOut) => sessionLook(x.state).text },
@@ -46,7 +54,21 @@ const columns = computed(() => [
 <template>
     <TabHeader :heading="t('live')" :text="h('about')">
         <Button v-if="may" kind="filled" :icon="iconAdd" :to="at('live', 'new')">{{ h('new') }}</Button>
+        <Menu
+            v-if="sessions.rows.length"
+            :items="figures"
+            :label="h('save_figures')"
+            placement="below-end"
+            @choose="files.save($event as 'here' | 'all')"
+        >
+            <template #trigger="{ props: trigger }"
+                ><Button :trailing="iconExpandMore" :busy="!!files.busy" v-bind="trigger">{{
+                    h('save_figures')
+                }}</Button></template
+            >
+        </Menu>
     </TabHeader>
+    <Banner v-if="files.failure" class="c-after-head" tone="error">{{ files.failure }}</Banner>
     <DataTable
         :label="t('live')"
         :list="sessions"

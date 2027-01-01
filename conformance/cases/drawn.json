@@ -1,0 +1,297 @@
+{
+  "form": "drawn.xml",
+  "cases": [
+    {
+      "name": "each person has an order of their own, and not that of the first one",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/house_seed": "11"
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[1]/seed": "3",
+            "/data/hh[1]/person[1]/pname": "Ali",
+            "/data/hh[1]/person[1]/about/other_seed": "713"
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/seed": "77",
+            "/data/hh[1]/person[2]/pname": "Bina",
+            "/data/hh[1]/person[2]/about/other_seed": "726"
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[3]/seed": "151",
+            "/data/hh[1]/person[3]/pname": "Chitra",
+            "/data/hh[1]/person[3]/about/other_seed": "739"
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[4]/seed": "8",
+            "/data/hh[1]/person[4]/pname": "Dulal",
+            "/data/hh[1]/person[4]/about/other_seed": "4"
+          }
+        },
+        {
+          "add": "/data/hh"
+        },
+        {
+          "set": {
+            "/data/hh[2]/house_seed": "222"
+          }
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[1]/seed": "1003",
+            "/data/hh[2]/person[1]/pname": "Esha",
+            "/data/hh[2]/person[1]/about/other_seed": "1413"
+          }
+        },
+        {
+          "add": "/data/hh[2]/person"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[2]/seed": "1077",
+            "/data/hh[2]/person[2]/pname": "Farid",
+            "/data/hh[2]/person[2]/about/other_seed": "1426"
+          }
+        },
+        {
+          "add": "/data/hh[2]/person"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/seed": "5",
+            "/data/hh[2]/person[3]/pname": "Gita",
+            "/data/hh[2]/person[3]/about/other_seed": "6"
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[1]/by_own": {
+              "choices": [
+                "chilli",
+                "maize",
+                "lentil",
+                "potato",
+                "jute",
+                "rice",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[1]/ranked": {
+              "choices": [
+                "chilli",
+                "maize",
+                "lentil",
+                "potato",
+                "jute",
+                "rice",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[1]/by_group": {
+              "choices": [
+                "potato",
+                "jute",
+                "onion",
+                "chilli",
+                "lentil",
+                "maize",
+                "rice"
+              ]
+            },
+            "/data/hh[1]/person[1]/by_house": {
+              "choices": [
+                "maize",
+                "rice",
+                "potato",
+                "chilli",
+                "lentil",
+                "jute",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[1]/whom": {
+              "choices": [
+                "Chitra",
+                "Dulal",
+                "Bina",
+                "Ali"
+              ]
+            },
+            "/data/hh[1]/person[2]/by_own": {
+              "choices": [
+                "lentil",
+                "maize",
+                "jute",
+                "rice",
+                "chilli",
+                "potato",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[2]/ranked": {
+              "choices": [
+                "lentil",
+                "maize",
+                "jute",
+                "rice",
+                "chilli",
+                "potato",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[2]/by_group": {
+              "choices": [
+                "jute",
+                "chilli",
+                "rice",
+                "lentil",
+                "maize",
+                "potato",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[2]/by_house": {
+              "choices": [
+                "maize",
+                "rice",
+                "potato",
+                "chilli",
+                "lentil",
+                "jute",
+                "onion"
+              ]
+            },
+            "/data/hh[1]/person[2]/whom": {
+              "choices": [
+                "Chitra",
+                "Dulal",
+                "Bina",
+                "Ali"
+              ]
+            },
+            "/data/hh[2]/person[1]/by_own": {
+              "choices": [
+                "maize",
+                "chilli",
+                "onion",
+                "potato",
+                "jute",
+                "rice",
+                "lentil"
+              ]
+            },
+            "/data/hh[2]/person[1]/ranked": {
+              "choices": [
+                "maize",
+                "chilli",
+                "onion",
+                "potato",
+                "jute",
+                "rice",
+                "lentil"
+              ]
+            },
+            "/data/hh[2]/person[1]/by_group": {
+              "choices": [
+                "maize",
+                "jute",
+                "potato",
+                "chilli",
+                "lentil",
+                "onion",
+                "rice"
+              ]
+            },
+            "/data/hh[2]/person[1]/by_house": {
+              "choices": [
+                "jute",
+                "lentil",
+                "onion",
+                "chilli",
+                "rice",
+                "maize",
+                "potato"
+              ]
+            },
+            "/data/hh[2]/person[1]/whom": {
+              "choices": [
+                "Esha",
+                "Farid",
+                "Gita"
+              ]
+            },
+            "/data/hh[2]/person[2]/by_own": {
+              "choices": [
+                "rice",
+                "jute",
+                "onion",
+                "lentil",
+                "chilli",
+                "maize",
+                "potato"
+              ]
+            },
+            "/data/hh[2]/person[2]/ranked": {
+              "choices": [
+                "rice",
+                "jute",
+                "onion",
+                "lentil",
+                "chilli",
+                "maize",
+                "potato"
+              ]
+            },
+            "/data/hh[2]/person[2]/by_group": {
+              "choices": [
+                "chilli",
+                "potato",
+                "jute",
+                "lentil",
+                "rice",
+                "onion",
+                "maize"
+              ]
+            },
+            "/data/hh[2]/person[2]/by_house": {
+              "choices": [
+                "jute",
+                "lentil",
+                "onion",
+                "chilli",
+                "rice",
+                "maize",
+                "potato"
+              ]
+            },
+            "/data/hh[2]/person[2]/whom": {
+              "choices": [
+                "Esha",
+                "Farid",
+                "Gita"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -21,6 +21,8 @@ export interface Here extends Joined {
 export const HERE: InjectionKey<Here> = Symbol('session');
 export const useHere = (): Here => inject(HERE)!;
 
+export const JSON_TYPE = { 'Content-Type': 'application/json' };
+
 /** Asks for what others wrote in an interaction. */
 export const itemsOf =
     (ticket: Ticket, interaction: string): AskList =>
@@ -29,6 +31,22 @@ export const itemsOf =
             headers: { Authorization: `Live ${ticket.token}` },
             signal,
         });
+
+/** While somebody writes an entry, hosts and the screen see that another one is on its way. */
+export function useWriting(ticket: Ticket, interaction: string, text: () => string): void {
+    let said = 0;
+    watch(text, (now) => {
+        if (!now) said = 0;
+        if (!now || Date.now() - said < 4_000) return;
+        said = Date.now();
+        send('POST', `/live/v1/s/${ticket.session}/writing`, {
+            headers: { Authorization: `Live ${ticket.token}`, ...JSON_TYPE },
+            body: JSON.stringify({ interaction }),
+        }).catch(() => {
+            // It is not important enough to be tried again.
+        });
+    });
+}
 
 /** After a press that was refused: to the first control with a mistake, where a screen reader reads out why. */
 export const toMistake = (form: HTMLElement | null | undefined): Promise<void> =>

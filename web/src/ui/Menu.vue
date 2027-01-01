@@ -121,6 +121,9 @@ useOutsidePress(
     () => [panel.value, anchor.value],
     () => close(false),
 );
+
+// For one menu that many lines share: it hangs from the button of the line it is about.
+defineExpose({ show, close });
 </script>
 
 <template>

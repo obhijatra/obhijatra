@@ -35,6 +35,7 @@ export type Cap =
   | 'message.send'
   | 'hooks.manage'
   | 'live.host'
+  | 'live.lead'
   | 'live.results'
   | 'apikey.create';
 
@@ -342,10 +343,12 @@ export interface Flag {
 
 export interface FormDraftIn {
   base: number;
+  from?: string;
   xform: string;
   source?: string;
   source_name?: string;
   workbook?: string;
+  unfinished?: boolean;
   converter: Converter;
   files: FormFileIn[];
   notes: string;
@@ -355,10 +358,13 @@ export interface FormDraftNote {
   id: string;
   version: string;
   saved_at: number;
+  unfinished: boolean;
 }
 
 export interface FormDraftOut {
   draft: FormVersionDetail;
+  saved_by: FormPersonOut;
+  unfinished: boolean;
   changes: Change[];
   missing: NeededFile[];
   warnings: DraftWarning[];
@@ -702,6 +708,9 @@ export interface LiveContent {
   asking?: boolean;
   voting?: boolean;
   parts?: LivePart[];
+  similar?: boolean;
+  stays?: boolean;
+  picture_first?: boolean;
 }
 
 export interface LiveControl {
@@ -710,6 +719,7 @@ export interface LiveControl {
   part: string;
   n: number;
   alone: boolean;
+  to: string;
   text: string;
   minutes: number;
 }
@@ -721,6 +731,7 @@ export interface LiveCopyIn {
 export interface LiveCounts {
   joined: number;
   here: number;
+  writing?: Record<string, number>;
 }
 
 export interface LiveDetail {
@@ -735,6 +746,17 @@ export interface LiveDraft {
   picture: string;
   results: string;
   content: LiveContent;
+}
+
+export interface LiveFigures {
+  joined: number;
+  active: number;
+  answers: number;
+  entries: number;
+  questions: number;
+  replies: number;
+  votes: number;
+  reactions: number;
 }
 
 export interface LiveIn {
@@ -855,6 +877,11 @@ export interface LiveMyVote {
   reaction?: string;
 }
 
+export interface LiveNewShare {
+  polls: string[];
+  days: number;
+}
+
 export interface LiveNotice {
   text: string;
   until: number;
@@ -912,6 +939,9 @@ export interface LivePart {
   asking?: boolean;
   voting?: boolean;
   parts?: LivePart[];
+  similar?: boolean;
+  stays?: boolean;
+  picture_first?: boolean;
 }
 
 export interface LivePlace {
@@ -990,6 +1020,22 @@ export interface LiveSettings {
   keep_days: number;
 }
 
+export interface LiveShare {
+  id: string;
+  polls: string[];
+  created_at: number;
+  ends_at: number;
+}
+
+export interface LiveShareMade {
+  share: LiveShare;
+  secret: string;
+}
+
+export interface LiveShares {
+  shares: LiveShare[];
+}
+
 export interface LiveState {
   rev: number;
   time: number;
@@ -1011,6 +1057,7 @@ export interface LiveStep {
   asked?: number[];
   revealed?: boolean;
   part?: string;
+  large?: boolean;
   item?: LiveItem | null;
 }
 
@@ -1073,6 +1120,8 @@ export interface MeSite {
   fingerprint: string;
   version: string;
   languages: string[];
+  live_names: string;
+  live_names_fixed: boolean;
   spelled: boolean;
   certificate_page: string;
 }
@@ -1561,6 +1610,8 @@ export interface Settings {
   second_step: string;
   session_idle_minutes: number;
   session_hours: number;
+  live_names: string;
+  live_names_fixed: boolean;
   policy: Policy;
   revision: string;
 }
@@ -1604,6 +1655,7 @@ export interface Routes {
   'DELETE /api/v1/lists/{list}/rows/{row}': { in: void; out: void };
   'DELETE /api/v1/live/{session}': { in: void; out: void };
   'DELETE /api/v1/live/{session}/interactions/{interaction}': { in: void; out: void };
+  'DELETE /api/v1/live/{session}/shares/{share}': { in: void; out: void };
   'DELETE /api/v1/me/devices/{device}': { in: void; out: void };
   'DELETE /api/v1/me/second-step': { in: void; out: void };
   'DELETE /api/v1/me/sessions/{session}': { in: void; out: void };
@@ -1630,7 +1682,9 @@ export interface Routes {
   'GET /api/v1/lists/{list}/rows/{row}/history': { in: void; out: ListRowHistory };
   'GET /api/v1/live/{session}': { in: void; out: LiveDetail };
   'GET /api/v1/live/{session}/changes': { in: void; out: LiveState };
+  'GET /api/v1/live/{session}/figures': { in: void; out: LiveFigures };
   'GET /api/v1/live/{session}/interactions/{interaction}/items': { in: void; out: LiveList };
+  'GET /api/v1/live/{session}/shares': { in: void; out: LiveShares };
   'GET /api/v1/live/{session}/state': { in: void; out: LiveState };
   'GET /api/v1/me': { in: void; out: Me };
   'GET /api/v1/me/devices': { in: void; out: DeviceOut[] };
@@ -1688,6 +1742,7 @@ export interface Routes {
   'POST /api/v1/live/{session}/items': { in: LiveItemsDo; out: LiveItemsDone };
   'POST /api/v1/live/{session}/items/{item}/reply': { in: LiveReplyIn; out: void };
   'POST /api/v1/live/{session}/screen': { in: void; out: LiveMade };
+  'POST /api/v1/live/{session}/shares': { in: LiveNewShare; out: LiveShareMade };
   'POST /api/v1/live/{session}/words': { in: LiveWordIn; out: void };
   'POST /api/v1/login': { in: LoginIn; out: Me };
   'POST /api/v1/logout': { in: void; out: void };

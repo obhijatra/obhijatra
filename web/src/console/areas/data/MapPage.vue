@@ -1,10 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { RecordPoint } from '@/lib/api/types.gen';
 import { common, formatNumber } from '@/lib/i18n';
+import { lazily } from '@/lib/lazily';
 import Anchor from '@/ui/Anchor.vue';
 import AsyncView from '@/ui/AsyncView.vue';
 import Button from '@/ui/Button.vue';
@@ -23,7 +24,7 @@ import { d } from './words';
 
 // Where the records were made. The list beside the map has the same records, for everybody who
 // cannot use the map itself.
-const DataMap = defineAsyncComponent(() => import('./DataMap.vue'));
+const DataMap = lazily(() => import('./DataMap.vue'));
 const form = useForm();
 const route = useRoute();
 const of = useAsked();

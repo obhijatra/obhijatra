@@ -1,0 +1,113 @@
+{
+  "form": "grouped.xml",
+  "cases": [
+    {
+      "name": "all people of the household can be chosen when their names stand in a group",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/guest": "Dipa",
+            "/data/hh[1]/minage": 17,
+            "/data/hh[1]/person[1]/about/pname": "Asha",
+            "/data/hh[1]/person[1]/about/age": 34
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/about/pname": "Babul",
+            "/data/hh[1]/person[2]/about/age": 12
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[3]/about/pname": "Dipa",
+            "/data/hh[1]/person[3]/about/age": 50
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[4]/about/pname": "Farid",
+            "/data/hh[1]/person[4]/about/age": 60
+          }
+        },
+        {
+          "add": "/data/hh"
+        },
+        {
+          "set": {
+            "/data/hh[2]/guest": "Asha",
+            "/data/hh[2]/minage": 40,
+            "/data/hh[2]/person[1]/about/pname": "Chitra",
+            "/data/hh[2]/person[1]/about/age": 41
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/about/mother": {
+              "choices": ["Asha", "Farid"]
+            },
+            "/data/hh[1]/person[2]/about/more/father": {
+              "choices": ["Asha", "Farid"]
+            },
+            "/data/hh[1]/person[2]/carer": {
+              "choices": ["Asha", "Farid"]
+            },
+            "/data/hh[1]/person[2]/help/helpers": {
+              "choices": ["Asha", "Farid"]
+            },
+            "/data/hh[2]/person[1]/about/mother": {
+              "choices": ["Chitra"]
+            },
+            "/data/hh[2]/person[1]/help/helpers": {
+              "choices": ["Chitra"]
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/about/mother": "Asha",
+            "/data/hh[1]/person[2]/about/more/father": "Farid",
+            "/data/hh[1]/person[2]/help/helpers": "Asha Farid"
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[1]/about/age": 16
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[2]/about/mother": {
+              "choices": ["Farid"]
+            },
+            "/data/hh[1]/person[2]/carer": {
+              "choices": ["Farid"]
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[1]/about/age": 34
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/hh[1]/person[2]/about/mother": "Asha",
+            "/data/hh[1]/person[2]/about/more/father": "Farid",
+            "/data/hh[1]/person[2]/help/helpers": "Asha Farid"
+          }
+        }
+      ]
+    }
+  ]
+}

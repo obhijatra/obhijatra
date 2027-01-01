@@ -40,14 +40,15 @@ Everything here is told by `subscribe` of the device, the engine or the vault. N
 
 **`SyncState`**, from `engine.subscribe`:
 
-| Field            | What to do                                                                                                                                                                                     |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attention`      | So many records need a person. `RecordSummary.reason` says why. `engine.retry(record)` sends one again                                                                                         |
-| `refused`        | This device or account was cut off. Finished records are still sent. A new code connects the person again                                                                                      |
-| `offlineTooLong` | The store does not open before there are news from the server: offer `engine.sendNow()`                                                                                                        |
-| `updateNeeded`   | This app is too old to begin new records                                                                                                                                                       |
-| `keysChanged`    | Forms whose keys changed, see below                                                                                                                                                            |
-| `movedTo`        | The office has a new address. This app cannot take its records along: once nothing is unsent and no draft is left, the person opens the app there and connects again. `""` while there is none |
+| Field            | What to do                                                                                                                                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attention`      | So many records need a person. `RecordSummary.reason` says why. `engine.retry(record)` sends one again                                                                                                                                                                      |
+| `filesHeld`      | Files over 1 MiB wait for Wi-Fi now. That concerns a record in `progress` or a form only when its `largeOnly` is true, and the files of forms (`formFilesMissing`) when `formFilesLarge` is. `engine.sendNow({ overMobileData: true })` sends and fetches them all the same |
+| `refused`        | This device or account was cut off. Finished records are still sent. A new code connects the person again                                                                                                                                                                   |
+| `offlineTooLong` | The store does not open before there are news from the server: offer `engine.sendNow()`                                                                                                                                                                                     |
+| `updateNeeded`   | This app is too old to begin new records                                                                                                                                                                                                                                    |
+| `keysChanged`    | Forms whose keys changed, see below                                                                                                                                                                                                                                         |
+| `movedTo`        | The office has a new address. This app cannot take its records along: once nothing is unsent and no draft is left, the person opens the app there and connects again. `""` while there is none                                                                              |
 
 **End-to-end encrypted forms.** `FormSummary.sealing` says who can open the records that are finished now; show its `mode` on the form and at the start of every record. `sealingQuestion` says what the person has to be asked:
 
@@ -80,6 +81,7 @@ for (const old of await device.earlier(me)) {
 
 - Without a yes nothing moves, and nothing is lost by asking later.
 - If the PIN is forgotten, or `canOpen` is false, show `waiting` and `finishedFrom` to `finishedTo` instead. After a yes: `bringOver(…, { withoutPin: true })`. Only finished records come along. Drafts stay in the old store, in case the PIN is found again; then `earlier()` goes on listing it, with `agreed`.
+- `bringOver` first asks the server what it still orders for the old device, for at most ten seconds, and does that: send records once more, lock (then it throws `locked`, and the store has to be opened with the old PIN once more) or wipe (then it throws `wiped`, or `wiped_still_sent` when finished records of it still wait: they go on by themselves. Nothing can be brought over any more, and `earlier()` does not list the store again).
 - `bringOver` throws `open_elsewhere` when a draft is open in another tab. Everything else has moved by then; call it again once that tab is closed. The same helps after any interruption.
 - Finished records need none of this when the account is the same: they are sent in any case.
 
@@ -92,6 +94,12 @@ for (const old of await device.earlier(me)) {
 **A device that is nearly full.** Files leave 20 MiB free, and what is sealed to be sent and news from the server leave 10 MiB, for answers and for what the app has to note. Without room for news or for the files of a form, `error` says `storage_full` and records are sent all the same, since that is what makes room. Orders to lock or to wipe are carried out without any room: a wipe then deletes first and makes its notes afterwards.
 
 **A server that takes no records now**, for example because its disk is full: `error` says `busy` or `server_error`, `nextTry` says when they are tried again, and news and orders come all the same. With `reason` `too_many_open` only that one record waits, for others of this device that the server has in part.
+
+**A check-in that fails** in the server holds up nothing and is not told as an `error`: it is made up for with a later exchange.
+
+**After a break of the connection** the next look at the line comes as soon as the wait is over, once; while it is gone, every five minutes. What a server asked for with `Retry-After` holds also when the connection becomes better; only `sendNow()` asks it earlier, once: what fails during that run waits again.
+
+**A slow line.** The server is told once an hour, and at "Send now", about records of which it lacks only files; in between their files simply go on. After every pull that was broken off half as many news are asked for first, down to one, and files up to 1 MiB and news take turns at being first, so that neither keeps the other from getting through. Within a pull the pages grow again as soon as some have got through (`PageSize` in `sync/pace.ts`). Larger files always go after the news, and make way for them in the middle when they are due again: an order to wipe may be among them. A line that loses the news keeps no file back for long: the news wait longer after each second loss, and meanwhile the files go on.
 
 **Large files.** `vault.setWifiOnly(true)` lets files over 1 MiB wait for a network that is not metered; `vault.wifiOnly()` says what the person chose. The administrator can ask for the same: then it counts whatever the person chose, unless they press "Send now" with `overMobileData`. Both are asked before each piece, so a file also stops in the middle when the network or the rule changes.
 

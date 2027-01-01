@@ -117,6 +117,7 @@ defineProps<{
 
 .l-bar-mine {
     display: inline-block;
+    margin-inline-start: var(--kds-space-8);
     padding-inline: var(--kds-space-8);
     border-radius: var(--kds-radius-full);
     background: var(--kds-color-secondary-container);
@@ -157,6 +158,7 @@ defineProps<{
 
 .l-bar-right .l-bar-name > .ui-icon {
     margin-block-start: -0.15em;
+    margin-inline-start: var(--kds-space-4);
     color: var(--kds-color-success);
 }
 

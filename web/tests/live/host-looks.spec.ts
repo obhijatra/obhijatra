@@ -61,6 +61,16 @@ for (const look of LOOKS) {
         const settings = await open(host, `${at}/${e.id}/settings`, look);
         await settings.getByLabel(w('code'), { exact: true }).waitFor();
         await inspect(settings, 'host-settings', look);
+
+        await e.add('rating', 'How was the morning?', { steps: 5, look: 'stars' });
+        await e.add('text', 'What was missing?', { length: 200, entries: 1 });
+        const invite = await open(host, `${at}/${e.id}/invite`, look);
+        await invite.getByRole('img').first().waitFor();
+        await inspect(invite, 'host-invite', look);
+        const gather = await open(host, `${at}/${e.id}`, look);
+        await gather.getByRole('button', { name: w('gather') }).click();
+        await gather.getByRole('checkbox', { name: 'What was missing?' }).check();
+        await inspect(gather, 'host-gather', look);
     });
 
     test(`running a session: ${title}`, async ({ host, open }) => {
@@ -168,5 +178,17 @@ for (const look of LOOKS) {
         await page.getByRole('heading', { name: 'One word for this year' }).waitFor();
         await page.getByText('Who repairs the pump of our ward?').waitFor();
         await inspect(page, 'host-results', look);
+
+        await page.getByRole('button', { name: w('pass_on'), exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('radio', { name: w('pass_on_some') }).check();
+        await inspect(page, 'host-share', look);
+        await dialog.getByRole('radio', { name: w('pass_on_all') }).check();
+        await dialog.getByRole('button', { name: w('pass_on_make') }).click();
+        const link = await dialog.getByText('/live/results/#').innerText();
+        await inspect(page, 'host-share-made', look);
+        const reader = await open(null, link.replace(/^.*(?=\/live\/results)/, ''), look);
+        await reader.getByText('The union council does.').waitFor();
+        await inspect(reader, 'live-results', look);
     });
 }

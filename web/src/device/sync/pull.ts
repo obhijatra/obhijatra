@@ -4,19 +4,20 @@
 import { DeviceError, ifRoom, isCode } from '../errors';
 import { type Topic, getMeta, putMeta } from '../vault/context';
 import type { PulledRow } from '../vault/rows';
-import type { ObjectRow, PullState, Rules, VersionRow } from '../vault/schema';
+import type { ObjectRow, PageState, PullState, Rules, VersionRow } from '../vault/schema';
 import { ensureRoom, forNotes } from '../vault/storage';
 import type { Vault } from '../vault/vault';
 import type { Client } from './client';
 import { type Order, noteWipe } from './commands';
 import { type CommandItem, type FormItem, type Page, type PageItem, readPolicy } from './messages';
+import { PageSize } from './pace';
 import { believePage } from './proof';
 import { forgetOldKey, learnSite } from './site';
 
 /** A page may be this large; 1000 rows of a list are far below. */
 const largestPage = 64 << 20;
-const fewestItems = 100;
-const mostItems = 1000;
+/** So many items are asked for first on a line that gives no trouble. */
+const usualItems = 100;
 
 export interface PullContext {
     vault: Vault;
@@ -37,6 +38,8 @@ const start: PullState = {
     nextBlock: 1,
 };
 
+const firstPage: PageState = { items: usualItems, filesFirst: false };
+
 /** Kinds that are kept as they came. Others, from a newer server, are passed over. */
 const kept = ['site', 'account', 'project', 'form', 'list', 'submission', 'message'];
 
@@ -54,30 +57,32 @@ const topics: Record<string, Topic> = {
  * when it was stopped before the end.
  */
 export async function pull(c: PullContext): Promise<Order[] | null> {
-    let limit = fewestItems;
-    await begin(c.vault);
+    let ask = new PageSize(await begin(c.vault));
+    let gotThrough = false;
     while (!c.stopped()) {
         const state = await readState(c.vault);
         let fetched: Fetched;
         try {
-            fetched = await fetchPage(c, state.cursor, limit);
+            fetched = await fetchPage(c, state.cursor, ask.items);
         } catch (e) {
-            // A smaller page has a better chance on a bad connection.
-            if (!isCode(e, 'no_connection') || limit === fewestItems) throw e;
-            limit = fewestItems;
+            // Something smaller has a better chance on a line that has just carried a page.
+            if (!isCode(e, 'no_connection') || !gotThrough || ask.items === 1) throw e;
+            ask.lost();
+            gotThrough = false;
             continue;
         }
+        gotThrough = true;
         const { page, size } = fetched;
         const orders = ordersOf(fetched);
         if (await noteWipe(c.vault, orders)) return orders;
         if (page.items.length > orders.length) await ensureRoom(size, forNotes);
-        if (!(await apply(c.vault, state, page))) {
-            await begin(c.vault);
+        ask.passed();
+        if (!(await apply(c.vault, state, page, ask.items))) {
+            ask = new PageSize(await begin(c.vault));
             continue;
         }
         if (page.items.length > orders.length) c.progress();
         if (!page.more) return orders;
-        limit = Math.min(mostItems, limit * 2);
     }
     return null;
 }
@@ -110,13 +115,40 @@ const ordersOf = ({ page, askedAt }: Fetched): Order[] =>
             ahead: askedAt - page.time,
         }));
 
-/** Counts the pulls, so that a receipt can be told to have come before one. */
-async function begin(vault: Vault): Promise<void> {
-    await vault.db.write(['meta'], async (tx) => {
-        const now = (await getMeta(tx.objectStore('meta'), 'pull')) ?? start;
-        if (now.open) return;
-        await putMeta(tx.objectStore('meta'), 'pull', { ...now, number: now.number + 1, open: true });
+/**
+ * Counts the pulls, so that a receipt can be told to have come before one. Returns how many items to ask
+ * for first: half as many after every pull that was broken off. It makes no difference how that came about,
+ * for the app may have been closed while a page was still on its way.
+ */
+function begin(vault: Vault): Promise<number> {
+    return vault.db.write(['meta'], async (tx) => {
+        const meta = tx.objectStore('meta');
+        const now = (await getMeta(meta, 'pull')) ?? start;
+        const page = (await getMeta(meta, 'page')) ?? firstPage;
+        const last = Math.min(page.items, 2 * usualItems);
+        const items = now.open ? Math.max(1, Math.floor(last / 2)) : usualItems;
+        await putMeta(meta, 'page', { ...page, items });
+        if (!now.open) await putMeta(meta, 'pull', { ...now, number: now.number + 1, open: true });
+        return items;
     });
+}
+
+/**
+ * Whether small files go before the news this time. A page that is more than the line carries breaks off every
+ * exchange that begins with it, and no file would ever have its turn. So after a pull that was broken off they
+ * take turns: a file may be too much for the line as well. Large files never go before, for they can take hours,
+ * and an order to wipe may be among the news.
+ */
+export async function filesGoFirst(vault: Vault): Promise<boolean> {
+    if (!(await readState(vault)).open) return false;
+    let filesFirst = false;
+    const note = vault.db.write(['meta'], async (tx) => {
+        const page = (await getMeta(tx.objectStore('meta'), 'page')) ?? firstPage;
+        filesFirst = !page.filesFirst;
+        await putMeta(tx.objectStore('meta'), 'page', { ...page, filesFirst });
+    });
+    await ifRoom(note);
+    return filesFirst;
 }
 
 async function readState(vault: Vault): Promise<PullState> {
@@ -139,10 +171,10 @@ async function fetchPage({ vault, client }: PullContext, cursor: string, limit: 
 }
 
 /**
- * Stores a page and the new cursor in one transaction. False if the pull was made to start again
+ * Stores a page, the new cursor and the size of the next page in one transaction. False if the pull was made to start again
  * meanwhile, so that this page is of no use.
  */
-async function apply(vault: Vault, state: PullState, page: Page): Promise<boolean> {
+async function apply(vault: Vault, state: PullState, page: Page, items: number): Promise<boolean> {
     // Everything a complete state mentions gets its number; what has an older one is removed at its
     // end. When one begins again before it ended, what was mentioned so far has an older one too.
     const generation = page.reset ? state.generation + 1 : state.generation;
@@ -208,6 +240,8 @@ async function apply(vault: Vault, state: PullState, page: Page): Promise<boolea
             nextBlock: next,
             again: now.again === true && !ends,
         });
+        const line = (await getMeta(meta, 'page')) ?? firstPage;
+        if (line.items !== items) await putMeta(meta, 'page', { ...line, items });
         return true;
     });
     if (!stored) return false;

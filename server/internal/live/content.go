@@ -35,6 +35,11 @@ var Kinds = []string{Choice, Words, Text, Rating, Ranking, Quiz, Survey, Ideas, 
 
 var inSurvey = Kinds[:5]
 
+// sorts are the orders in which the screen shows entries. With starred it shows only those that hosts have marked.
+var sorts = []string{"new", "old", "liked", starred}
+
+const starred = "star"
+
 // Limits that a page needs to know are in the contract.
 const (
 	maxTitle        = 300
@@ -95,6 +100,12 @@ type Content struct {
 	Asking    bool     `json:"asking,omitempty"`
 	Voting    bool     `json:"voting,omitempty"`
 	Parts     []Part   `json:"parts,omitempty"`
+	// Similar counts words as one also when they differ in more than capitals and punctuation, see Content.key.
+	Similar bool `json:"similar,omitempty"`
+	// Stays keeps it open when a host starts another one.
+	Stays bool `json:"stays,omitempty"`
+	// PictureFirst shows its picture alone on the screen when it starts.
+	PictureFirst bool `json:"picture_first,omitempty"`
 }
 
 // Part is one question of a quiz or a survey. In a quiz it has no kind.
@@ -181,11 +192,11 @@ func (c *Content) tidy(kind string) error {
 		err = errors.Join(options(out.Options, true), number("max", out.Max, 1, all), number("min", out.Min, 1, out.Max),
 			oneOf("order", out.Order, "given", "votes"), oneOf("figures", out.Figures, "percent", "count"))
 	case Words:
-		out = Content{Length: orN(in.Length, 25), Entries: orN(in.Entries, 3)}
+		out = Content{Length: orN(in.Length, 25), Entries: orN(in.Entries, 3), Similar: in.Similar}
 		err = errors.Join(number("length", out.Length, 1, 50), number("entries", out.Entries, 1, 10))
 	case Text:
 		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 1), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new"), Moderated: in.Moderated}
-		err = errors.Join(number("length", out.Length, 1, 2000), number("entries", out.Entries, 1, 20), oneOf("sort", out.Sort, "new", "liked"))
+		err = errors.Join(number("length", out.Length, 1, 2000), number("entries", out.Entries, 1, 20), oneOf("sort", out.Sort, sorts...))
 	case Rating:
 		out = Content{Steps: orN(in.Steps, 5), Look: or(in.Look, "stars"), Low: line(in.Low), High: line(in.High)}
 		err = errors.Join(number("steps", out.Steps, 2, 10), oneOf("look", out.Look, "stars", "faces", "numbers"), text("low", out.Low, 0, maxEnd), text("high", out.High, 0, maxEnd))
@@ -203,15 +214,18 @@ func (c *Content) tidy(kind string) error {
 		err = errors.Join(parts(out.Parts, Survey), text("intro", out.Intro, 0, maxIntro))
 	case Ideas:
 		out = Content{Length: orN(in.Length, 300), Entries: orN(in.Entries, 10), Reactions: in.Reactions, ShowNames: in.ShowNames, Sort: or(in.Sort, "new"), Groups: in.Groups, Moderated: in.Moderated}
-		err = errors.Join(number("length", out.Length, 1, 1000), number("entries", out.Entries, 1, 50), oneOf("sort", out.Sort, "new", "liked"), labels("groups", out.Groups, 60))
+		err = errors.Join(number("length", out.Length, 1, 1000), number("entries", out.Entries, 1, 50), oneOf("sort", out.Sort, sorts...), labels("groups", out.Groups, 60))
 	case Questions:
-		out = Content{Length: orN(in.Length, 300), Moderated: in.Moderated, Down: in.Down, Replies: or(in.Replies, "hosts"), Labels: in.Labels, OwnLabels: in.OwnLabels, Asking: in.Asking, Voting: in.Voting}
-		err = errors.Join(number("length", out.Length, 1, 1000), oneOf("replies", out.Replies, "off", "hosts", "all"), labels("labels", out.Labels, 40))
+		out = Content{Length: orN(in.Length, 300), Moderated: in.Moderated, Down: in.Down, Replies: or(in.Replies, "hosts"), Labels: in.Labels, OwnLabels: in.OwnLabels, Asking: in.Asking, Voting: in.Voting, Sort: or(in.Sort, "liked")}
+		err = errors.Join(number("length", out.Length, 1, 1000), oneOf("sort", out.Sort, sorts...), oneOf("replies", out.Replies, "off", "hosts", "all"), labels("labels", out.Labels, 40))
 	default:
 		return wrong("kind", "choice")
 	}
 	if err != nil {
 		return first(err)
+	}
+	if kind != Quiz && kind != Questions {
+		out.Stays, out.PictureFirst = in.Stays, in.PictureFirst
 	}
 	if extra := foreign(in, out); extra != "" {
 		return wrong(extra, "not_available")
@@ -360,6 +374,12 @@ func (p *Part) tidy(of string, seen map[string]bool) error {
 			if p.Entries > 1 || p.Reactions || p.ShowNames || p.Moderated {
 				return wrong("entries", "not_available")
 			}
+		}
+		if p.Stays {
+			return wrong("stays", "not_available")
+		}
+		if p.PictureFirst {
+			return wrong("picture_first", "not_available")
 		}
 		return p.Content.tidy(p.Kind)
 	}

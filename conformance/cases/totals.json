@@ -1,0 +1,116 @@
+{
+  "form": "totals.xml",
+  "cases": [
+    {
+      "name": "totals, averages and shares follow when entries come, go, or are put back",
+      "steps": [
+        {
+          "set": {
+            "/data/plot[1]/crop": "rice",
+            "/data/plot[1]/area": "1.5",
+            "/data/plot[1]/harvest[1]/kg": 40
+          }
+        },
+        {
+          "expect": {
+            "/data/plot[1]/share": { "value": "100" },
+            "/data/average": { "value": "1.5" }
+          }
+        },
+        { "add": "/data/plot" },
+        {
+          "set": {
+            "/data/plot[2]/crop": "jute",
+            "/data/plot[2]/area": "0.5",
+            "/data/plot[2]/harvest[1]/kg": 25
+          }
+        },
+        { "add": "/data/plot[2]/harvest" },
+        { "set": { "/data/plot[2]/harvest[2]/kg": 5 } },
+        {
+          "expect": {
+            "/data/plot[1]/share": { "value": "75" },
+            "/data/plot[1]/yield": { "value": "40" },
+            "/data/plot[2]/share": { "value": "25" },
+            "/data/plot[2]/yield": { "value": "30" },
+            "/data/plots": { "value": "2" },
+            "/data/total": { "value": "2" },
+            "/data/average": { "value": "1" },
+            "/data/largest": { "value": "1.5" },
+            "/data/crops": { "value": "rice, jute" },
+            "/data/kilos": { "value": "70" }
+          }
+        },
+        { "remove": "/data/plot[1]" },
+        {
+          "expect": {
+            "/data/plot[1]/share": { "value": "100" },
+            "/data/plots": { "value": "1" },
+            "/data/total": { "value": "0.5" },
+            "/data/average": { "value": "0.5" },
+            "/data/largest": { "value": "0.5" },
+            "/data/crops": { "value": "jute" },
+            "/data/kilos": { "value": "30" }
+          }
+        },
+        { "undo": true },
+        { "remove": "/data/plot[2]/harvest[1]" },
+        {
+          "expect": {
+            "/data/plot[1]/share": { "value": "75" },
+            "/data/plot[1]/yield": { "value": "40" },
+            "/data/plot[2]/share": { "value": "25" },
+            "/data/plot[2]/yield": { "value": "5" },
+            "/data/average": { "value": "1" },
+            "/data/kilos": { "value": "45" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/plot[1]/share": "75",
+            "/data/crops": "rice, jute",
+            "/data/kilos": "45"
+          }
+        }
+      ]
+    },
+    {
+      "name": "parts that make a whole are not refused because a computer adds them up inexactly",
+      "steps": [
+        {
+          "set": {
+            "/data/sold": "0.7",
+            "/data/eaten": "0.2",
+            "/data/seed": "0.1"
+          },
+          "problems": {}
+        },
+        {
+          "set": { "/data/seed": "0.2" },
+          "problems": { "/data/seed": "constraint" }
+        }
+      ]
+    },
+    {
+      "name": "a number of entries that is a word leaves the entries as they are",
+      "steps": [
+        { "set": { "/data/times": "many" } },
+        { "expect": { "/data/helper": { "entries": 0 } } },
+        { "set": { "/data/times": "2" } },
+        { "set": { "/data/helper[2]/helped": "Asha" } },
+        { "set": { "/data/times": "two" } },
+        {
+          "expect": {
+            "/data/helper": { "entries": 2 },
+            "/data/helper[2]/helped": { "value": "Asha" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/times": "two", "/data/helper[2]/helped": "Asha" }
+        }
+      ]
+    }
+  ]
+}

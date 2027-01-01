@@ -7,12 +7,15 @@ import { call } from '@/lib/api/client';
 import type { LiveInteraction, LivePart, LiveTotals } from '@/lib/api/types.gen';
 import { formatNumber } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
+import { iconImage } from '@/ui/icons/icons';
 import { showSnack } from '@/ui/snackbar';
+import { fileName, saveAs } from '../../save';
 import { undo } from '../../undo';
 import Board from '@/polls/results/Board.vue';
 import Cloud from '@/polls/results/Cloud.vue';
 import Results from '@/polls/results/Results.vue';
 import { w } from '@/polls/words';
+import { cloudPicture } from './drawn';
 import ItemsBoard from './ItemsBoard.vue';
 import { useSession } from './session';
 import TextList from './TextList.vue';
@@ -61,6 +64,14 @@ async function take(q: Question, word: string, out: boolean, attempt = new Attem
         attempt,
     });
 }
+async function saveCloud(q: Question) {
+    const title = q.title || props.poll.title;
+    try {
+        saveAs(await cloudPicture(title, q.totals.words ?? []), fileName(title, 'png'));
+    } catch {
+        showSnack(h('cloud_failed'));
+    }
+}
 async function takeOut(q: Question, word: string) {
     if (await session.run(() => take(q, word, true)))
         showSnack(h('word_out', { word }), {
@@ -96,10 +107,16 @@ async function takeOut(q: Question, word: string) {
                     :press="session.may && !cleared ? h('word_take') : undefined"
                     @press="takeOut(q, $event.text)"
                 />
-                <p v-if="session.may && !cleared && q.totals.words?.length" class="ui-caption ui-muted">
+                <p
+                    v-if="session.may && !cleared && q.totals.words?.length"
+                    class="ui-caption ui-muted ui-no-print"
+                >
                     {{ h('word_hint') }}
                 </p>
-                <template v-if="q.totals.left_out?.length">
+                <p v-if="q.totals.words?.length">
+                    <Button kind="text" :icon="iconImage" @click="saveCloud(q)">{{ h('cloud_save') }}</Button>
+                </p>
+                <div v-if="q.totals.left_out?.length" class="ui-stack-s ui-no-print">
                     <component :is="below(q)" class="ui-label">{{ h('left_out') }}</component>
                     <div class="ui-cluster">
                         <Button
@@ -119,7 +136,7 @@ async function takeOut(q: Question, word: string) {
                     <p v-if="q.totals.left_out.some((x) => x.blocked)" class="ui-caption ui-muted">
                         {{ h('left_out_blocked') }}
                     </p>
-                </template>
+                </div>
             </template>
             <TextList
                 v-else-if="q.kind === 'text' && !cleared"
@@ -129,7 +146,7 @@ async function takeOut(q: Question, word: string) {
             />
             <Results v-else :kind="q.kind" :content="q.content" :totals="q.totals" :least="1" revealed />
             <template v-if="q.kind === 'choice' && q.content.other && q.totals.other && !cleared">
-                <component :is="below(q)" class="ui-label">{{ h('other_words') }}</component>
+                <component :is="below(q)" class="ui-label h-other-words">{{ h('other_words') }}</component>
                 <TextList :poll="poll" :part="q.part" :changed="q.totals.changed ?? q.totals.other" />
             </template>
         </section>
@@ -137,6 +154,10 @@ async function takeOut(q: Question, word: string) {
 </template>
 
 <style>
+.h-other-words {
+    margin-block-start: var(--kds-space-16);
+}
+
 .h-question + .h-question {
     padding-block-start: var(--kds-space-24);
     border-block-start: 1px solid var(--kds-color-divider);

@@ -8,6 +8,7 @@
 // OBHIJATRA_BIN is the server program to use; without it, one is built from server/. BROWSERS=chromium
 // runs only one browser.
 import { type PlaywrightWorkerOptions, defineConfig } from '@playwright/test';
+import { firefoxUserPrefs } from '../firefox';
 
 type Browser = PlaywrightWorkerOptions['browserName'];
 
@@ -18,5 +19,8 @@ export default defineConfig({
     outputDir: '../../test-results/e2e-device',
     workers: 1,
     forbidOnly: true,
-    projects: browsers.map((name) => ({ name, use: { browserName: name } })),
+    projects: browsers.map((name) => ({
+        name,
+        use: { browserName: name, launchOptions: { firefoxUserPrefs } },
+    })),
 });

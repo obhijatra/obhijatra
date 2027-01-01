@@ -286,7 +286,7 @@ func TestAfterRestore(t *testing.T) {
 	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) {
 		t.Error("both have the same mark:", err)
 	}
-	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "switch off again", "disconnect again", "new device code"} {
+	for _, text := range []string{filepath.Join(dir, "data"), "knows (1)", "sign in again", "results of live sessions have ended", "switch off again", "disconnect again", "end again every session", "new device code"} {
 		if !strings.Contains(out, text) {
 			t.Errorf("%q is missing in %s", text, out)
 		}

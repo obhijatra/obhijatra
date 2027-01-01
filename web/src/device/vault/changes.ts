@@ -6,7 +6,7 @@ import { unlessDamaged } from '../each';
 import type { EntityChange } from '../sync/entities';
 import { type Context, getMeta, place, putMeta } from './context';
 import type { Transaction } from './database';
-import type { ChangeRow, PullState, VaultSchema, VaultStore } from './schema';
+import type { ChangeRow, PullState, RecordRow, VaultSchema, VaultStore } from './schema';
 
 // Lists change by the records people make: one form registers a household, and the next one chooses
 // it. The server does this when a record arrives, and until then this device does it for itself
@@ -143,9 +143,20 @@ export class Changes {
         const { data } = this.c.keys();
         const rows = await Promise.all(
             changes.map(async (c): Promise<ChangeRow> => {
-                const { record, n, seq, group, instance, item, receivedIn, refused, ...change } = c;
+                const {
+                    record,
+                    n,
+                    seq,
+                    group,
+                    instance,
+                    later = [],
+                    item,
+                    receivedIn,
+                    refused,
+                    ...change
+                } = c;
                 const box = await lockJson(data, this.place(record, n), change);
-                return { record, n, seq, group, instance, item, receivedIn, refused, box };
+                return { record, n, seq, group, instance, later, item, receivedIn, refused, box };
             }),
         );
         await this.c.db.write(['changes'], async (tx) => {
@@ -217,5 +228,14 @@ export async function noteChanges(tx: Write, record: string, news: Partial<Chang
     const store = tx.objectStore('changes');
     for (const row of await store.getAll(IDBKeyRange.bound([record], [record, []]))) {
         await store.put({ ...row, ...news });
+    }
+}
+
+/** Notes a revision on what the ones before it have changed, for these may be deleted here first. */
+export async function noteRevision(tx: Write, { group, instance }: RecordRow): Promise<void> {
+    const store = tx.objectStore('changes');
+    for (const row of await store.getAll()) {
+        if (row.group !== group || row.instance === instance) continue;
+        await store.put({ ...row, later: [...new Set([...(row.later ?? []), instance])] });
     }
 }

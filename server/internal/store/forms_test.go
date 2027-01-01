@@ -223,7 +223,8 @@ func TestBlobRefsAreComplete(t *testing.T) {
 				if err := scan(&c); err != nil {
 					return err
 				}
-				if !strings.Contains(c, "sha") && !strings.Contains(c, "blob") || strings.HasPrefix(c, "package_blobs.") && c != "package_blobs.sha256" {
+				name := strings.TrimPrefix(c, "live_shares.") // "shares" holds "sha"
+				if !strings.Contains(name, "sha") && !strings.Contains(name, "blob") || strings.HasPrefix(c, "package_blobs.") && c != "package_blobs.sha256" {
 					return nil
 				}
 				if slices.Contains(store.BlobRefs(), c) {

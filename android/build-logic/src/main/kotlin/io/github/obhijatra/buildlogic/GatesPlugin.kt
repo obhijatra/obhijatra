@@ -18,7 +18,16 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  *   jar or prebuilt file that can reach the app;
  * - `javaRosaPin`: JavaRosa pinned with `strictly()` and shipped at exactly that version everywhere.
  * Each fails with a named error, and also fails (OBHIJATRA_GATE_COVERAGE) if it cannot see a classpath it
- * must see, if a build other than build-logic is included, or if another build supplies a library. `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
+ * must see, if a build other than build-logic is included, or if another build supplies a library.
+ *
+ * The code gates (CodeGates) then read what each project has compiled, before anything is packed or installed:
+ * - `forbiddenApiGate`: our own code speaks to a network, starts programs, loads code, calls by reflection and shows
+ *   web pages only where ForbiddenApiGrants allows it (OBHIJATRA_FORBIDDEN_API);
+ * - `manifestRules` (apps only): permissions, parts that are open to other apps, backup, encryption on the way and more
+ *   are in every merged manifest what they have to be (ManifestRules; OBHIJATRA_MANIFEST_RULES).
+ * Both also fail with OBHIJATRA_GATE_COVERAGE if a build variant has not been checked.
+ *
+ * `obhijatraGates` runs them all. In the app, `runtimeComponents` lists every library that ships
  * (the licence gate's input). A banned Gradle plugin (google-services, Crashlytics and similar) stops the
  * build at once.
  */
@@ -68,8 +77,11 @@ class GatesPlugin : Plugin<Project> {
         }
         project.tasks.register(ALL_GATES) {
             group = "verification"
-            description = "Runs every Obhijatra supply-chain gate in this project."
+            description = "Runs every Obhijatra gate in this project: the supply-chain gates, the forbidden-API " +
+                "gate and, in apps, the manifest rules."
             dependsOn(gates)
+            // forbiddenApiGate, and in apps manifestRules.
+            dependsOn(project.tasks.withType(CodeGateCoverageTask::class.java))
         }
         project.tasks.named { it in HOOKS || it.startsWith("compile") }.configureEach { dependsOn(gates) }
 
@@ -84,6 +96,8 @@ class GatesPlugin : Plugin<Project> {
             }
             project.tasks.named { it == "check" || it == ALL_GATES }.configureEach { dependsOn(components) }
         }
+
+        CodeGates.wire(project)
     }
 
     /** The versions named [names] in the `libs` catalogue, in that order; empty if any is missing. */

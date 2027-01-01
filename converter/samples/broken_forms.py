@@ -263,6 +263,7 @@ town | far east | Far east
 town | | No name
 town | west |
 town | ${a} | Answer
+town | |
 """,
         },
         problems=(
@@ -271,6 +272,7 @@ town | ${a} | Answer
             "choice_name_missing@choices!B5",
             "choice_label_missing@choices!C6",
             "choice_name_reference@choices!B7",
+            "choice_empty@choices!B8",
         ),
     ),
     Sample(
@@ -425,6 +427,50 @@ end_repeat | |
         problems=("file_list_in_repeat@survey!A3",),
     ),
     Sample(
+        "file_not_named",
+        {"survey": "type | name | label\nselect_one_from_file | a | One"},
+        problems=("choice_file_not_named@survey!A2",),
+    ),
+    Sample(
+        "file_with_space",
+        {"survey": "type | name | label\nselect multiple from file my shops.csv | a | One"},
+        problems=("choice_file_with_space@survey!A2",),
+    ),
+    Sample(
+        "list_with_space",
+        {"survey": "type | name | label\nselect_one yes no | a | One"},
+        problems=("choice_list_with_space@survey!A2",),
+    ),
+    Sample(
+        "list_with_apostrophe",
+        {
+            "survey": """
+type | name | label | choice_filter | parameters
+select_one men's | a | One | |
+select_multiple men’s | b | Two | |
+rank women’s | c | Three | name != 'x' |
+select_one_from_file farmer's.csv | d | Four | |
+select_one m"s | e | Five | |
+range | f | Six | | start=1 end=2 step=1 tick_labelset=it's
+""",
+            "choices": """
+list_name | name | label
+men's | x | X
+women’s | y | Y
+m"s | z | Z
+it's | 1 | Low
+it's | 2 | High
+""",
+        },
+        problems=(
+            "choice_list_apostrophe@survey!A2",
+            "choice_list_apostrophe@survey!A3",
+            "choice_list_apostrophe@survey!A4",
+            "choice_file_apostrophe@survey!A5",
+            "choice_list_apostrophe@survey!E7",
+        ),
+    ),
+    Sample(
         "file_ending",
         {"survey": "type | name | label\nselect_one_from_file shops.xlsx | a | One"},
         problems=("choice_file_extension@survey!A2",),
@@ -441,6 +487,36 @@ end_repeat | |
             "entities": "list_name | label\ntrees |",
         },
         problems=("entity_label_missing@entities!B2",),
+    ),
+    # pyxform leaves out both rows of the sheet "entities": each names an answer that has more groups and repeats
+    # around it, up to its innermost repeat, than the question that is saved.
+    Sample(
+        "entity_inner_repeat",
+        {
+            "survey": """
+type | name | label | save_to
+select_one_from_file houses.csv | known | A house from last year? | places#house
+begin_repeat | house | House |
+text | head | Who is the head? | houses#head
+begin_repeat | member | Member |
+text | person | Name |
+integer | age | Age |
+end_repeat | | |
+end_repeat | | |
+""",
+            "entities": """
+list_name | label | entity_id | create_if | update_if
+places | ${known} | | count(${member}) > 3 |
+houses | concat(${head}, ', ', ${person}) | ${person} | ${age} = '' | ${age} > 3
+""",
+        },
+        problems=(
+            "entity_inner_repeat@entities!D2",
+            "entity_inner_repeat@entities!B3",
+            "entity_inner_repeat@entities!C3",
+            "entity_inner_repeat@entities!D3",
+            "entity_inner_repeat@entities!E3",
+        ),
     ),
     Sample(
         "entity_reserved",

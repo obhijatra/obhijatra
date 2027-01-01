@@ -1,0 +1,178 @@
+{
+  "form": "flags.xml",
+  "cases": [
+    {
+      "name": "an answer on its own is a condition, and the number 0 says no",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/person[1]/pname": "Asha",
+            "/data/hh[1]/person[1]/kids": 2
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[1]/job[1]/hours": 2
+          }
+        },
+        {
+          "add": "/data/hh"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[1]/pname": "Babul",
+            "/data/hh[2]/person[1]/kids": 0
+          }
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[1]/job[1]/hours": 0
+          }
+        },
+        {
+          "add": "/data/hh[2]/person"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[2]/pname": "Chitra",
+            "/data/hh[2]/person[2]/kids": 3
+          }
+        },
+        {
+          "add": "/data/hh[2]/person[2]/job"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[2]/job[2]/hours": 6
+          }
+        },
+        {
+          "add": "/data/hh[2]/person"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/pname": "Dipa"
+          }
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/job[1]/hours": 2
+          }
+        },
+        {
+          "add": "/data/hh[2]/person[3]/job"
+        },
+        {
+          "set": {
+            "/data/hh[2]/person[3]/job[2]/hours": 1
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[2]/person[1]/help": {
+              "choices": []
+            },
+            "/data/hh[2]/person[1]/other": {
+              "choices": [
+                "seeds",
+                "school",
+                "boat"
+              ]
+            },
+            "/data/hh[2]/person[1]/some": {
+              "choices": [
+                "school"
+              ]
+            },
+            "/data/hh[2]/person[1]/flag": {
+              "choices": []
+            },
+            "/data/hh[2]/person[1]/mother": {
+              "choices": [
+                "Chitra"
+              ]
+            },
+            "/data/hh[2]/person[1]/single": {
+              "choices": [
+                "Babul",
+                "Dipa"
+              ]
+            },
+            "/data/hh[2]/person[1]/named": {
+              "choices": [
+                "Chitra"
+              ]
+            },
+            "/data/hh[2]/person[1]/paid": {
+              "choices": [
+                "Chitra",
+                "Dipa"
+              ]
+            },
+            "/data/hh[2]/person[1]/busy": {
+              "choices": [
+                "Chitra"
+              ]
+            },
+            "/data/hh[2]/person[1]/idle": {
+              "choices": [
+                "Babul",
+                "Dipa"
+              ]
+            },
+            "/data/hh[2]/person[2]/help": {
+              "choices": [
+                "seeds",
+                "boat"
+              ]
+            },
+            "/data/hh[2]/person[2]/other": {
+              "choices": []
+            },
+            "/data/hh[2]/person[2]/some": {
+              "choices": [
+                "seeds",
+                "boat"
+              ]
+            },
+            "/data/hh[2]/person[2]/flag": {
+              "choices": [
+                "seeds",
+                "school",
+                "boat"
+              ]
+            }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/hh[1]/parents": "1",
+            "/data/hh[1]/others": "0",
+            "/data/hh[1]/both": "1",
+            "/data/hh[1]/workers": "1",
+            "/data/hh[1]/long_workers": "0",
+            "/data/hh[1]/zero": "no",
+            "/data/hh[1]/any_long": "no",
+            "/data/hh[1]/any_open": "no",
+            "/data/hh[1]/first": "yes",
+            "/data/hh[2]/parents": "1",
+            "/data/hh[2]/others": "2",
+            "/data/hh[2]/both": "1",
+            "/data/hh[2]/workers": "2",
+            "/data/hh[2]/long_workers": "1",
+            "/data/hh[2]/zero": "no",
+            "/data/hh[2]/any_long": "yes",
+            "/data/hh[2]/any_open": "yes",
+            "/data/hh[2]/first": "no",
+            "/data/hh[2]/in_words": "3",
+            "/data/hh[2]/no_note": "no",
+            "/data/hh[2]/a_note": "yes",
+            "/data/hh[2]/a_row": "yes",
+            "/data/hh[2]/no_row": "no"
+          }
+        }
+      ]
+    }
+  ]
+}

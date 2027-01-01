@@ -1,11 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide, reactive, ref, watch } from 'vue';
+import { computed, provide, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '@/lib/api/client';
 import type { RecordDetail } from '@/lib/api/types.gen';
 import { common, formatDateTime } from '@/lib/i18n';
+import { lazily } from '@/lib/lazily';
 import AsyncView from '@/ui/AsyncView.vue';
 import Banner from '@/ui/Banner.vue';
 import Button from '@/ui/Button.vue';
@@ -28,7 +29,7 @@ import Switch from '@/ui/Switch.vue';
 import { useAsync } from '@/ui/use/async';
 import NotFound from '../../frame/NotFound.vue';
 import { useProject } from '../../project';
-import { saveAs } from '../../save';
+import { fileName, saveAs } from '../../save';
 import { useTitle } from '../../title';
 import AnswerGroup from './AnswerGroup.vue';
 import { type Data, isEmpty, answersTo } from './answers';
@@ -41,11 +42,11 @@ import RecordFacts from './RecordFacts.vue';
 import RecordHistory from './RecordHistory.vue';
 import RecordReview from './RecordReview.vue';
 import { filesOf, firstAnswers, type ShownRecord, shownKey } from './shown';
-import { fileName, recordTitle } from './titles';
+import { recordTitle } from './titles';
 import { d } from './words';
 
 // One record: its answers in the order of the form, and beside them what people decided about it.
-const PlaceMap = defineAsyncComponent(() => import('./PlaceMap.vue'));
+const PlaceMap = lazily(() => import('./PlaceMap.vue'));
 const route = useRoute();
 const router = useRouter();
 const form = useForm();
