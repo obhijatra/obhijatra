@@ -67,8 +67,8 @@ var (
 		bn: "রেকর্ডে এত বেশি ফাইল আছে যে এই সার্ভার তা নেয় না। কিছুই জমা হয়নি।"}
 	errUnreadable = answer{status: http.StatusUnprocessableEntity, en: "The server cannot read this record. Nothing was stored.",
 		bn: "সার্ভার এই রেকর্ড পড়তে পারে না। কিছুই জমা হয়নি।"}
-	errNoID = answer{status: http.StatusUnprocessableEntity, en: "The record has no ID of its own, so the server could not tell whether it has come before. Nothing was stored.",
-		bn: "রেকর্ডটির নিজের কোনো আইডি নেই, তাই এটি আগে এসেছে কি না সার্ভার বুঝতে পারে না। কিছুই জমা হয়নি।"}
+	errNoID = answer{status: http.StatusUnprocessableEntity, en: "The record has no ID that the server can use, so it could not tell whether the record has come before. Nothing was stored.",
+		bn: "রেকর্ডটির এমন কোনো আইডি নেই যা সার্ভার ব্যবহার করতে পারে, তাই এটি আগে এসেছে কি না বোঝা যায় না। কিছুই জমা হয়নি।"}
 
 	errFull = answer{status: http.StatusServiceUnavailable, en: "The server has no room left for records. Keep them on the phone and try again later.",
 		bn: "সার্ভারে রেকর্ড রাখার জায়গা শেষ। রেকর্ড ফোনে রেখে দিন, পরে আবার চেষ্টা করুন।", wait: 600}
@@ -96,7 +96,7 @@ func answerFor(err error) answer {
 		return errTooLarge
 	case errors.As(err, &refused) && refused.Code == "no_instance_id":
 		return errNoID
-	case errors.Is(err, xform.ErrRecord):
+	case errors.Is(err, xform.ErrRecord), errors.Is(err, store.ErrText), errors.Is(err, store.ErrIDLength):
 		return errUnreadable
 	}
 	return errFault

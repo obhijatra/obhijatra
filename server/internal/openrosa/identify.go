@@ -84,7 +84,6 @@ func (s *Server) identify(r *request) error {
 		return s.ask(r, ended, false)
 	}
 	if c.stale {
-		drain(r)
 		return s.ask(r, errSignIn, true)
 	}
 	r.app = app

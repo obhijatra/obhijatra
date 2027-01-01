@@ -9,6 +9,7 @@
 package openrosa
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,6 +134,8 @@ func (s *Server) handle(pattern string, fn func(*request) error) {
 		default:
 			if err = s.identify(r); err == nil {
 				err = fn(r)
+			} else if errors.Is(err, errSignIn) && hr.Header.Get("Expect") == "" {
+				drain(r) // an app that has to send its record once more should hear why
 			}
 		}
 		if err == nil || hr.Context().Err() != nil {

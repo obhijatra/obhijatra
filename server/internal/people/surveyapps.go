@@ -4,6 +4,7 @@
 package people
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/obhijatra/obhijatra/server/internal/authz"
@@ -34,8 +35,16 @@ func (s Service) MayConnectApp(t *store.Tx, who authz.Principal, account, projec
 	if who.Account == a.ID {
 		return nil
 	}
+	err = covers(who, onSurveyApp(gs, project, until), a.Properties)
+	if errors.Is(err, authz.ErrDenied) && covers(who, onSurveyApp(gs, project, s.Site.Clock.Ms()+1), a.Properties) == nil {
+		return authz.ErrOutlasts
+	}
+	return err
+}
+
+// onSurveyApp returns what is left of somebody's roles on such a phone.
+func onSurveyApp(gs []authz.Grant, project string, until int64) (there []authz.Grant) {
 	phone := authz.Principal{}.OnSurveyApp("", project)
-	var there []authz.Grant
 	for _, g := range gs {
 		if g.Project != "" && g.Project != project {
 			continue
@@ -47,5 +56,5 @@ func (s Service) MayConnectApp(t *store.Tx, who authz.Principal, account, projec
 		}
 		there = append(there, g)
 	}
-	return covers(who, there, a.Properties)
+	return there
 }

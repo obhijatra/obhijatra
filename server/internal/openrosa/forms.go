@@ -20,6 +20,7 @@ import (
 
 	"github.com/obhijatra/obhijatra/server/internal/entities"
 	"github.com/obhijatra/obhijatra/server/internal/forms"
+	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
 	"github.com/obhijatra/obhijatra/server/internal/xform"
 )
@@ -49,8 +50,8 @@ func (s *Server) formList(r *request) error {
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			f, err := t.Form(id)
+		for _, form := range ids {
+			f, err := t.Form(form)
 			if err != nil {
 				return err
 			}
@@ -106,6 +107,9 @@ type published struct {
 // fetchable returns the version that an address names. Also one that was replaced or whose form was closed, so
 // that a download which has begun ends well. To everybody else it does not exist.
 func (s *Server) fetchable(t *store.Tx, r *request) (p published, err error) {
+	if !id.Valid(r.PathValue("version")) {
+		return p, store.ErrNotFound // not even a text that a database takes
+	}
 	if p.form, p.version, p.schema, err = s.Forms.Version(t, r.PathValue("version")); err != nil {
 		return p, err
 	}
@@ -276,12 +280,13 @@ func (s *Server) rows(r *request) error {
 		} `xml:"entities"`
 	}{}
 	var asked []string
-	for _, id := range strings.Split(r.URL.Query().Get("id"), ",") {
-		if id = strings.TrimSpace(id); id != "" && !slices.Contains(asked, id) {
-			asked = append(asked, id)
+	gone := map[string]bool{}
+	for _, row := range strings.Split(r.URL.Query().Get("id"), ",") {
+		row = strings.TrimSpace(row)
+		if _, twice := gone[row]; row != "" && !twice {
+			asked, gone[row] = append(asked, row), false
 		}
 	}
-	gone := map[string]bool{}
 	err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error {
 		_, l, err := s.formFile(t, r)
 		if err != nil {
@@ -302,9 +307,9 @@ func (s *Server) rows(r *request) error {
 		if err != nil {
 			return err
 		}
-		for id, e := range found {
+		for row, e := range found {
 			item, had := items[e.Key]
-			gone[id] = had && item == nil
+			gone[row] = had && item == nil
 		}
 		return nil
 	})
@@ -314,8 +319,8 @@ func (s *Server) rows(r *request) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range asked {
-		out.Entities.Rows = append(out.Entities.Rows, row{id, gone[id]})
+	for _, name := range asked {
+		out.Entities.Rows = append(out.Entities.Rows, row{name, gone[name]})
 	}
 	writeXML(r.w, http.StatusOK, out)
 	return nil

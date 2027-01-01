@@ -4,6 +4,7 @@
 package openrosa
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -33,6 +34,8 @@ const (
 	maxFields   = 20
 	maxField    = 64 << 10
 	maxHeader   = 16 << 10
+	// maxLine is how long the line between two parts may be. 70 letters are allowed.
+	maxLine = 200
 	// keepTime is how long it may take to store a record that has arrived.
 	keepTime = 5 * time.Minute
 )
@@ -113,15 +116,16 @@ func (s *Server) takeIn(r *request) (a answer, err error) {
 // gives back the place that a large record needed.
 func (s *Server) read(r *request, u *upload) (free func(), err error) {
 	free = func() {}
+	kind, about, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if line := about["boundary"]; err != nil || kind != "multipart/form-data" || line == "" || len(line) > maxLine {
+		return free, errNoRecord
+	}
 	body := &source{r: r.Body}
 	r.Body = struct {
 		io.Reader
 		io.Closer
 	}{body, r.Body}
-	parts, err := r.MultipartReader()
-	if err != nil {
-		return free, errNoRecord
-	}
+	parts := multipart.NewReader(body, about["boundary"])
 	for {
 		p, err := body.nextPart(parts)
 		if errors.Is(err, io.EOF) {
@@ -145,6 +149,9 @@ func (s *Server) read(r *request, u *upload) (free func(), err error) {
 		if err != nil {
 			return free, body.orFault(err)
 		}
+	}
+	if !bytes.Contains(body.last, []byte("--"+about["boundary"]+"--")) {
+		return free, errBroken // cut off, and whoever passed it on took that for the end
 	}
 	// What stands behind the last part means nothing, but the app has to get rid of it.
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
@@ -278,7 +285,7 @@ func (u *upload) skipField(name string, p io.Reader) error {
 
 // readFile puts a file into the file store.
 func (s *Server) readFile(r *request, u *upload, p *multipart.Part) error {
-	f := data.File{Name: p.FileName(), Type: mediaType(p.Header.Get("Content-Type"))}
+	f := data.File{Name: spelling.Kept(p.FileName()), Type: mediaType(p.Header.Get("Content-Type"))}
 	if u.record != nil {
 		// Checked before taking in the content: there may be a lot of it.
 		name, ok := nameIn(u.record, f.Name)
@@ -417,7 +424,12 @@ type source struct {
 	err error
 	// header is how much may still be read before the next part begins, or -1 within a part.
 	header int
+	// last is the end of what was read, lastKept bytes at least.
+	last []byte
 }
+
+// lastKept is more than a multipart.Reader reads ahead, so that the line which ends a request is still there.
+const lastKept = 8 << 10
 
 var errHeader = errors.New("the lines before a part are too long")
 
@@ -435,6 +447,9 @@ func (s *source) Read(p []byte) (int, error) {
 	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		s.err = err
+	}
+	if s.last = append(s.last, p[:n]...); len(s.last) > 8*lastKept {
+		s.last = append(s.last[:0], s.last[len(s.last)-lastKept:]...)
 	}
 	return n, err
 }
