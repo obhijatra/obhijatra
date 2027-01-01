@@ -5,6 +5,7 @@ import { iconSettings } from '@/ui/icons/icons';
 import { defineArea } from '../../area';
 import { t } from '../../words';
 import { p } from '../people/words';
+import { o } from '../programs/words';
 
 export default defineArea({
     strings: p,
@@ -12,7 +13,7 @@ export default defineArea({
         {
             path: 'settings',
             meta: { needs: 'site.manage', title: () => t('site_settings') },
-            component: () => import('./SettingsPage.vue'),
+            children: [{ path: '', meta: { strings: o }, component: () => import('./SettingsPage.vue') }],
         },
     ],
     place: {

@@ -175,15 +175,15 @@ func (a *API) linkRoutes() {
 	route(a, "GET "+people, may, func(r *Req, _ None) (out PublicLinkPeople, err error) {
 		const page = 100
 		out.People = []PublicLinkPerson{}
-		q := r.URL.Query()
-		if state := q.Get("state"); state != "" && state != "answered" && state != "waiting" {
+		state, after := r.query("state"), r.query("after")
+		if state != "" && state != "answered" && state != "waiting" {
 			return out, Invalid("state", "choice")
 		}
-		if after := q.Get("after"); after != "" && !id.Valid(after) {
+		if after != "" && !id.Valid(after) {
 			return out, Invalid("after", "cursor")
 		}
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-			ps, err := a.Links.People(t, r.Scope, a.publicURL(r.Request), r.Path("link"), q.Get("state"), q.Get("after"), page)
+			ps, err := a.Links.People(t, r.Scope, a.publicURL(r.Request), r.Path("link"), state, after, page)
 			for _, p := range ps {
 				out.People = append(out.People, PublicLinkPerson{p.ID, p.Entity.ID, p.Entity.Label, p.Address, p.Submission, p.AnsweredAt})
 			}

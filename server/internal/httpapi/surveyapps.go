@@ -31,6 +31,8 @@ type SurveyAppOut struct {
 // SurveyAppPage is part of a project's list, newest first. Before is the cursor for the next page; empty at the
 // end.
 type SurveyAppPage struct {
+	// On says whether the server lets such apps in at all.
+	On         bool           `json:"on"`
 	SurveyApps []SurveyAppOut `json:"survey_apps"`
 	Before     string         `json:"before"`
 }
@@ -109,9 +111,9 @@ func surveyAppProject(t *store.Tx, r *http.Request) (string, error) {
 // listSurveyApps lists part of a project's phones with other survey apps, also those whose access has ended. The
 // query may say before.
 func (a *API) listSurveyApps(r *Req, _ None) (out SurveyAppPage, err error) {
-	out.SurveyApps = []SurveyAppOut{}
+	out.On, out.SurveyApps = a.Site.Settings().Outside.SurveyApps, []SurveyAppOut{}
 	err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
-		all, err := t.SurveyApps(r.Scope, r.URL.Query().Get("before"), surveyAppPage)
+		all, err := t.SurveyApps(r.Scope, r.query("before"), surveyAppPage)
 		if err != nil {
 			return err
 		}

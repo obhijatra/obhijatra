@@ -38,6 +38,7 @@ Each area of the product has two files with the same keys: `<area>.en.json` and 
 | `live`             | What participants of a live session and the screen in the room see: joining, polls, quizzes, results, questions                        |
 | `hosting`          | The Live tab of the admin website: preparing and running live sessions, moderation, results                                            |
 | `public`           | What people without an account see who open a form by its link: before the first question, after sending, and why a link does not open |
+| `programs`         | Phones with other survey apps, keys for programs, webhooks, and the switches for them in the settings                                  |
 
 The website loads an area only when a page needs it, and only in the language on screen.
 

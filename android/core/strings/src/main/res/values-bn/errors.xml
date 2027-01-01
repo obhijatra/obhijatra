@@ -81,6 +81,7 @@
     <string name="errors_file_name" formatted="false">এই ফাইলের নাম ব্যবহার করা যায় না। নাম বদলান: অক্ষর, সংখ্যা, ডট ও হাইফেন চলবে, স্ল্যাশ নয়।</string>
     <string name="errors_number" formatted="false">এটি পূর্ণ সংখ্যা নয়। শুধু অঙ্ক দিন।</string>
     <string name="errors_too_many" formatted="false">একবারে এতগুলো করা যায় না। কম বেছে নিন।</string>
+    <string name="errors_host" formatted="false">প্রতিটি আলাদা লাইনে লিখুন: কম্পিউটারের নাম, ঠিকানা, বা স্ল্যাশ (/) দিয়ে লেখা ঠিকানার পরিসর।</string>
     <string name="errors_too_many_exports" formatted="false">আপনার কয়েকটি এক্সপোর্ট আগে থেকেই চলছে। একটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন।</string>
     <string name="errors_text_invalid" formatted="false">লেখায় এমন একটি অক্ষর আছে যা সংরক্ষণ করা যায় না। পেস্ট না করে নিজে টাইপ করুন।</string>
     <string name="errors_id_too_long" formatted="false">আইডিটি বেশি লম্বা। ছোট একটি দিন।</string>

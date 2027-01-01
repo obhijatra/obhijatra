@@ -140,7 +140,7 @@ async function act(x: PublicLinkPerson, what: string) {
 
 <template>
     <section class="l-people" aria-labelledby="l-people">
-        <header class="l-people-head">
+        <header class="c-part-head">
             <div>
                 <h2 id="l-people" class="ui-title-s">{{ l('people') }}</h2>
                 <p class="ui-muted">{{ l('people_text') }}</p>
@@ -208,18 +208,6 @@ async function act(x: PublicLinkPerson, what: string) {
     flex-direction: column;
     gap: var(--kds-space-16);
     margin-block-end: var(--kds-space-32);
-}
-
-.l-people-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--kds-space-12) var(--kds-space-24);
-}
-
-.l-people-head > :first-child {
-    flex: 1 1 18rem;
 }
 
 .l-person {

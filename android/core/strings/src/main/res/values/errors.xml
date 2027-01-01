@@ -81,6 +81,7 @@
     <string name="errors_file_name" formatted="false">This file name cannot be used. Rename the file: letters, digits, dots, hyphens and no slashes.</string>
     <string name="errors_number" formatted="false">This is not a whole number. Enter digits only.</string>
     <string name="errors_too_many" formatted="false">These are more than can be handled at once. Choose fewer.</string>
+    <string name="errors_host" formatted="false">Write each on a line of its own: the name of a computer, an address, or a range of addresses with a slash.</string>
     <string name="errors_too_many_exports" formatted="false">You already have several exports running. Wait until one has finished.</string>
     <string name="errors_text_invalid" formatted="false">The text holds a character that cannot be stored. Type it again instead of pasting it.</string>
     <string name="errors_id_too_long" formatted="false">The ID is too long. Use a shorter one.</string>

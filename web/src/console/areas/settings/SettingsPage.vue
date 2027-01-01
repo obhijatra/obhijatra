@@ -24,6 +24,8 @@ import { person, refresh } from '../../session';
 import { t } from '../../words';
 import { NAMES } from '../people/draft';
 import { p } from '../people/words';
+import OutsideSettings from '../programs/OutsideSettings.vue';
+import { o } from '../programs/words';
 
 type Shown = Omit<Settings, 'revision'>;
 const draft = ref<Shown>();
@@ -48,12 +50,18 @@ const whole = useWhole<Shown, Settings>({
         { label: p('offline'), of: (x) => days(x.policy.max_offline_days) },
         { label: p('media'), of: (x) => p(`media_${x.policy.media_network as 'any' | 'wifi'}`) },
         { label: p('min_app'), of: (x) => x.policy.min_app },
+        { label: o('allow_apps'), of: (x) => o(x.outside.survey_apps ? 'on' : 'off') },
+        { label: o('hosts'), of: (x) => x.outside.hook_hosts },
     ],
     values: ({ revision: _, ...shown }) => shown,
     read: () => draft.value!,
     write: (x) => (draft.value = x),
     fetch: () => call('GET /api/v1/settings', {}),
-    send: (values, { revision }) => call('PUT /api/v1/settings', { body: { ...values, revision } }),
+    send: ({ outside, ...values }, { revision }) => {
+        const hook_hosts = outside.hook_hosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
+        const body = { ...values, outside: { ...outside, hook_hosts }, revision };
+        return call('PUT /api/v1/settings', { body });
+    },
 });
 useUnsaved(() => whole.dirty);
 
@@ -69,6 +77,8 @@ const form = useSubmit(
         'policy.lock_after_s',
         'policy.max_offline_days',
         'policy.media_network',
+        'outside.survey_apps',
+        'outside.hook_hosts',
     ],
     async () => {
         settings.set(await whole.save());
@@ -197,6 +207,7 @@ const site = person().site;
                     :hint="p('min_app_hint')"
                 />
             </PageSection>
+            <OutsideSettings v-model="draft.outside" :errors="form.errors" />
             <PageSection :heading="p('server')" :text="p('server_text')">
                 <div class="ui-stack-s">
                     <h3 class="ui-label">{{ p('fingerprint') }}</h3>

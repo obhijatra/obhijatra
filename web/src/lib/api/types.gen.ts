@@ -1813,6 +1813,7 @@ export interface SurveyAppOut {
 }
 
 export interface SurveyAppPage {
+  on: boolean;
   survey_apps: SurveyAppOut[];
   before: string;
 }

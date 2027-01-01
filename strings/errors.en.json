@@ -77,6 +77,7 @@
   "file_name": "This file name cannot be used. Rename the file: letters, digits, dots, hyphens and no slashes.",
   "number": "This is not a whole number. Enter digits only.",
   "too_many": "These are more than can be handled at once. Choose fewer.",
+  "host": "Write each on a line of its own: the name of a computer, an address, or a range of addresses with a slash.",
   "too_many_exports": "You already have several exports running. Wait until one has finished.",
   "text_invalid": "The text holds a character that cannot be stored. Type it again instead of pasting it.",
   "id_too_long": "The ID is too long. Use a shorter one.",

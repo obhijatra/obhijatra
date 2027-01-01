@@ -153,6 +153,19 @@ form[inert] > :not(.c-form-actions) {
     min-inline-size: min(11rem, calc(100% - var(--ui-control) - var(--kds-space-16)));
 }
 
+/* The top of a part that fills the page: what it is, and what can be done with all of it. */
+.c-part-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--kds-space-12) var(--kds-space-24);
+}
+
+.c-part-head > :first-child {
+    flex: 1 1 18rem;
+}
+
 /* A notice that belongs right below the page's title. */
 .c-after-head {
     margin-block-end: var(--kds-space-24);
