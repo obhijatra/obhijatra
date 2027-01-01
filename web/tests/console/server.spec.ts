@@ -199,7 +199,7 @@ const seen = (page: Page, change: (now: BackupsOut) => void) =>
         change(now);
         return route.fulfill({ response: answer, json: now });
     });
-const under = { since: 1, doing: 'writing', done: 0, total: 0 };
+const under = () => ({ since: Date.now(), doing: 'writing', done: 0, total: 0 });
 
 test('A backup that broke off is not called ready, and one that cannot begin has not begun', async ({
     fresh,
@@ -211,7 +211,7 @@ test('A backup that broke off is not called ready, and one that cannot begin has
     let doing = true;
     let failed = '';
     await seen(page, (now) => {
-        now.doing = doing ? under : null;
+        now.doing = doing ? under() : null;
         now.failed = failed;
         now.failed_at = failed ? Date.now() : 0;
     });
@@ -239,12 +239,80 @@ test('A backup that broke off is not called ready, and one that cannot begin has
     }
 });
 
+test('A backup is called ready also when the page looked in the moment in which it was noted', async ({
+    fresh,
+    open,
+}) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server', {}, fresh);
+    let doing = true;
+    // The new backup is the last good one already, and the server is still tidying up after it.
+    await seen(page, (now) => {
+        now.doing = doing ? { ...under(), since: now.good!.at, doing: 'checking' } : null;
+    });
+    await page.getByRole('link', { name: 'See the backups' }).click();
+    await expect(page.getByText('The backup is being checked')).toBeVisible();
+    doing = false;
+    await expect(page.getByText('The backup is ready')).toBeVisible();
+    await expect(page.getByText('The backup broke off')).toHaveCount(0);
+});
+
+test('A backup that broke off is not called ready either when the last one was made with a wrong clock', async ({
+    fresh,
+    open,
+}) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server', {}, fresh);
+    let doing = true;
+    await seen(page, (now) => {
+        now.doing = doing ? under() : null;
+        now.good!.at = Date.UTC(2099, 0);
+    });
+    await page.getByRole('link', { name: 'See the backups' }).click();
+    await expect(page.getByText('The backup is being written')).toBeVisible();
+    doing = false;
+    await expect(page.getByText('The backup broke off')).toBeVisible();
+});
+
+test('A backup is not said to have broken off when the connection is lost or the page is left', async ({
+    fresh,
+    open,
+}) => {
+    const owner = await owned(fresh);
+    await locked(owner);
+    const page = await open(owner, '/server/backups', {}, fresh);
+    const kept = section(page, 'Kept backups').locator('.ui-list > li');
+    await expect(kept).toHaveCount(1);
+    await page.route('**/api/v1/backups', (route) =>
+        route.request().method() === 'GET' ? route.abort() : route.fallback(),
+    );
+    await button(page, 'Make a backup now').click();
+    await expect(page.getByText(/^The backup has begun/)).toBeVisible();
+    await expect(page.getByText('The backup broke off')).toHaveCount(0);
+    await page.unroute('**/api/v1/backups'); // the page finds out by itself that the connection is back
+    await expect(kept).toHaveCount(2);
+    await expect(button(page, 'Make a backup now')).toBeEnabled();
+
+    // Who goes to another page before the answer is there is told the same.
+    await page.route('**/api/v1/backups', (route) =>
+        route.request().method() === 'GET' ? undefined : route.fallback(),
+    );
+    await expect(page.getByText(/^The backup has begun/)).toHaveCount(0);
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/v1/backups'));
+    await button(page, 'Make a backup now').click();
+    await asked;
+    await page.getByRole('link', { name: 'Projects', exact: true }).click();
+    await expect(page.getByText(/^The backup has begun/)).toBeVisible();
+});
+
 test('Who is signed out while a backup is made can sign in on the spot', async ({ fresh, open }) => {
     const owner = await owned(fresh);
     await locked(owner);
     const page = await open(owner, '/server', {}, fresh);
     await seen(page, (now) => {
-        now.doing = under;
+        now.doing = under();
     });
     await page.getByRole('link', { name: 'See the backups' }).click();
     await expect(page.getByText('The backup is being written')).toBeVisible();
