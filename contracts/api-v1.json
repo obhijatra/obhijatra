@@ -902,11 +902,25 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The part that is wanted, such as bytes=0-65535."
           }
         ],
         "responses": {
           "200": {
             "description": "It worked.",
+            "content": {
+              "*/*": {}
+            }
+          },
+          "206": {
+            "description": "The part that was asked for.",
             "content": {
               "*/*": {}
             }
@@ -919,6 +933,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "416": {
+            "description": "The file has no such part."
           },
           "429": {
             "$ref": "#/components/responses/Later"
@@ -1622,7 +1639,8 @@
           {
             "name": "format",
             "in": "query",
-            "description": "What kind of file it is. It must be given.",
+            "required": true,
+            "description": "What kind of file it is.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1730,7 +1748,8 @@
           {
             "name": "format",
             "in": "query",
-            "description": "What kind of file it is. It must be given.",
+            "required": true,
+            "description": "What kind of file it is.",
             "schema": {
               "type": "string",
               "enum": [

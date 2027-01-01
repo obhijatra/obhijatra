@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -486,6 +487,39 @@ func (w *everything) describedRoute(t *testing.T, doc object, key *browser, r ro
 		t.Errorf("%s: sends %q", r.pattern, sends)
 	}
 
+	// Without what is not marked as required it works too, and without what is, it does not.
+	address, all, _ := strings.Cut(e.path, "?")
+	given, err := url.ParseQuery(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	least := url.Values{}
+	for _, p := range r.access.program.Query {
+		if p.Required {
+			least[p.Name] = given[p.Name]
+		}
+	}
+	if method == "GET" {
+		if status, _, answer := key.raw(method, address+"?"+least.Encode(), kind, body); status != "200" {
+			t.Errorf("%s with %q only: %s %s", r.pattern, least, status, answer)
+		}
+	}
+	for name := range least {
+		given.Del(name)
+		if status, _, answer := key.raw(method, address+"?"+given.Encode(), kind, body); status != "422" {
+			t.Errorf("%s without %s: %s %s", r.pattern, name, status, answer)
+		}
+	}
+	if r.access.program.Parts {
+		for part, want := range map[string]string{"bytes=0-1": "206", "bytes=999999-": "416"} {
+			key.also = map[string]string{"Range": part}
+			if status, _, answer := key.raw(method, e.path, kind, body); status != want || status == "206" && len(answer) != 2 || op["responses"].(object)[status] == nil {
+				t.Errorf("%s: %s: %s, %d bytes", r.pattern, part, status, len(answer))
+			}
+		}
+		key.also = nil
+	}
+
 	want := slices.Clone(r.access.program.Prefixes)
 	for _, p := range r.access.program.Query {
 		want = append(want, p.Name)
@@ -511,6 +545,9 @@ func (b *browser) raw(method, path, kind string, body []byte) (status, sends str
 	}
 	b.introduce(r)
 	r.Header.Set("Content-Type", kind)
+	for name, value := range b.also {
+		r.Header.Set(name, value)
+	}
 	res, err := b.c.Do(r)
 	if err != nil {
 		b.t.Fatal(err)

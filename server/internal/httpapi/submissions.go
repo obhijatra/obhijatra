@@ -450,7 +450,7 @@ func (a *API) recordContentRoutes(records data.Service) {
 	})
 	raw(a, "GET "+base+"/files/{name}", read.ForPrograms(Doc{Area: "records", ID: "getRecordFile",
 		About: "One file of a record, such as a photo. A part of it can be asked for with Range.",
-		Query: revision, Sends: []string{"*/*"}}), func(r *Req) error {
+		Query: revision, Sends: []string{"*/*"}, Parts: true}), func(r *Req) error {
 		rev, err := revisionNumber(r.query("revision"))
 		if err != nil {
 			return err

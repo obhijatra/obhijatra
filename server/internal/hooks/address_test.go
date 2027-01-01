@@ -6,6 +6,7 @@ package hooks
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -102,10 +103,77 @@ func TestComputersThatAnAdministratorNamed(t *testing.T) {
 	}
 }
 
+// A server in a cloud, or in an office with IPv6, has an address that looks like any other on the internet.
+func TestThisComputerItself(t *testing.T) {
+	cards := func(texts ...string) (out []net.Addr) {
+		for _, x := range texts {
+			ip, n, err := net.ParseCIDR(x)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, &net.IPNet{IP: ip, Mask: n.Mask})
+		}
+		return append(out, &net.UnixAddr{Name: "x", Net: "unix"})
+	}
+	g := guardFor([]string{"db.office.example", "8.8.4.4", "2606:4700:0:9::/64"})
+	g.near = nearby(cards("127.0.0.1/8", "::1/128", "8.8.8.8/24", "8.8.4.4/32", "2606:4700:0:1::5/64", "2a00:1450:7:8::1/32", "2400:cb00::7/128", "fe80::1/64"))
+	for _, x := range []struct {
+		scheme, host, ip string
+		want             bool
+	}{
+		{"https", "any.example", "8.8.8.8", false},
+		{"https", "any.example", "::ffff:8.8.8.8", false},
+		{"https", "any.example", "8.8.8.9", true}, // a neighbour in a data centre, who can be anybody
+		{"https", "any.example", "8.8.4.4", true}, // an administrator has opened this one
+		{"http", "any.example", "8.8.4.4", true},
+		{"https", "any.example", "2606:4700:0:1::5", false},
+		{"https", "any.example", "2606:4700:0:1:ffff::1", false}, // the same network
+		{"https", "any.example", "2606:4700:0:2::1", true},
+		{"https", "any.example", "2a00:1450:7::9", false}, // no more than /48 counts as one network
+		{"https", "any.example", "2a00:1450:8::9", true},
+		{"https", "any.example", "2400:cb00::7", false},
+		{"https", "any.example", "2400:cb00::8", true},
+		{"https", "db.office.example", "8.8.8.8", true},
+		{"http", "db.office.example", "2606:4700:0:1::77", true}, // it stands in the same room
+		{"http", "db.office.example", "2606:4700:0:2::77", false},
+	} {
+		if got := g.allows(x.scheme, x.host, netip.MustParseAddr(x.ip)); got != x.want {
+			t.Errorf("%s://%s at %s: %v", x.scheme, x.host, x.ip, got)
+		}
+	}
+
+	// It is asked again for each message, and what it cannot find out counts as a no.
+	s, _ := testkit.Open(t, "")
+	testkit.Settings(t, s, func(n *site.Settings) { n.Outside.HookHosts = []string{"8.8.4.4"} })
+	h := New(s)
+	if err := h.mayGoTo(ctx, letterTo(t, "https://8.8.8.8").to); err != nil {
+		t.Errorf("before: %v", err)
+	}
+	h.cards = func() ([]net.Addr, error) { return cards("8.8.8.8/32"), nil }
+	if got := told(h.mayGoTo(ctx, letterTo(t, "https://8.8.8.8").to)); got != "url: hook_inside" {
+		t.Errorf("once this computer has the address: %s", got)
+	}
+	if got := h.post(ctx, letterTo(t, "https://8.8.8.8")); got.problem != "hook_inside" {
+		t.Errorf("when it connects: %+v", got)
+	}
+	h.cards = func() ([]net.Addr, error) { return nil, errors.New("no right to look") }
+	for address, want := range map[string]string{"https://1.1.1.1": "url: hook_inside", "https://8.8.4.4": ""} {
+		if got := told(h.mayGoTo(ctx, letterTo(t, address).to)); got != want {
+			t.Errorf("%s, when the addresses cannot be read: %s", address, got)
+		}
+	}
+}
+
 func TestReadingAnAddress(t *testing.T) {
-	for _, good := range []string{"https://example.org", "https://example.org/", "http://10.0.0.5:8080/in?key=1", "https://[2606:4700::1]:443/x", "https://উদাহরণ.example/পথ"} {
-		if _, err := readAddress(good); err != nil {
+	for good, want := range map[string]string{
+		"https://example.org": "", "https://example.org/": "", "http://10.0.0.5:8080/in?key=1": "", "https://[2606:4700::1]:443/x": "", "https://[2606:4700::1]/x": "",
+		"https://উদাহরণ.বাংলা:8443/পথ": "https://xn--d5b6ci4b4b3a.xn--54b7fta0cc:8443/%E0%A6%AA%E0%A6%A5", "https://Example.ORG/In": "https://example.org/In", "https://my_db/in": "",
+	} {
+		u, err := readAddress(good)
+		if err != nil {
 			t.Errorf("%s: %v", good, err)
+		} else if got := u.String(); got != want && (got != good || want != "") {
+			t.Errorf("%s: %s", good, got)
 		}
 	}
 	for bad, why := range map[string]string{
@@ -113,8 +181,10 @@ func TestReadingAnAddress(t *testing.T) {
 		"gopher://example.org": "hook_address", "https:example.org": "hook_address", "https://": "hook_address", "https:///x": "hook_address", "https://example.org:": "hook_address",
 		"https://example.org:0": "hook_address", "https://example.org:65536": "hook_address", "https://example.org:x": "hook_address", "https://example.org/#x": "hook_address",
 		"https://exa mple.org": "hook_address", "https://example.org/\r\nHost: x": "hook_address", "https://[fe80::1%25eth0]/": "hook_address", "https://example.org/\x00": "hook_address",
-		"https://" + strings.Repeat("a", 254): "hook_address", "https://example.org/" + strings.Repeat("a", 2000): "hook_address",
-		"https://me:secret@example.org": "hook_address_password", "https://example.com@10.0.0.1": "hook_address_password",
+		"https://" + strings.Repeat("a", 254): "hook_address", "https://203.0.114.300/x": "hook_address", "https://10.1": "hook_address", "https://0x7f000001/": "hook_address",
+		"https://example..org": "hook_address", "https://exa,mple.org": "hook_address", "https://example.org%2f.evil.example": "hook_address", "https://[::ffff:1.2.3.4": "hook_address",
+		"https://example.org/" + strings.Repeat("a", 2000): "hook_address",
+		"https://me:secret@example.org":                    "hook_address_password", "https://example.com@10.0.0.1": "hook_address_password",
 	} {
 		_, err := readAddress(bad)
 		if r, ok := err.(Refused); !ok || r.Why != why { //nolint:errorlint // it is never wrapped
@@ -126,9 +196,11 @@ func TestReadingAnAddress(t *testing.T) {
 // What somebody types is checked at once, so that they can put it right.
 func TestTheAddressWhenItIsSaved(t *testing.T) {
 	s, _ := testkit.Open(t, "")
-	testkit.Settings(t, s, func(n *site.Settings) { n.Outside.HookHosts = []string{"inside.example", "192.168.1.0/24"} })
+	testkit.Settings(t, s, func(n *site.Settings) {
+		n.Outside.HookHosts = []string{"Inside.example.", "192.168.1.0/24", "দপ্তর.example"}
+	})
 	h := New(s)
-	h.Lookup = names(map[string][]string{"example.org": {"8.8.8.8", "2606:4700::1"}, "inside.example": {"10.0.0.5"}, "evil.example": {"8.8.8.8", "127.0.0.1"}, "range.example": {"192.168.1.9"}})
+	h.Lookup = names(map[string][]string{"example.org": {"8.8.8.8", "2606:4700::1"}, "inside.example": {"10.0.0.5"}, "xn--45bdmz7l.example": {"10.0.0.6"}, "evil.example": {"8.8.8.8", "127.0.0.1"}, "range.example": {"192.168.1.9"}})
 	for address, want := range map[string]string{
 		"https://example.org/x":    "",
 		"http://example.org/x":     "url: hook_https",
@@ -143,9 +215,10 @@ func TestTheAddressWhenItIsSaved(t *testing.T) {
 		"http://192.168.1.3":       "",
 		"https://192.168.2.3":      "url: hook_inside",
 		"https://169.254.169.254":  "url: hook_inside",
+		"http://দপ্তর.example":     "",
 		"https://unknown.example":  "", // perhaps the server has no connection yet
 		"http://unknown.example":   "url: hook_https",
-		"https://2130706433":       "", // no name that this finds; the check when it connects sees 127.0.0.1
+		"https://2130706433":       "url: hook_address",
 		"https://Example.ORG.:443": "",
 	} {
 		u, err := readAddress(address)

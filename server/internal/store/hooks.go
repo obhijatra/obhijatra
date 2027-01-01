@@ -36,6 +36,8 @@ type Hook struct {
 	// Failures is how often in a row the other side could not be reached, and RestUntil when to knock again.
 	Failures  int64
 	RestUntil int64
+	// Refused is how many tries in a row were answered, but not with a yes.
+	Refused int64
 	// Waiting is how many of its messages wait, and Missed how many were not kept because too many waited.
 	Waiting   int64
 	Missed    int64
@@ -76,7 +78,7 @@ type HookMessage struct {
 }
 
 const hookCols = `h.id, h.project_id, COALESCE(h.form_id, ''), h.name, h.url, h.events, h.settings, h.headers, h.secrets, h.status, h.stopped_why,
-	h.failures, h.rest_until, h.waiting, h.missed, h.created_at, COALESCE(h.created_by, ''), h.updated_at, h.last_ok_at`
+	h.failures, h.rest_until, h.refused, h.waiting, h.missed, h.created_at, COALESCE(h.created_by, ''), h.updated_at, h.last_ok_at`
 
 func (t *Tx) hooks(rest string, args ...any) ([]Hook, error) {
 	out := []Hook{}
@@ -84,7 +86,7 @@ func (t *Tx) hooks(rest string, args ...any) ([]Hook, error) {
 		var h Hook
 		var events, settings string
 		err := scan(&h.ID, &h.Project, &h.Form, &h.Name, &h.URL, &events, &settings, &h.Headers, &h.Secrets, &h.Status, &h.StoppedWhy,
-			&h.Failures, &h.RestUntil, &h.Waiting, &h.Missed, &h.CreatedAt, &h.CreatedBy, &h.UpdatedAt, &h.LastOKAt)
+			&h.Failures, &h.RestUntil, &h.Refused, &h.Waiting, &h.Missed, &h.CreatedAt, &h.CreatedBy, &h.UpdatedAt, &h.LastOKAt)
 		if err != nil {
 			return err
 		}
@@ -134,8 +136,8 @@ func (t *Tx) UpdateHook(h Hook) error {
 
 // SetHookState saves how a webhook goes: its status, its failures, and when it last worked.
 func (t *Tx) SetHookState(h Hook) error {
-	return t.MustChange(`UPDATE hooks SET status = ?, stopped_why = ?, failures = ?, rest_until = ?, missed = ?, last_ok_at = ? WHERE id = ?`,
-		h.Status, h.StoppedWhy, h.Failures, h.RestUntil, h.Missed, h.LastOKAt, h.ID)
+	return t.MustChange(`UPDATE hooks SET status = ?, stopped_why = ?, failures = ?, rest_until = ?, refused = ?, missed = ?, last_ok_at = ? WHERE id = ?`,
+		h.Status, h.StoppedWhy, h.Failures, h.RestUntil, h.Refused, h.Missed, h.LastOKAt, h.ID)
 }
 
 // StopHooks stops every webhook that is going, and returns how many those were. Their messages go on waiting.

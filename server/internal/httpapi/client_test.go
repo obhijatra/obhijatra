@@ -31,6 +31,8 @@ type browser struct {
 	person string
 	// key makes it a program instead of a browser.
 	key string
+	// also are headers that raw sends besides the usual ones.
+	also map[string]string
 }
 
 type world struct {

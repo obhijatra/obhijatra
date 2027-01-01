@@ -20,15 +20,20 @@ import { useSubmit } from '../../form';
 import PageSection from '../../parts/PageSection.vue';
 import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
+import PerhapsMade from './PerhapsMade.vue';
+import { collects } from '../people/roles';
 import { o } from './words';
 
 // Connects one phone with another survey app, and shows once what its person needs for that.
 const { project, at, above } = useProject();
 const path = { project: project.id };
 const team = useAsync(async (signal) => {
-    const all = await call('GET /api/v1/projects/{project}/team', { path, signal });
+    const [all, { roles }] = await Promise.all([
+        call('GET /api/v1/projects/{project}/team', { path, signal }),
+        call('GET /api/v1/roles', { signal }),
+    ]);
     return all
-        .filter((x) => x.status === 'active')
+        .filter((x) => x.status === 'active' && collects(x, roles))
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((x) => ({ value: x.id, label: x.name }));
 });
@@ -124,7 +129,7 @@ const typed = computed((): [string, string][] => [
                     :hint="o('app_last_day_hint')"
                     :error="form.errors['expires_at']"
                 />
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <PerhapsMade :form="form" :to="at('devices', 'apps')" />
                 <div class="c-form-actions">
                     <SaveChanges fresh dirty :busy="form.busy" :label="o('app_make')" />
                     <Button kind="text" :to="at('devices', 'apps')">{{ common('cancel') }}</Button>

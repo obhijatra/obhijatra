@@ -34,15 +34,19 @@ type Service struct {
 	// Lookup finds the addresses of a computer by its name.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 
-	trust    *tls.Config // whom to believe who they are; nil is the usual
-	patience time.Duration
+	trust              *tls.Config // whom to believe who they are; nil is the usual
+	patience, textWait time.Duration
+	// cards returns the addresses of this computer, and authorities says whether it knows anybody who vouches for
+	// the certificates of others.
+	cards       func() ([]net.Addr, error)
+	authorities func() bool
 }
 
 // New returns a service for a site.
 func New(s *site.Site) *Service {
 	return &Service{Site: s, Records: data.New(s), Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	}, patience: patience}
+	}, patience: patience, textWait: textWait, cards: net.InterfaceAddrs, authorities: hasAuthorities}
 }
 
 // Refused says what is wrong with something that a person has typed.
@@ -53,6 +57,8 @@ func (r Refused) Error() string { return r.Field + ": " + r.Why }
 var (
 	// ErrTooMany means that the project has as many webhooks as it can have.
 	ErrTooMany = errors.New("too_many_hooks")
+	// ErrAnswers means that the webhook sends answers, and this person may not have them sent away.
+	ErrAnswers = errors.New("hook_answers")
 	// ErrNotFinished means that a message is still waiting, so there is no need to send it again.
 	ErrNotFinished = errors.New("hook_message_waits")
 )
@@ -282,6 +288,16 @@ func MaySendAnswers(who authz.Principal, project string) bool {
 	return true
 }
 
+// maySend makes sure that nobody has answers sent away who may not see them all, also by a webhook that somebody
+// else has made. Everybody who looks after webhooks may stop one.
+func maySend(may authz.Scope, h store.Hook) error {
+	set, err := ReadSettings(h)
+	if err == nil && set.Answers != AnswersNone && !MaySendAnswers(may.Who(), h.Project) {
+		err = ErrAnswers
+	}
+	return err
+}
+
 // said is what the audit log keeps of a webhook. The path of an address can hold a password of the other program.
 func said(d Draft, u *url.URL) map[string]any {
 	return map[string]any{"name": d.Name, "host": u.Host, "events": d.Events, "answers": d.Answers, "fields": len(d.Fields), "headers": len(d.Headers)}
@@ -306,10 +322,14 @@ func (s *Service) Change(ctx context.Context, may authz.Scope, hook string, d Dr
 		}
 		if h.URL != was {
 			// The new one is not to blame for what the old one did.
-			h.Failures, h.RestUntil = 0, 0
+			h.Failures, h.RestUntil, h.Refused = 0, 0, 0
 			if err := t.SetHookState(h); err != nil {
 				return err
 			}
+		}
+		// What was refused before may arrive now, and nobody wants to wait a day to see that.
+		if err := t.WakeHookMessages(h.ID, now); err != nil {
+			return err
 		}
 		return s.log(t, may.Who(), h, "hook.updated", said(d, u), ip)
 	})
@@ -366,8 +386,11 @@ func (s *Service) Resume(ctx context.Context, may authz.Scope, hook, ip string) 
 		if h.Status == store.HookActive {
 			return nil
 		}
+		if err := maySend(may, h); err != nil {
+			return err
+		}
 		details := map[string]any{"name": h.Name, "waiting": h.Waiting, "missed": h.Missed}
-		h.Status, h.StoppedWhy, h.Failures, h.RestUntil, h.Missed = store.HookActive, "", 0, 0, 0
+		h.Status, h.StoppedWhy, h.Failures, h.RestUntil, h.Refused, h.Missed = store.HookActive, "", 0, 0, 0, 0
 		if err := errors.Join(t.SetHookState(h), t.WakeHookMessages(h.ID, now)); err != nil {
 			return err
 		}
@@ -397,6 +420,10 @@ func (s *Service) NewSecret(ctx context.Context, may authz.Scope, hook, ip strin
 		return "", err
 	}
 	return key.text(), s.edit(ctx, may, hook, func(t *store.Tx, h store.Hook, now int64) error {
+		// Whoever knows the secret can make up messages with answers, for a program that believes them.
+		if err := maySend(may, h); err != nil {
+			return err
+		}
 		var had []secret
 		if err := s.unlock(h.ID, "secrets", h.Secrets, &had); err != nil {
 			return err
@@ -423,6 +450,9 @@ func (s *Service) NewSecret(ctx context.Context, may authz.Scope, hook, ip strin
 // Again sends a finished message once more, or with message "" all that have failed. It returns how many.
 func (s *Service) Again(ctx context.Context, may authz.Scope, hook, message, ip string) (n int64, err error) {
 	err = s.edit(ctx, may, hook, func(t *store.Tx, h store.Hook, now int64) error {
+		if err := maySend(may, h); err != nil {
+			return err
+		}
 		if message != "" {
 			if m, err := t.HookMessage(h.ID, message); err != nil || m.Kind == KindTest {
 				return errors.Join(err, store.ErrNotFound)

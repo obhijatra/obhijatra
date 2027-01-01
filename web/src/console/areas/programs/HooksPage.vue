@@ -14,7 +14,7 @@ import { useAsync } from '@/ui/use/async';
 import { asList } from '../../list';
 import TabHeader from '../../parts/TabHeader.vue';
 import { useProject } from '../../project';
-import { hookLook } from './hook';
+import { hookLook, hostOf } from './hook';
 import { o } from './words';
 
 // The other programs that a project tells about its records, and whether they can be reached.
@@ -26,11 +26,10 @@ const list = asList(state, (x) => x.hooks);
 const full = computed(() => !!state.data && state.data.hooks.length >= state.data.most);
 const active = project.status !== 'archived';
 
-const host = (x: HookOut) => new URL(x.url).host;
 const columns = computed(() => [
     { key: 'name', label: o('hook_name'), value: (x: HookOut) => x.name, wrap: true, min: '12rem' },
     { key: 'state', label: o('hook_state'), value: (x: HookOut) => hookLook(x).text },
-    { key: 'host', label: o('hook_address'), value: host, wrap: true },
+    { key: 'host', label: o('hook_address'), value: (x: HookOut) => hostOf(x.url), wrap: true },
     { key: 'waiting', label: o('hook_waiting'), value: (x: HookOut) => x.waiting, number: true },
     {
         key: 'last',

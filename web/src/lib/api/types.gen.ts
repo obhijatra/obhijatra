@@ -551,6 +551,7 @@ export interface HookOut {
   stopped_why: string;
   failures: number;
   rest_until: number;
+  refused: number;
   waiting: number;
   missed: number;
   old_secret_until: number;

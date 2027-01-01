@@ -93,9 +93,11 @@ Every refusal is a small JSON document (`application/problem+json`) whose `code`
 |---|---|---|
 | 401 | `api_key_invalid` | There is no such key, it has ended or was taken back, or its owner may no longer have keys here |
 | 403 | `not_allowed` | The key, or its owner, does not hold the right that this needs |
+| 400 | `text_invalid` | The UUID in `X-Obhijatra-Attempt`, or a text, is not written as it must be |
 | 403 | `not_for_programs` | This address is for the website only |
 | 404 | `not_found` | It does not exist, or the key may not know that it does |
 | 409 | `record_changed`, `conflict` | Somebody was faster. Read it again, then decide |
+| 409 | `arrived_before` | The first request with this UUID is still at work, broke off in the middle, or asked for something else. Wait a little and send the same once more; if it stays, look at what is there now |
 | 413 | `too_large` | The body is longer than is allowed |
 | 422 | `invalid` | `fields` names what was wrong and why |
 | 429, 503 | `too_fast`, `busy`, … | Nothing was done. Wait for as many seconds as the header `Retry-After` says |

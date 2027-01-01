@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { call } from '@/lib/api/client';
 import type { FormOut } from '@/lib/api/types.gen';
 import Banner from '@/ui/Banner.vue';
@@ -35,10 +35,13 @@ const forms = computed(() => {
     const gone = now && !all.some((f) => f.value === now) ? [{ value: now, label: o('hook_form_gone') }] : [];
     return [{ value: '', label: o('hook_all_forms') }, ...all, ...gone];
 });
+/** What was chosen when the page opened. A newer version of the form may have dropped some of it. */
+const had = ref(draft.value.fields);
 /** Questions belong to one form, so for all forms there is nothing to choose from. */
 function choose(form: string) {
     draft.value.form = form;
     draft.value.fields = [];
+    had.value = [];
     if (!form && draft.value.answers === 'chosen') draft.value.answers = 'none';
 }
 
@@ -49,12 +52,15 @@ const schema = useAsync(async (signal) => {
     return (await call('GET /api/v1/forms/{form}/versions/{version}', { path, signal })).schema;
 });
 watch([() => draft.value.form, () => draft.value.answers], () => schema.run());
-const questions = computed(() =>
-    questionsIn(schema.data ?? null).map((f) => ({
+const questions = computed(() => {
+    if (!schema.data) return [];
+    const now = questionsIn(schema.data).map((f) => ({
         path: f.path,
-        label: questionAt(f.path, schema.data ?? null),
-    })),
-);
+        label: questionAt(f.path, schema.data!),
+    }));
+    const older = had.value.filter((path) => !now.some((f) => f.path === path));
+    return [...now, ...older.map((path) => ({ path, label: o('hook_field_old', { name: path }) }))];
+});
 
 const turn = (list: readonly string[], x: string, on: boolean) =>
     on ? [...list, x] : list.filter((y) => y !== x);

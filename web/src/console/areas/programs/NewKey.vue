@@ -24,6 +24,7 @@ import { can, person } from '../../session';
 import { t } from '../../words';
 import { turned } from '../people/rights';
 import { capName } from '../people/roles';
+import PerhapsMade from './PerhapsMade.vue';
 import { o } from './words';
 
 // A key with which another program asks in the name of this person. It is shown once, after it was made.
@@ -145,7 +146,7 @@ const server = person().site.url || location.origin;
                 <p v-if="form.errors['capabilities']" class="c-error" role="alert">
                     {{ form.errors['capabilities'] }}
                 </p>
-                <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+                <PerhapsMade :form="form" to="/account" />
                 <div class="c-form-actions">
                     <SaveChanges fresh dirty :busy="form.busy" :label="o('key_new')" />
                     <Button kind="text" to="/account">{{ common('cancel') }}</Button>

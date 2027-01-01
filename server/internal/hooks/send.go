@@ -28,6 +28,8 @@ const (
 	// dialEach is how long to wait for one of several addresses of a computer.
 	dialEach = 5 * time.Second
 	dialMost = 4
+	// textWait is how long to wait for the rest of an answer once its status is there.
+	textWait = 2 * time.Second
 	// answerMost is how many characters of an answer are kept, and headersMost how long its headers may be.
 	answerMost  = 1000
 	headersMost = 64 << 10
@@ -44,6 +46,8 @@ const (
 	noCertificate = "hook_certificate"
 	noConnection  = "hook_connection"
 	ownMistake    = "hook_mistake"
+	// noAuthorities means that this computer has no list of those who vouch for certificates, so it takes none.
+	noAuthorities = "hook_authorities"
 )
 
 // letter is a message that is ready to go.
@@ -88,17 +92,23 @@ func (s *Service) request(ctx context.Context, l letter) result {
 	client := http.Client{Transport: way, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(r)
 	if err != nil {
-		return result{problem: why(ctx, err)}
+		problem := why(ctx, err)
+		if problem == noCertificate && s.trust == nil && !s.authorities() {
+			problem = noAuthorities
+		}
+		return result{problem: problem}
 	}
 	defer func() { _ = res.Body.Close() }()
-	// What counts is the status. An answer that is slow or has no end is cut off.
+	// What counts is the status. An answer that is slow or has no end is cut off, soon: as long as it comes, it
+	// takes the place of another message.
+	defer time.AfterFunc(s.textWait, cancel).Stop()
 	text, _ := io.ReadAll(io.LimitReader(res.Body, answerMost*utf8.UTFMax))
 	return result{status: res.StatusCode, answer: readable(text)}
 }
 
 // dial returns the function that makes the connection for a letter.
 func (s *Service) dial(to *url.URL) func(context.Context, string, string) (net.Conn, error) {
-	g := guardFor(s.Site.Settings().Outside.HookHosts)
+	g := s.guard()
 	return func(ctx context.Context, _, address string) (net.Conn, error) {
 		_, port, err := net.SplitHostPort(address)
 		if err != nil {
@@ -153,6 +163,12 @@ func why(ctx context.Context, err error) string {
 		return noCertificate
 	}
 	return noConnection
+}
+
+// hasAuthorities reports whether this computer knows anybody who vouches for certificates.
+func hasAuthorities() bool {
+	known, err := x509.SystemCertPool()
+	return err == nil && !known.Equal(x509.NewCertPool())
 }
 
 // readable keeps the beginning of an answer, as text that can be stored and shown.

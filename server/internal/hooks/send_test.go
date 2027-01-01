@@ -178,7 +178,7 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 func TestAnswersThatTakeTooLongOrHaveNoEnd(t *testing.T) {
 	s, _ := testkit.Open(t, "")
 	h := opened(t, s)
-	h.patience = 300 * time.Millisecond
+	h.patience, h.textWait = 2*time.Second, 200*time.Millisecond
 	gone := func(q *http.Request) { <-q.Context().Done() }
 	flush := func(w http.ResponseWriter) { w.(http.Flusher).Flush() }
 	for name, x := range map[string]struct {
@@ -193,7 +193,7 @@ func TestAnswersThatTakeTooLongOrHaveNoEnd(t *testing.T) {
 			_, _ = io.WriteString(w, "so far")
 			flush(w)
 			gone(q)
-		}, 200, "", "so far", false},
+		}, 200, "", "so far", true},
 		"a text without end": {func(w http.ResponseWriter, q *http.Request) {
 			for q.Context().Err() == nil {
 				_, _ = io.WriteString(w, strings.Repeat("ab", 500))
@@ -220,7 +220,7 @@ func TestAnswersThatTakeTooLongOrHaveNoEnd(t *testing.T) {
 			if got.status != x.status || got.problem != x.problem || !strings.HasPrefix(got.answer, x.starts) || utf8.RuneCountInString(got.answer) > answerMost {
 				t.Errorf("%+v", got)
 			}
-			if took := time.Since(began); took > testkit.Allowed(3*time.Second) || x.quick && took >= h.patience && testkit.Allowed(1) == 1 {
+			if took := time.Since(began); took > testkit.Allowed(5*time.Second) || x.quick && took >= h.patience && testkit.Allowed(1) == 1 {
 				t.Errorf("took %v", took)
 			}
 		})
@@ -276,6 +276,26 @@ func TestWhyNoAnswerCame(t *testing.T) {
 	}
 	if n := len(secure.messages()); n != 1 {
 		t.Errorf("%d messages arrived securely", n)
+	}
+}
+
+// A container can lack the list of those who vouch for certificates. Then none is good, and the other side is not to
+// blame.
+func TestAServerThatKnowsNobody(t *testing.T) {
+	s, _ := testkit.Open(t, "")
+	h := opened(t, s)
+	secure := prepare(nil)
+	secure.StartTLS()
+	t.Cleanup(secure.Close)
+	l := letterTo(t, secure.at(inside, "/"))
+	for knows, want := range map[bool]string{true: noCertificate, false: noAuthorities} {
+		h.authorities = func() bool { return knows }
+		if got := h.post(ctx, l); got.problem != want {
+			t.Errorf("%v: %+v", knows, got)
+		}
+	}
+	if !hasAuthorities() {
+		t.Error("this computer knows nobody")
 	}
 }
 

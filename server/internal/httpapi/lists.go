@@ -426,7 +426,7 @@ func (a *API) listRowRoutes(lists entities.Service) {
 }
 
 func (a *API) listFileRoutes(lists entities.Service) {
-	formats := Param{Name: "format", About: "What kind of file it is. It must be given.", OneOf: []string{"csv", "geojson"}}
+	formats := Param{Name: "format", About: "What kind of file it is.", Required: true, OneOf: []string{"csv", "geojson"}}
 	route(a, "POST /api/v1/lists/{list}/import", Project(authz.ListEdit, ofList).ForPrograms(Doc{Area: "lists", ID: "importRows",
 		About: "Makes and changes rows from a file, which is the body. The whole file is checked before the first row is saved. map. and the number of a column, from 0, says what the column holds if its heading does not: \"label\", the name of a property, or nothing to leave it out.",
 		Query: []Param{formats,

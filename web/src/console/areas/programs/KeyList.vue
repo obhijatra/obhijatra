@@ -3,15 +3,17 @@
 <script setup lang="ts">
 import { call } from '@/lib/api/client';
 import type { KeyOut, ProjectOut } from '@/lib/api/types.gen';
-import { formatDate, formatRelative } from '@/lib/i18n';
+import { formatDate, formatList, formatRelative } from '@/lib/i18n';
 import Button from '@/ui/Button.vue';
 import { confirm } from '@/ui/dialogs';
 import { iconKey } from '@/ui/icons/icons';
 import ListRow from '@/ui/ListRow.vue';
 import { showSnack } from '@/ui/snackbar';
+import { capName } from '../people/roles';
 import { o } from './words';
 
-// Keys that were not ended, each with what tells it from the others.
+// Keys that were not ended, each with what tells it from the others and what it may do. Whoever shows this has loaded
+// the words of the people area, in which the rights are named.
 const props = defineProps<{ keys: readonly KeyOut[]; projects: readonly ProjectOut[] }>();
 const emit = defineEmits<{ ended: [] }>();
 
@@ -47,7 +49,11 @@ async function end(x: KeyOut) {
 
 <template>
     <ul class="ui-list">
-        <ListRow v-for="x in keys" :key="x.id" :icon="iconKey" :title="x.name" :note="note(x)">
+        <ListRow v-for="x in keys" :key="x.id" :icon="iconKey" :title="x.name">
+            <template #note>
+                {{ note(x) }}
+                <span class="o-rights">{{ formatList(x.capabilities.map(capName)) }}</span>
+            </template>
             <template #end>
                 <Button kind="text" :aria-label="o('key_end_name', { name: x.name })" @click="end(x)">{{
                     o('key_end')
@@ -56,3 +62,9 @@ async function end(x: KeyOut) {
         </ListRow>
     </ul>
 </template>
+
+<style>
+.o-rights {
+    display: block;
+}
+</style>

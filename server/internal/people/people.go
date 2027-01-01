@@ -48,6 +48,7 @@ var (
 	ErrRoleGiven     = errors.New("role_already_given")
 	ErrDisabled      = errors.New("account_disabled")
 	ErrSecondStep    = errors.New("person_needs_second_step")
+	ErrNotCollecting = errors.New("not_collecting")
 )
 
 // PasswordMin is the shortest password accepted. Length matters more than symbols.

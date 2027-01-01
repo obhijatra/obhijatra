@@ -122,6 +122,7 @@
     <string name="errors_hook_name" formatted="false">No computer with this name was found. Check the address of the webhook for mistakes.</string>
     <string name="errors_hook_time" formatted="false">The other program did not answer within 15 seconds. The server tries again by itself.</string>
     <string name="errors_hook_certificate" formatted="false">The other program could not prove that the address belongs to it: its certificate is missing, has expired, or is for another name. Whoever looks after that program has to put this right.</string>
+    <string name="errors_hook_authorities" formatted="false">This server cannot check the certificate of any other program, because its list of certificate authorities is missing. Whoever looks after the server has to put this right.</string>
     <string name="errors_hook_connection" formatted="false">No connection to the other program could be made, or it broke off. The server tries again by itself.</string>
     <string name="errors_hook_mistake" formatted="false">The server could not make this message. The log of the server says why.</string>
     <string name="errors_hook_one_form" formatted="false">To send only some answers, choose one form first. Then choose its questions.</string>
@@ -172,6 +173,7 @@
     <string name="errors_import_stopped" formatted="false">The import had to stop half-way. The rows saved until then are in the list. Look at them, then import only the rest.</string>
     <string name="errors_role_already_given" formatted="false">This person has this role here already. To change its end or its rows, take it away first, then give it again.</string>
     <string name="errors_person_needs_second_step" formatted="false">This person needs a second step for signing in before a device can be connected. Ask them to sign in to the website and set up an authenticator app first.</string>
+    <string name="errors_not_collecting" formatted="false">This person may not fill in forms in this project, so the phone would show none. Give them such a role first.</string>
     <string name="errors_https_needed" formatted="false">This address is not protected, so the server does not answer on it. Open the address that begins with https:// instead. If you did, tell your administrator.</string>
     <string name="errors_person_needed" formatted="false">Your role covers only some of the people, so you cannot write to everyone at once. Choose the people.</string>
     <string name="errors_person_outside" formatted="false">Your role does not cover this person. Choose someone whose records you may see.</string>

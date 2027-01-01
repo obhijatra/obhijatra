@@ -6,12 +6,15 @@ package hooks
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/obhijatra/obhijatra/server/internal/site"
 )
 
 // The address of a webhook is typed by somebody who looks after one project. Without the checks here they could make
@@ -23,6 +26,43 @@ import (
 type guard struct {
 	names  []string
 	ranges []netip.Prefix
+	// near are the addresses of this computer itself, and the networks that it is a part of. They can look like any
+	// other on the internet, and still reach what only this computer should.
+	near []netip.Prefix
+}
+
+// guard is made for each message, because both can change: what an administrator named, and where this computer is.
+func (s *Service) guard() guard {
+	g := guardFor(s.Site.Settings().Outside.HookHosts)
+	addresses, err := s.cards()
+	if err != nil {
+		s.Site.Log.Warn("the addresses of this computer cannot be read, so webhooks go only to computers that an administrator has named", "error", err)
+		g.near = prefixes("0.0.0.0/0", "::/0")
+		return g
+	}
+	g.near = nearby(addresses)
+	return g
+}
+
+// leastOf6 is the widest part of IPv6 that counts as one network. Offices get at most that much.
+const leastOf6 = 48
+
+// nearby returns what belongs to this computer. An IPv4 network can be shared with the servers of thousands of
+// others, who are as far away as the rest of the internet, so there only its own address counts.
+func nearby(addresses []net.Addr) (out []netip.Prefix) {
+	for _, a := range addresses {
+		p, err := netip.ParsePrefix(a.String())
+		if err != nil {
+			continue // not an address of the internet protocol
+		}
+		ip := p.Addr().WithZone("")
+		bits := max(p.Bits(), leastOf6)
+		if ip = ip.Unmap(); ip.Is4() {
+			bits = 32
+		}
+		out = append(out, netip.PrefixFrom(ip, bits).Masked())
+	}
+	return out
 }
 
 // guardFor reads what the administrator named: names, addresses, or ranges of addresses.
@@ -34,8 +74,8 @@ func guardFor(hosts []string) guard {
 		} else if ip, err := netip.ParseAddr(h); err == nil {
 			ip = ip.Unmap()
 			g.ranges = append(g.ranges, netip.PrefixFrom(ip, ip.BitLen()))
-		} else {
-			g.names = append(g.names, strings.ToLower(h))
+		} else if name, ok := site.HostName(h); ok {
+			g.names = append(g.names, plainHost(name))
 		}
 	}
 	return g
@@ -47,10 +87,11 @@ func (g guard) allows(scheme, host string, ip netip.Addr) bool {
 	if never(ip) {
 		return false
 	}
-	if in(g.ranges, ip) || slices.Contains(g.names, plainHost(host)) && (ip.IsPrivate() || ip.IsLoopback()) {
+	near := in(g.near, ip)
+	if in(g.ranges, ip) || slices.Contains(g.names, plainHost(host)) && (ip.IsPrivate() || ip.IsLoopback() || near) {
 		return true
 	}
-	return scheme == "https" && public(ip)
+	return scheme == "https" && public(ip) && !near
 }
 
 // never is for addresses that are not open to anybody, whatever an administrator has named: those that mean
@@ -122,7 +163,7 @@ func in(ranges []netip.Prefix, ip netip.Addr) bool {
 	return slices.ContainsFunc(ranges, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
-// plainHost is a name as the administrator writes it: small letters, without the dot that may end it.
+// plainHost is a name in small letters, without the dot that may end it.
 func plainHost(host string) string { return strings.TrimSuffix(strings.ToLower(host), ".") }
 
 // maxAddress is how long the address of a webhook may be.
@@ -146,11 +187,25 @@ func readAddress(text string) (*url.URL, error) {
 			return nil, no
 		}
 	}
-	host := u.Hostname()
-	if host == "" || len(host) > 253 || strings.HasSuffix(u.Host, ":") || strings.ContainsAny(host, "%\\") {
+	host, ok := hostOf(u.Hostname())
+	if !ok || strings.HasSuffix(u.Host, ":") {
 		return nil, no
 	}
+	if p := u.Port(); p != "" {
+		u.Host = net.JoinHostPort(host, p)
+	} else if u.Host = host; strings.Contains(host, ":") {
+		u.Host = "[" + host + "]"
+	}
 	return u, nil
+}
+
+// hostOf returns the name of a computer as the internet writes it, or its address. What nobody could ever reach is
+// refused here, such as 203.0.114.300.
+func hostOf(text string) (string, bool) {
+	if ip, err := netip.ParseAddr(text); err == nil {
+		return text, ip.Zone() == ""
+	}
+	return site.HostName(text)
 }
 
 // lookWait is how long to wait for the addresses of a name while somebody waits for the page.
@@ -159,7 +214,7 @@ const lookWait = 5 * time.Second
 // mayGoTo says what is wrong with an address, as far as that can be known before a message is sent. A name that
 // cannot be found now is let through: the server may be set up before it has a connection.
 func (s *Service) mayGoTo(ctx context.Context, u *url.URL) error {
-	g, host := guardFor(s.Site.Settings().Outside.HookHosts), u.Hostname()
+	g, host := s.guard(), u.Hostname()
 	ctx, cancel := context.WithTimeout(ctx, lookWait)
 	defer cancel()
 	ips, err := s.find(ctx, host)

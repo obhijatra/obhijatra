@@ -14,6 +14,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/obhijatra/obhijatra/server/internal/id"
 	"github.com/obhijatra/obhijatra/server/internal/store"
@@ -32,7 +33,7 @@ var errArrived = Problem{Status: http.StatusConflict, Code: "arrived_before"}
 // once does the work of a route and returns its answer. When an earlier request of the same attempt has
 // done it, nothing is saved and the answer is the earlier one.
 func (a *API) once(r *Req, work func() ([]byte, error)) ([]byte, error) {
-	name := r.Header.Get("X-Obhijatra-Attempt")
+	name := strings.ToLower(r.Header.Get("X-Obhijatra-Attempt")) // some programs write a UUID in capital letters
 	if name == "" || r.access.public || r.access.secret || r.Method == http.MethodGet {
 		return work()
 	}

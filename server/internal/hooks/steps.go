@@ -63,8 +63,11 @@ func after(h *store.Hook, m *store.HookMessage, r result, now int64, chance floa
 		stop(h, Gone)
 	case !r.unreachable():
 		h.Failures, h.RestUntil = 0, 0
-		if r.ok() {
-			h.LastOKAt = now
+		switch {
+		case r.ok():
+			h.Refused, h.LastOKAt = 0, now
+		case r.status != 0:
+			h.Refused++ // it goes on, because this may be about the one message; but somebody should know
 		}
 	case h.RestUntil > now:
 		// Two that were on their way together have found out the same thing.

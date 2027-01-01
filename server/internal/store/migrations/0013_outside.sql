@@ -88,6 +88,8 @@ CREATE TABLE hooks (
   -- How often in a row the other side could not be reached, and until when to leave it in peace.
   failures {int} NOT NULL DEFAULT 0,
   rest_until {int} NOT NULL DEFAULT 0,
+  -- How many tries in a row were answered, but not with a yes.
+  refused {int} NOT NULL DEFAULT 0,
   -- How many of its messages wait, and how many were not kept because too many waited.
   waiting {int} NOT NULL DEFAULT 0,
   missed {int} NOT NULL DEFAULT 0,

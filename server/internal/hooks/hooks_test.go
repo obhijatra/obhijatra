@@ -112,6 +112,20 @@ func TestWhoMaySendAnswers(t *testing.T) {
 		w.ok(err)
 		want(w.t, "more than they may", w.h.Change(ctx, may, h.ID, draft(r), ""), Refused{"answers", "hook_answers"})
 		want(w.t, "what they may", w.h.Change(ctx, may, h.ID, d, ""), nil)
+		w.ok(second(w.h.NewSecret(ctx, may, h.ID, "")))
+
+		// One that somebody else has made, and that sends more than they may see: they can stop it and have a look,
+		// but not set it going, have anything sent again, or learn what it signs with.
+		full, _ := w.make(draft(r))
+		w.record("uuid:1", `{}`)
+		w.ok(w.h.Pause(ctx, may, full, ""))
+		want(w.t, "set it going", w.h.Resume(ctx, may, full, ""), ErrAnswers)
+		want(w.t, "a new secret", second(w.h.NewSecret(ctx, may, full, "")), ErrAnswers)
+		want(w.t, "all again", second(w.h.Again(ctx, may, full, "", "")), ErrAnswers)
+		want(w.t, "one again", second(w.h.Again(ctx, may, full, w.messages(full)[0].ID, "")), ErrAnswers)
+		w.ok(second(w.h.Test(ctx, may, full, "")))
+		want(w.t, "a test holds no answers", len(r.messages()), 1)
+		w.ok(w.h.Delete(ctx, may, full, ""))
 
 		// Another right, or another project, opens nothing.
 		wrong := w.may(authz.SubmissionRead)
@@ -129,8 +143,8 @@ func TestWhoMaySendAnswers(t *testing.T) {
 				w.t.Errorf("%s by a neighbour: %v", name, err)
 			}
 		}
-		if n := len(r.messages()); n != 0 {
-			w.t.Errorf("%d messages were sent", n)
+		if n := len(r.messages()); n != 1 {
+			w.t.Errorf("%d messages were sent besides the test", n-1)
 		}
 	})
 }
@@ -180,8 +194,16 @@ func TestChangingAWebhook(t *testing.T) {
 		d.URL = other.at(inside, "/in")
 		w.ok(w.h.Change(ctx, manage, hook, d, ""))
 		want(w.t, "another address", say(w.get(hook).Failures, w.get(hook).RestUntil), "0 0")
-		w.clk.Add(time.Minute)
 		want(w.t, "what waited goes there", say(w.all(), len(other.messages())), "1 1")
+
+		// One that was refused goes at once as well, when somebody has put right what it is about.
+		other.answers(status(403, "no password"))
+		w.record("uuid:2", `{}`)
+		want(w.t, "refused", say(w.all(), w.all(), w.get(hook).Refused), "1 0 1")
+		other.answers(nil)
+		d.Headers = []HeaderDraft{{"X-Password", text("open sesame")}}
+		w.ok(w.h.Change(ctx, manage, hook, d, ""))
+		want(w.t, "after the change", say(w.all(), w.states(hook), w.get(hook).Refused), "1 0 waiting 5 done 0 failed 0") // three of them are tests
 	})
 }
 

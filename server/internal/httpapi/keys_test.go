@@ -442,6 +442,18 @@ func TestAKeyDoesNotTellNames(t *testing.T) {
 		owner := w.as("Mina Roy", "project-manager", w.project)
 		w.addListRow("schools", w.karim.Account)
 		owner.ok("POST", recordAt(w.a, "/review"), RecordReviewIn{Revision: 1, State: "approved", Note: "Good."}, nil)
+		// Whoever keeps the secret part of the organisation's own key has a name too.
+		err := w.s.DB.Write(context.Background(), func(tx *store.Tx) error {
+			f, err := tx.Form(w.form.ID)
+			if err != nil {
+				return err
+			}
+			f.Encryption.Holders = []string{"Rina Das (head office)"}
+			return tx.UpdateForm(f)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		read := func(b *browser) (all string) {
 			ask := func(method, path string, in any) {
 				t.Helper()
@@ -455,6 +467,8 @@ func TestAKeyDoesNotTellNames(t *testing.T) {
 			ask("POST", w.of("/submissions/query"), RecordQueryIn{Records: data.RecordSelection{Search: "Karim"}, Count: true})
 			ask("POST", w.of("/submissions/query"), RecordQueryIn{Fields: []string{"district"}})
 			ask("GET", recordAt(w.a, ""), nil)
+			ask("GET", w.of(""), nil)
+			ask("GET", "/api/v1/projects/"+w.project+"/forms", nil)
 			ask("POST", w.of("/submissions/summary"), RecordSummaryIn{})
 			for _, format := range []string{"json", "ndjson", "csv"} {
 				var out ExportOut
@@ -483,7 +497,7 @@ func TestAKeyDoesNotTellNames(t *testing.T) {
 
 		with, _ := w.program(owner, w.project, append(caps, authz.TeamRead)...)
 		for name, all := range map[string]string{"the key": read(with), "the person": read(owner)} {
-			for _, want := range []string{`"total":1`, `"collector":"Karim Ali"`, `"name":"Mina Roy"`, `"owner_name":"Karim Ali"`, "Rina Das", ",Karim Ali,"} {
+			for _, want := range []string{`"total":1`, `"collector":"Karim Ali"`, `"name":"Mina Roy"`, `"owner_name":"Karim Ali"`, `"holders":["Rina Das (head office)"]`, "Rina Das", ",Karim Ali,"} {
 				if !strings.Contains(all, want) {
 					t.Errorf("%s with every right is not told %s", name, want)
 				}

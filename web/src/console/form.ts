@@ -13,6 +13,8 @@ export interface Submit {
     readonly busy: boolean;
     /** What went wrong with the whole request; belongs in a Banner above the button. */
     readonly failure: string | undefined;
+    /** No answer came, so what was asked for may have been done all the same. */
+    readonly lost: boolean;
     /** What is wrong with single fields, by the name the server knows them by. */
     readonly errors: Readonly<Record<string, string | undefined>>;
     /** For <form novalidate @submit.prevent="form.submit">. True when the work was done. */
@@ -40,10 +42,12 @@ export function useSubmit(
     const state = reactive({
         busy: false,
         failure: undefined as string | undefined,
+        lost: false,
         errors: {} as Record<string, string | undefined>,
         submit,
         clear() {
             state.failure = undefined;
+            state.lost = false;
             state.errors = {};
         },
     });
@@ -64,6 +68,10 @@ export function useSubmit(
             await work(attempt);
             return true;
         } catch (error) {
+            // 503 says for certain that nothing was done; see docs/api.md.
+            state.lost =
+                error instanceof ApiError &&
+                (error.status === 0 || (error.status >= 500 && error.status !== 503));
             const refused = Object.entries(fieldErrors(error));
             const there = (field: string) =>
                 typeof known === 'function' ? known(field) : known.includes(field);

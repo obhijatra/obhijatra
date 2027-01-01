@@ -76,15 +76,22 @@ export function hookProblems(d: HookDraft, kept: readonly string[] = []) {
     };
 }
 
-type State = 'active' | 'trouble' | 'paused' | 'stopped';
+type State = 'active' | 'trouble' | 'refused' | 'paused' | 'stopped';
 const LOOKS: Record<State, [Tone, IconShape]> = {
     active: ['success', iconCheckCircle],
     trouble: ['warning', iconWarning],
+    refused: ['warning', iconWarning],
     paused: ['neutral', iconPause],
     stopped: ['error', iconBlock],
 };
-export const hookState = (h: HookOut): State =>
-    h.status === 'active' ? (h.failures ? 'trouble' : 'active') : (h.status as State);
+export function hookState(h: HookOut): State {
+    if (h.status !== 'active') return h.status as State;
+    if (h.failures) return 'trouble';
+    return h.refused ? 'refused' : 'active';
+}
+
+/** The computer that a webhook leads to. One address that no browser understands must not hide all the others. */
+export const hostOf = (address: string) => (URL.canParse(address) ? new URL(address).host : address);
 
 /** How a webhook is doing, for a StatusChip. */
 export function hookLook(h: HookOut) {

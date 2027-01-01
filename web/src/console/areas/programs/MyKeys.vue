@@ -10,6 +10,7 @@ import { iconAdd } from '@/ui/icons/icons';
 import { useAsync } from '@/ui/use/async';
 import PageSection from '../../parts/PageSection.vue';
 import { can } from '../../session';
+import { p } from '../people/words';
 import KeyList from './KeyList.vue';
 import { o } from './words';
 
@@ -19,6 +20,7 @@ const state = useAsync(async (signal) => {
     const [{ keys }, projects] = await Promise.all([
         call('GET /api/v1/keys', { signal }),
         call('GET /api/v1/projects', { signal }),
+        p.load(),
     ]);
     return { keys, projects };
 });

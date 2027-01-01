@@ -17,7 +17,7 @@ func CleanName(n string) (string, error) { return cleanName(n) }
 // MayConnectApp reports whether who may connect a phone with another survey app that sends records of one
 // project in the name of a person, until a time (0 is never). It asks the same as a device code does. But such
 // a phone reaches one project only, and has only the rights that filling in forms needs, so what else the
-// person may do does not count.
+// person may do does not count. For somebody who may not fill in forms it would show none, and not say why.
 func (s Service) MayConnectApp(t *store.Tx, who authz.Principal, account, project string, until int64) error {
 	a, gs, err := s.rights(t, account)
 	if err != nil {
@@ -32,10 +32,13 @@ func (s Service) MayConnectApp(t *store.Tx, who authz.Principal, account, projec
 	if !authz.Can(who, authz.DevicesManage, project) {
 		return authz.ErrDenied
 	}
-	if who.Account == a.ID {
-		return nil
+	there := onSurveyApp(gs, project, until)
+	if who.Account != a.ID {
+		err = covers(who, there, a.Properties)
 	}
-	err = covers(who, onSurveyApp(gs, project, until), a.Properties)
+	if err == nil && !slices.ContainsFunc(there, func(g authz.Grant) bool { return slices.Contains(g.Caps, authz.SubmissionCreate) }) {
+		return ErrNotCollecting
+	}
 	if errors.Is(err, authz.ErrDenied) && covers(who, onSurveyApp(gs, project, s.Site.Clock.Ms()+1), a.Properties) == nil {
 		return authz.ErrOutlasts
 	}

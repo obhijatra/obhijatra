@@ -28,11 +28,15 @@ type Doc struct {
 	Prefixes []string
 	// Takes and Sends are the media types of a body and of an answer that is a file.
 	Takes, Sends []string
+	// Parts says that a part of the file can be asked for with Range.
+	Parts bool
 }
 
-// Param is a parameter in the address. Nobody has to give one.
+// Param is a parameter in the address.
 type Param struct {
 	Name, About string
+	// Required says that the route refuses a request without it.
+	Required bool
 	// Type is string when nothing else is said.
 	Type string
 	// OneOf are the only values that it can have.
@@ -219,9 +223,16 @@ func (g *schemas) operation(r routeInfo, method, path string) fields {
 	default:
 		good = field{"200", fields{{"description", "It worked."}, {"content", fields{{"application/json", fields{{"schema", g.ref(r.out, false)}}}}}}}
 	}
-	answers := fields{good, {"401", ref("responses", "KeyRefused")}, {"403", ref("responses", "NotAllowed")}}
+	answers := fields{good}
+	if d.Parts {
+		answers = append(answers, field{"206", fields{{"description", "The part that was asked for."}, {"content", files(d.Sends)}}})
+	}
+	answers = append(answers, fields{{"401", ref("responses", "KeyRefused")}, {"403", ref("responses", "NotAllowed")}}...)
 	if strings.Contains(path, "{") {
 		answers = append(answers, field{"404", ref("responses", "NotFound")})
+	}
+	if d.Parts {
+		answers = append(answers, field{"416", fields{{"description", "The file has no such part."}}})
 	}
 	answers = append(answers, field{"429", ref("responses", "Later")}, field{"503", ref("responses", "Later")}, field{"default", ref("responses", "Problem")})
 	return append(o, field{"responses", answers})
@@ -243,7 +254,14 @@ func parameters(d *Doc, method, path string) (out []any) {
 		if p.OneOf != nil {
 			kind = append(kind, field{"enum", p.OneOf})
 		}
-		out = append(out, fields{{"name", p.Name}, {"in", "query"}, {"description", p.About}, {"schema", kind}})
+		one := fields{{"name", p.Name}, {"in", "query"}}
+		if p.Required {
+			one = append(one, field{"required", true})
+		}
+		out = append(out, append(one, fields{{"description", p.About}, {"schema", kind}}...))
+	}
+	if d.Parts {
+		out = append(out, fields{{"name", "Range"}, {"in", "header"}, {"schema", fields{{"type", "string"}}}, {"description", "The part that is wanted, such as bytes=0-65535."}})
 	}
 	if method != http.MethodGet {
 		out = append(out, fields{{"name", "X-Obhijatra-Attempt"}, {"in", "header"}, {"schema", fields{{"type", "string"}}},

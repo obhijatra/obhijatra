@@ -45,9 +45,11 @@ const stopped = computed(() => {
     if (why === 'restored') return o('hook_restored_text');
     return o(why === 'gone' ? 'hook_gone_text' : 'hook_stopped_text');
 });
+/** A project that is put away still sends its messages, so a webhook can be stopped there, but not changed. */
 const active = project.status !== 'archived';
 const messages = useTemplateRef<InstanceType<typeof HookMessages>>('messages');
 
+const attempt = useAttempt(() => state.data);
 const doing = ref('');
 const failure = ref('');
 /** Does one thing at a time, and says on the page what went wrong. */
@@ -59,12 +61,13 @@ async function run(what: string, work: () => Promise<unknown>) {
         await work();
     } catch (e) {
         if (!(e instanceof ApiError && e.code === 'confirm_password')) failure.value = errorText(e);
+        // Perhaps it was done and only the answer got lost: then the page shows that.
+        if (attempt.unseen) await state.run();
     } finally {
         doing.value = '';
     }
 }
 
-const attempt = useAttempt(() => state.data);
 const turn = (on: boolean) =>
     run('turn', async () => {
         state.set(
@@ -128,26 +131,24 @@ const facts = computed((): [string, string][] => {
             <PageHeader :title="hook.name" :above="above('hooks')">
                 <template #actions>
                     <StatusChip :tone="look.tone" :icon="look.icon" filled>{{ look.text }}</StatusChip>
-                    <template v-if="active">
-                        <Button
-                            v-if="hook.status === 'active'"
-                            :icon="iconPause"
-                            :busy="doing === 'turn'"
-                            @click="turn(false)"
-                            >{{ o('hook_pause') }}</Button
-                        >
-                        <Button
-                            v-else
-                            kind="filled"
-                            :icon="iconPlayArrow"
-                            :busy="doing === 'turn'"
-                            @click="turn(true)"
-                            >{{ o('hook_go_on') }}</Button
-                        >
-                        <Button :icon="iconSend" :busy="doing === 'test'" @click="test">{{
-                            o('hook_test')
-                        }}</Button>
-                    </template>
+                    <Button
+                        v-if="hook.status === 'active'"
+                        :icon="iconPause"
+                        :busy="doing === 'turn'"
+                        @click="turn(false)"
+                        >{{ o('hook_pause') }}</Button
+                    >
+                    <Button
+                        v-else-if="active"
+                        kind="filled"
+                        :icon="iconPlayArrow"
+                        :busy="doing === 'turn'"
+                        @click="turn(true)"
+                        >{{ o('hook_go_on') }}</Button
+                    >
+                    <Button v-if="active" :icon="iconSend" :busy="doing === 'test'" @click="test">{{
+                        o('hook_test')
+                    }}</Button>
                 </template>
             </PageHeader>
             <div class="ui-stack c-after-head">
@@ -157,6 +158,9 @@ const facts = computed((): [string, string][] => {
                 }}</Banner>
                 <Banner v-if="now === 'trouble'" tone="warning">{{
                     o('hook_trouble_text', { n: hook.failures })
+                }}</Banner>
+                <Banner v-else-if="now === 'refused'" tone="warning">{{
+                    o('hook_refused_text', { n: hook.refused })
                 }}</Banner>
                 <Banner v-else-if="now === 'paused'" tone="neutral">{{ o('hook_paused_text') }}</Banner>
                 <Banner v-else-if="now === 'stopped'" tone="error">{{ stopped }}</Banner>
@@ -192,7 +196,7 @@ const facts = computed((): [string, string][] => {
                     <Button :busy="doing === 'secret'" @click="renew">{{ o('hook_secret_new') }}</Button>
                 </div>
             </PageSection>
-            <PageSection v-if="active" :heading="o('hook_delete')" :text="o('hook_delete_about')">
+            <PageSection :heading="o('hook_delete')" :text="o('hook_delete_about')">
                 <div>
                     <Button kind="danger-text" class="c-flush" @click="remove">{{ o('hook_delete') }}</Button>
                 </div>

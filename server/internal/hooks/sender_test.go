@@ -41,12 +41,17 @@ type world struct {
 func newWorld(t *testing.T, s *site.Site, c *testkit.Clock) *world {
 	w := &world{t: t, s: s, clk: c, h: opened(t, s), schema: datatest.Household()}
 	w.h.Records.Read = datatest.ReadJSON
-	w.project = testkit.Project(t, s, "পরিষ্কার পানি & more")
-	w.form = datatest.Form(t, s, w.project, "household", "")
-	w.version = datatest.Version(t, s, w.form, w.schema)
-	_, w.collector = testkit.Person(t, s, "Karim Ali", "collector", w.project)
-	_, w.manager = testkit.Person(t, s, "Mina Roy", "project-manager", w.project)
+	w.fill("পরিষ্কার পানি & more", "Karim Ali", "Mina Roy")
 	return w
+}
+
+// fill makes the project with its people.
+func (w *world) fill(project, collector, manager string) {
+	w.project = testkit.Project(w.t, w.s, project)
+	w.form = datatest.Form(w.t, w.s, w.project, "household", "")
+	w.version = datatest.Version(w.t, w.s, w.form, w.schema)
+	_, w.collector = testkit.Person(w.t, w.s, collector, "collector", w.project)
+	_, w.manager = testkit.Person(w.t, w.s, manager, "project-manager", w.project)
 }
 
 func each(t *testing.T, fn func(*world)) {
@@ -493,6 +498,79 @@ func TestOneMessageThatIsRefused(t *testing.T) {
 	})
 }
 
+// Somebody has to see that nothing arrives, also when the other side answers every time.
+func TestOneThatRefusesEverything(t *testing.T) {
+	each(t, func(w *world) {
+		r := receive(w.t, status(401, "who are you"))
+		hook, _ := w.make(draft(r))
+		for i := range 3 {
+			w.record(fmt.Sprint("uuid:", i), `{}`)
+		}
+		want(w.t, "tries", say(w.all(), w.get(hook).Refused, w.get(hook).Failures, w.get(hook).Status), "3 3 0 active")
+		r.answers(nil)
+		if _, err := w.h.Test(ctx, w.may(authz.HooksManage), hook, ""); err != nil {
+			w.t.Fatal(err)
+		}
+		want(w.t, "once it is let in", say(w.get(hook).Refused, w.all(), w.states(hook)), "0 3 0 waiting 4 done 0 failed")
+	})
+}
+
+// Slow programs of one project leave room for those of the others, however many they are.
+func TestAProjectTakesOnlyItsShare(t *testing.T) {
+	each(t, func(w *world) {
+		let := make(chan struct{})
+		slow := receive(w.t, func(_ http.ResponseWriter, q *http.Request) {
+			select {
+			case <-let:
+			case <-q.Context().Done():
+			}
+		})
+		quick := receive(w.t, nil)
+		w.h.patience = time.Hour
+		var all []string
+		for range atOnce {
+			hook, _ := w.make(draft(slow))
+			all = append(all, hook)
+		}
+		for i := range 3 {
+			w.record(fmt.Sprint("uuid:", i), `{}`)
+		}
+		other := *w
+		other.fill("Neighbour", "Rina Das", "Asha Sen")
+		hook, _ := other.make(draft(quick))
+		other.record("uuid:other", `{}`)
+		w.run(w.h)
+		w.until("the other project", func() bool { return other.get(hook).Waiting == 0 })
+		ms, _, err := w.h.due(ctx, atOnce)
+		w.ok(err)
+		want(w.t, "more of the slow ones", len(ms), 0)
+		w.until("those on their way", func() bool { return len(slow.messages()) == atOnceProject })
+		close(let)
+		w.until("the slow ones", func() bool {
+			return !slices.ContainsFunc(all, func(h string) bool { return w.get(h).Waiting != 0 })
+		})
+	})
+}
+
+// A program that answers and then goes on for ever does not keep its place.
+func TestAnAnswerWithoutEnd(t *testing.T) {
+	each(t, func(w *world) {
+		r := receive(w.t, func(rw http.ResponseWriter, q *http.Request) {
+			rw.WriteHeader(200)
+			rw.(http.Flusher).Flush()
+			<-q.Context().Done()
+		})
+		w.h.patience, w.h.textWait = time.Hour, 50*time.Millisecond
+		hook, _ := w.make(draft(r))
+		for i := range 4 {
+			w.record(fmt.Sprint("uuid:", i), `{}`)
+		}
+		w.run(w.h)
+		w.until("all of them", func() bool { return w.get(hook).Waiting == 0 })
+		want(w.t, "what became of them", w.states(hook), "0 waiting 4 done 0 failed")
+	})
+}
+
 // A slow program takes only its own share.
 func TestASlowProgramDoesNotHoldUpTheOthers(t *testing.T) {
 	each(t, func(w *world) {
@@ -676,6 +754,7 @@ func TestTheTestMessage(t *testing.T) {
 		w.ok(err)
 		h := w.get(hook)
 		want(w.t, "it works", say(m.State, m.Status, h.Failures, h.RestUntil, h.LastOKAt == m.TriedAt), "done 204 0 0 true")
+		want(w.t, "what waited goes now", say(w.all(), w.states(hook)), "1 0 waiting 2 done 1 failed")
 		want(w.t, "the log", w.log(), "made paused tested resumed tested")
 	})
 }

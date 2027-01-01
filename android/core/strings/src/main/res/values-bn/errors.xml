@@ -109,11 +109,11 @@
     <string name="errors_nonce_expired" formatted="false">অনুরোধটি পৌঁছাতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>
     <string name="errors_key_in_use" formatted="false">এই ডিভাইস আগে থেকেই যুক্ত আছে। আগে অ্যাপ থেকে সংযোগটি সরান, তারপর নতুন কোড দিন।</string>
-    <string name="errors_api_key_invalid" formatted="false">এই চাবি কাজ করে না: হয় এটি বাতিল বা মেয়াদ শেষ হয়েছে, নয়তো যাঁর চাবি তিনি আর চাবি রাখতে পারেন না। ওয়েবসাইটে নতুন একটি তৈরি করুন।</string>
+    <string name="errors_api_key_invalid" formatted="false">এই চাবি কাজ করে না: হয় এটি বন্ধ করা হয়েছে বা মেয়াদ শেষ, নয়তো যাঁর চাবি তিনি আর চাবি রাখতে পারেন না। ওয়েবসাইটে নতুন একটি তৈরি করুন।</string>
     <string name="errors_not_for_programs" formatted="false">চাবি দিয়ে কোনো প্রোগ্রাম এই কাজ করতে পারে না। এটি ওয়েবসাইটে করুন, অথবা প্রোগ্রামের জন্য তৈরি ঠিকানা ব্যবহার করুন।</string>
     <string name="errors_key_rights" formatted="false">প্রোগ্রাম কী কী করতে পারবে, তালিকা থেকে অন্তত একটি বেছে নিন।</string>
     <string name="errors_key_end" formatted="false">চাবির শেষ দিন বেছে নিন: আজকের পরের কোনো দিন, তবে এক বছরের বেশি দূরে নয়।</string>
-    <string name="errors_too_many_keys" formatted="false">একজনের যতগুলো চাবি থাকতে পারে, আপনার ততগুলোই আছে। দরকার নেই এমন একটি বাতিল করুন, তারপর নতুনটি তৈরি করুন।</string>
+    <string name="errors_too_many_keys" formatted="false">একজনের যতগুলো চাবি থাকতে পারে, আপনার ততগুলোই আছে। দরকার নেই এমন একটি চিরতরে বন্ধ করুন, তারপর নতুনটি তৈরি করুন।</string>
     <string name="errors_too_many_hooks" formatted="false">একটি প্রকল্পে যতগুলো ওয়েবহুক থাকতে পারে, এই প্রকল্পে ততগুলোই আছে। দরকার নেই এমন একটি মুছুন, তারপর নতুনটি তৈরি করুন।</string>
     <string name="errors_hook_address" formatted="false">অন্য প্রোগ্রামটি যে ঠিকানা দিয়েছে তা পুরোটা লিখুন, শুরুতে https:// থাকবে।</string>
     <string name="errors_hook_address_password" formatted="false">ঠিকানা থেকে নাম ও পাসওয়ার্ড বাদ দিন। অন্য প্রোগ্রামটি পাসওয়ার্ড চাইলে তা হেডার হিসেবে পাঠান।</string>
@@ -122,6 +122,7 @@
     <string name="errors_hook_name" formatted="false">এই নামের কোনো কম্পিউটার পাওয়া যায়নি। ওয়েবহুকের ঠিকানায় ভুল আছে কি না দেখুন।</string>
     <string name="errors_hook_time" formatted="false">অন্য প্রোগ্রামটি ১৫ সেকেন্ডের মধ্যে উত্তর দেয়নি। সার্ভার নিজেই আবার চেষ্টা করে।</string>
     <string name="errors_hook_certificate" formatted="false">ঠিকানাটি যে অন্য প্রোগ্রামটিরই, তা সেটি প্রমাণ করতে পারেনি: সার্টিফিকেট নেই, মেয়াদ শেষ, অথবা অন্য নামের। ওই প্রোগ্রাম যিনি দেখেন, তাঁকে এটি ঠিক করতে হবে।</string>
+    <string name="errors_hook_authorities" formatted="false">এই সার্ভার কোনো প্রোগ্রামের সার্টিফিকেট যাচাই করতে পারে না, কারণ বিশ্বস্ত প্রতিষ্ঠানের তালিকাটি সার্ভারে নেই। সার্ভার যিনি দেখেন, তাঁকে এটি ঠিক করতে হবে।</string>
     <string name="errors_hook_connection" formatted="false">অন্য প্রোগ্রামটির সঙ্গে সংযোগ করা যায়নি, অথবা সংযোগ কেটে গেছে। সার্ভার নিজেই আবার চেষ্টা করে।</string>
     <string name="errors_hook_mistake" formatted="false">সার্ভার এই বার্তাটি তৈরি করতে পারেনি। সার্ভারের লগে কারণ দেখুন।</string>
     <string name="errors_hook_one_form" formatted="false">শুধু কিছু উত্তর পাঠাতে হলে আগে একটি ফর্ম বেছে নিন। তারপর তার প্রশ্ন বেছে নিন।</string>
@@ -172,6 +173,7 @@
     <string name="errors_import_stopped" formatted="false">ইমপোর্ট মাঝপথে থেমে গেছে। সে পর্যন্ত সংরক্ষণ হওয়া সারিগুলো তালিকায় আছে। সেগুলো দেখে নিন, তারপর শুধু বাকিগুলো ইমপোর্ট করুন।</string>
     <string name="errors_role_already_given" formatted="false">এই ব্যক্তির এখানে এই ভূমিকা আগে থেকেই আছে। মেয়াদ বা সারির সীমা বদলাতে আগে ভূমিকাটি তুলে নিন, তারপর আবার দিন।</string>
     <string name="errors_person_needs_second_step" formatted="false">ডিভাইস যুক্ত করার আগে এই ব্যক্তির সাইন ইনে দ্বিতীয় ধাপ লাগবে। আগে ওয়েবসাইটে সাইন ইন করে একটি অথেনটিকেটর অ্যাপ যুক্ত করতে তাঁকে বলুন।</string>
+    <string name="errors_not_collecting" formatted="false">এই ব্যক্তি এই প্রকল্পে ফর্ম পূরণ করতে পারেন না, তাই ফোনে কোনো ফর্ম দেখা যেত না। আগে তাঁকে এমন একটি ভূমিকা দিন।</string>
     <string name="errors_https_needed" formatted="false">এই ঠিকানাটি সুরক্ষিত নয়, তাই সার্ভার এখানে কাজ করে না। https:// দিয়ে শুরু হওয়া ঠিকানাটি খুলুন। তা-ই খুলে থাকলে আপনার অ্যাডমিনকে জানান।</string>
     <string name="errors_person_needed" formatted="false">আপনার ভূমিকায় শুধু কিছু ব্যক্তি পড়েন, তাই সবাইকে একসঙ্গে বার্তা পাঠানো যায় না। যাঁদের পাঠাবেন তাঁদের বেছে নিন।</string>
     <string name="errors_person_outside" formatted="false">এই ব্যক্তি আপনার ভূমিকার আওতায় পড়েন না। যাঁর রেকর্ড আপনি দেখতে পারেন এমন কাউকে বেছে নিন।</string>

@@ -4,7 +4,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { request } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { collect, Desk } from './forms-kit';
+import { collect, Desk, WELLS } from './forms-kit';
 import { allow, Listener } from './listener';
 import { expect, test as base } from './site';
 
@@ -46,6 +46,10 @@ test('a phone with another survey app is connected, used and cut off', async ({ 
     const desk = await Desk.open(owner, 'Water in Gaibandha');
     await desk.form('tube-wells', { name: 'Tube wells' });
     await owner.person({ name: 'Rahima Khatun', roles: [...team] }, desk.project);
+    await owner.person(
+        { name: 'Rahim Uddin', roles: [{ role: 'viewer', rows: { kind: 'all' } }] },
+        desk.project,
+    );
 
     const page = await open(owner, `/projects/${desk.project}/devices`);
     await page.getByRole('link', { name: 'Other survey apps' }).click();
@@ -57,6 +61,8 @@ test('a phone with another survey app is connected, used and cut off', async ({ 
     await button(page, 'Show the code').click();
     await expect(page.getByText('Choose a person.')).toBeVisible();
     await page.getByRole('combobox', { name: 'Person' }).fill('Rahi');
+    // Somebody who only reads would get a phone without forms.
+    await expect(page.getByRole('option')).toHaveText(['Rahima Khatun']);
     await page.getByRole('option', { name: 'Rahima Khatun' }).click();
     await page.getByLabel('Name of the phone').fill('Old phone');
     await button(page, 'Show the code').click();
@@ -136,6 +142,7 @@ test('a program asks with a key until somebody ends it', async ({ owner, open, s
     await expect(row).toContainText('Water in Gaibandha');
     await expect(row).toContainText(`Ends in ${key.slice(-4)}`);
     await expect(row).toContainText('Last used');
+    await expect(row).toContainText('See the forms, Read records and Export records');
     await button(page, 'End the key Nightly export').click();
     await button(page, 'End').last().click();
     await expect(page.getByText('You have no keys.')).toBeVisible();
@@ -299,6 +306,148 @@ test('a webhook that does not get through says so, and waits while it is paused'
     await button(page, 'Delete webhook').click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete webhook' }).click();
     await expect(page.getByText('No webhooks yet')).toBeVisible();
+});
+
+test('a webhook that nothing gets into says so, and can be stopped in a project that is put away', async ({
+    owner,
+    open,
+    other,
+}) => {
+    await allow(owner, { hook_hosts: ['localhost'] });
+    const desk = await Desk.open(owner, 'Shallow wells');
+    const wells = await desk.form('tube-wells', { name: 'Tube wells' });
+    const { hook } = await owner.call('POST /api/v1/projects/{project}/hooks', {
+        path: { project: desk.project },
+        body: {
+            name: 'Dashboard',
+            url: other.url,
+            form: wells.id,
+            events: ['record.received'],
+            answers: 'chosen',
+            fields: ['depth', 'owner'],
+            headers: [],
+        },
+    });
+    other.status = 401;
+    await collect(desk, wells, 1);
+    await expect.poll(() => other.said.length, { timeout: 15_000 }).toBe(1);
+    const page = await open(owner, `/projects/${desk.project}/hooks/${hook.id}`);
+    await expect(async () => {
+        await page.reload();
+        await expect(status(page)).toHaveText('Refused', { timeout: 1000 });
+    }).toPass();
+    await expect(page.getByText('it refused the last message')).toBeVisible();
+    other.status = 200;
+    await button(page, 'Send a test').click();
+    await expect(page.getByText('The test has arrived')).toBeVisible();
+    await expect(status(page)).toHaveText('On');
+    // What was refused goes at once, without waiting for its next try.
+    await expect.poll(() => other.said.length, { timeout: 15_000 }).toBe(3);
+
+    // A newer version has dropped a question. Records of the older one still have it, so it can be seen and unticked.
+    await desk.next(wells.id, 'tube-wells', { version: '2', asks: WELLS.filter((x) => x.name !== 'depth') });
+    await desk.publish(wells.id);
+    await page.getByRole('link', { name: 'Change', exact: true }).click();
+    const dropped = page.getByLabel('depth (only in older versions of the form)');
+    await expect(dropped).toBeChecked();
+    await dropped.uncheck();
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const now = await owner.call('GET /api/v1/hooks/{hook}', { path: { hook: hook.id } });
+    expect(now.fields).toEqual(['owner']);
+
+    await owner.put('PUT /api/v1/projects/{project}', {
+        path: { project: desk.project },
+        body: { name: 'Shallow wells', description: '', colour: 'teal', status: 'archived' },
+    });
+    await page.reload();
+    await expect(status(page)).toHaveText('On');
+    await expect(page.getByRole('link', { name: 'Change', exact: true })).toHaveCount(0);
+    await button(page, 'Pause').click();
+    await expect(status(page)).toHaveText('Paused');
+    await expect(button(page, 'Let it go on')).toHaveCount(0);
+    await button(page, 'Delete webhook').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete webhook' }).click();
+    await expect(page.getByText('No webhooks yet')).toBeVisible();
+});
+
+test('an address that no browser understands does not hide the other webhooks', async ({ owner, open }) => {
+    const desk = await Desk.open(owner, 'Odd addresses');
+    const page = await open(owner, `/projects/${desk.project}`);
+    const hook = { id: '01', name: 'Old one', url: 'https://203.0.114.300/x', status: 'active', events: [] };
+    await page.route('**/api/v1/projects/*/hooks', (r) =>
+        r.fulfill({
+            json: {
+                may_answers: true,
+                most: 20,
+                hooks: [hook, { ...hook, id: '02', name: 'Good one', url: 'https://reports.example/in' }],
+            },
+        }),
+    );
+    await page.goto(`/projects/${desk.project}/hooks`);
+    await expect(page.getByRole('row', { name: /Old one/ })).toContainText('https://203.0.114.300/x');
+    await expect(page.getByRole('row', { name: /Good one/ })).toContainText('reports.example');
+});
+
+test('after a lost answer the page says that a key, a phone or a webhook may be there', async ({
+    owner,
+    open,
+    other,
+}) => {
+    await allow(owner, { survey_apps: true, hook_hosts: ['localhost'] });
+    const desk = await Desk.open(owner, 'Weak connection');
+    await owner.person({ name: 'Rahima Khatun', roles: [...team] }, desk.project);
+    const page = await open(owner, `/projects/${desk.project}/hooks/new`);
+    /** The request arrives, and its answer does not. */
+    const lose = (where: string) =>
+        page.route(
+            where,
+            async (r) => {
+                await r.fetch();
+                await r.abort('connectionreset');
+            },
+            { times: 1 },
+        );
+    const maybe = page.getByRole('alert').filter({ hasText: 'It may have been made all the same' });
+    const look = async () => {
+        await expect(maybe).toBeVisible();
+        const tab = page.context().waitForEvent('page');
+        await maybe.getByRole('link', { name: 'Look in the list' }).click();
+        return tab;
+    };
+
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Dashboard');
+    await page.getByLabel('Address', { exact: true }).fill(other.url);
+    await lose('**/api/v1/projects/*/hooks');
+    await button(page, 'Make the webhook').click();
+    await expect(maybe).toBeVisible();
+    await expect(page.getByText('cannot be reached')).toHaveCount(0);
+    const hooks = await look();
+    await expect(hooks.getByRole('row', { name: /Dashboard/ })).toHaveCount(1);
+    await hooks.close();
+
+    await page.goto('/account/keys/new');
+    await page.getByLabel('Name', { exact: true }).fill('Nightly export');
+    await page.getByLabel('See the forms').check();
+    await lose('**/api/v1/keys');
+    await button(page, 'Make a key').click();
+    const keys = await look();
+    await button(keys, 'End the key Nightly export').click();
+    await button(keys, 'End').last().click();
+    await expect(keys.getByText('Nightly export')).toHaveCount(0);
+    await keys.close();
+    // Nobody has to type it again.
+    await button(page, 'Make a key').click();
+    await expect(page.getByText('The key “Nightly export” is ready')).toBeVisible();
+
+    await page.goto(`/projects/${desk.project}/devices/apps/new`);
+    await page.getByRole('combobox', { name: 'Person' }).fill('Rahi');
+    await page.getByRole('option', { name: 'Rahima Khatun' }).click();
+    await page.getByLabel('Name of the phone').fill('Old phone');
+    await lose('**/survey-apps');
+    await button(page, 'Show the code').click();
+    const apps = await look();
+    await expect(apps.getByRole('row', { name: /Old phone/ })).toContainText('Connected');
 });
 
 test('who may not pass data on does not see the webhooks', async ({ owner, open }) => {

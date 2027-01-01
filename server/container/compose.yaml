@@ -21,9 +21,10 @@ services:
     volumes:
       - data:/data
       - ./backups:/backups # <-- best on another disk; it has to belong to the user 10001
-      # Only for a domain, so leave these five lines out for an office: by this list of this computer the server knows
-      # who gives out certificates. On Red Hat, Rocky, Alma and Fedora the source is
-      # /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+      # By this list of this computer the server knows who gives out certificates. It needs that to get one for a domain,
+      # and to tell who is at the other end of a webhook. On Red Hat, Rocky, Alma and Fedora the source is
+      # /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem. Without such a list on this computer, an office that has no
+      # webhooks can leave these five lines out.
       - type: bind
         source: /etc/ssl/certs/ca-certificates.crt # <--
         target: /etc/ssl/certs/ca-certificates.crt

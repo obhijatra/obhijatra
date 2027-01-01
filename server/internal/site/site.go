@@ -12,10 +12,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net/netip"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -184,20 +182,6 @@ func (s Settings) Check() (field, reason string) {
 		return "outside.hook_hosts", "host"
 	}
 	return "", ""
-}
-
-var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
-
-// validHost says whether text names a computer or a range of addresses. A name of digits only would be read
-// as an address by some programs, so it is none.
-func validHost(text string) bool {
-	if _, err := netip.ParseAddr(text); err == nil {
-		return true
-	}
-	if p, err := netip.ParsePrefix(text); err == nil {
-		return p == p.Masked()
-	}
-	return len(text) <= 253 && hostName.MatchString(text) && strings.ContainsFunc(text, func(r rune) bool { return r >= 'a' && r <= 'z' })
 }
 
 // ValidAddress says whether text can be the server's address: https (or http on this computer), a

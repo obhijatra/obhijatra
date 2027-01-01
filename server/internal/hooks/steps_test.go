@@ -62,13 +62,16 @@ func TestWhatAnAnswerMeans(t *testing.T) {
 		{result{status: 401}, false, false}, {result{status: 404}, false, false}, {result{status: 413}, false, false}, {result{status: 999}, false, false},
 		{result{status: 408}, false, true}, {result{status: 429}, false, true}, {result{status: 500}, false, true}, {result{status: 503}, false, true}, {result{status: 599}, false, true},
 		{result{problem: noTime}, false, true}, {result{problem: noConnection}, false, true}, {result{problem: "hook_name"}, false, true}, {result{problem: "hook_inside"}, false, true},
-		{result{problem: noCertificate}, false, true},
+		{result{problem: noCertificate}, false, true}, {result{problem: noAuthorities}, false, true},
 		{result{problem: ownMistake}, false, false}, // nobody else can help that
 	} {
 		h, m := store.Hook{Status: store.HookActive}, store.HookMessage{State: store.MessageWaiting}
 		after(&h, &m, x.r, 1000, middle)
 		if done := m.State == store.MessageDone; done != x.ok || done != (m.FinishedAt == 1000) || done != (h.LastOKAt == 1000) {
 			t.Errorf("%+v: %+v", x.r, m)
+		}
+		if refused := x.r.status != 0 && !x.ok && !x.resting; (h.Refused == 1) != refused {
+			t.Errorf("%+v: %+v", x.r, h)
 		}
 		if (h.RestUntil == 11_000) != x.resting || (h.Failures == 1) != x.resting || m.Problem != x.r.problem {
 			t.Errorf("%+v: %+v", x.r, h)

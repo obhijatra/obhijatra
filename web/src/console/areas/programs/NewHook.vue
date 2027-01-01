@@ -16,6 +16,7 @@ import SaveChanges from '../../parts/SaveChanges.vue';
 import { useProject } from '../../project';
 import { freshHook, HOOK_FIELDS, hookChoices, hookIn, hookProblems } from './hook';
 import HookFields from './HookFields.vue';
+import PerhapsMade from './PerhapsMade.vue';
 import { o } from './words';
 
 // Makes a webhook, and shows its secret once.
@@ -63,7 +64,7 @@ const form = useSubmit(
                 :forms="data.forms"
                 :answers="data.hooks.may_answers"
             />
-            <Banner v-if="form.failure" tone="error">{{ form.failure }}</Banner>
+            <PerhapsMade :form="form" :to="at('hooks')" />
             <div class="c-form-actions">
                 <SaveChanges fresh dirty :busy="form.busy" :label="o('hook_make')" />
                 <Button kind="text" :to="at('hooks')">{{ common('cancel') }}</Button>

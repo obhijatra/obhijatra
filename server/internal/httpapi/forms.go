@@ -523,6 +523,9 @@ func formOut(r *Req, f store.FormSummary) (FormOut, error) {
 		Settings: FormSettings(settings), Encryption: f.Encryption, VersionID: f.CurrentVersion, Version: f.Version, PublishedAt: f.PublishedAt,
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Revision: formRevision(f.Form, settings),
 	}
+	if !authz.SeesNames(r.Who, f.Project) {
+		out.Encryption.Holders = nil
+	}
 	if allTotals(r.Who, f.Project) {
 		out.Records, out.LastAt, out.Kept = &f.Records, &f.LastAt, &f.Kept
 	}

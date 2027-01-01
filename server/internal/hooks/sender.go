@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	// atOnce is how many messages are on their way at a time, and atOnceEach how many of one webhook: one that is
-	// slow leaves room for the others.
-	atOnce     = 8
-	atOnceEach = 2
+	// atOnce is how many messages are on their way at a time, atOnceEach how many of one webhook, and atOnceProject
+	// how many of all those of one project: whoever is slow leaves room for the others.
+	atOnce        = 16
+	atOnceEach    = 2
+	atOnceProject = 4
 	// hold is how long a message belongs to whoever sends it. That is much longer than a try can take. If the
 	// server breaks off in between, nobody knows whether the message arrived, and it is sent again after that.
 	hold = 2 * time.Minute
@@ -114,6 +115,10 @@ func pick(t *store.Tx, now int64, most int) (out []store.HookMessage, wait time.
 			wait = min(wait, time.Duration(until-now)*time.Millisecond)
 		}
 	}
+	busy := map[string]int{} // the messages of each project that are on their way
+	for _, h := range hooks {
+		busy[h.Project] += held[h.ID]
+	}
 	// In any order, so that none has to wait for ever behind those that always have something to say.
 	rand.Shuffle(len(hooks), func(i, j int) { hooks[i], hooks[j] = hooks[j], hooks[i] })
 	for _, h := range hooks {
@@ -125,7 +130,7 @@ func pick(t *store.Tx, now int64, most int) (out []store.HookMessage, wait time.
 		if h.Failures > 0 {
 			room = 1
 		}
-		room = min(room-held[h.ID], most-len(out))
+		room = min(room-held[h.ID], atOnceProject-busy[h.Project], most-len(out))
 		if room <= 0 {
 			continue // whatever comes back makes the sender look again
 		}
@@ -134,6 +139,7 @@ func pick(t *store.Tx, now int64, most int) (out []store.HookMessage, wait time.
 			return nil, wait, err
 		}
 		out = append(out, ms...)
+		busy[h.Project] += len(ms)
 		if len(ms) < room {
 			next, err := t.NextHookMessage(h.ID, now)
 			if err != nil {
@@ -236,8 +242,9 @@ func (s *Service) Test(ctx context.Context, may authz.Scope, hook, ip string) (s
 		m.Attempts, m.TriedAt, m.FinishedAt, m.State = 1, now, now, store.MessageFailed
 		m.Status, m.Answer, m.Problem, m.Took = int64(r.status), r.answer, r.problem, r.took.Milliseconds()
 		if r.ok() {
-			m.State, h.Failures, h.RestUntil, h.LastOKAt = store.MessageDone, 0, 0, now
-			if err := t.SetHookState(h); err != nil {
+			m.State, h.Failures, h.RestUntil, h.Refused, h.LastOKAt = store.MessageDone, 0, 0, 0, now
+			// What failed before, and waits for its next try, will arrive now.
+			if err := errors.Join(t.SetHookState(h), t.WakeHookMessages(h.ID, now)); err != nil {
 				return err
 			}
 		}

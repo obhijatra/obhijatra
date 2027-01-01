@@ -40,7 +40,8 @@ func TestWhoMayConnectAPhone(t *testing.T) {
 		_, limited := datatest.Limited(t, o.s, "Nila Sen", "supervisor", o.project, north, in("North"))
 		northern, _ := datatest.Limited(t, o.s, "Nuru Mia", "collector", o.project, north, in("North"))
 		manager, _ := testkit.Person(t, o.s, "Mina Das", "data-manager", o.project)
-		boss, analyst := o.boss, func() authz.Principal { _, p := testkit.Person(t, o.s, "Ana Lyst", "analyst", o.project); return p }()
+		boss := o.boss
+		reader, analyst := testkit.Person(t, o.s, "Ana Lyst", "analyst", o.project)
 		strange, _ := testkit.Person(t, o.s, "Lina Sen", "collector", testkit.Project(t, o.s, "Schools"))
 		until := func(d time.Duration) int64 { return o.clk.Now().Add(d).UnixMilli() }
 		brief := boss
@@ -64,6 +65,9 @@ func TestWhoMayConnectAPhone(t *testing.T) {
 			"until a time that is over":        {boss, openrosa.Phone{Account: o.karim.ID, Name: "x", ExpiresAt: until(0)}, openrosa.ErrPast},
 			"without a name":                   {boss, openrosa.Phone{Account: o.karim.ID}, people.ErrName},
 			"with a name that is far too long": {boss, openrosa.Phone{Account: o.karim.ID, Name: strings.Repeat("x", 121)}, people.ErrName},
+			// It would show them no form, and not say why.
+			"for somebody who only reads":      {boss, openrosa.Phone{Account: reader.ID, Name: "x"}, people.ErrNotCollecting},
+			"for somebody without a role here": {boss, openrosa.Phone{Account: strange.ID, Name: "x"}, people.ErrNotCollecting},
 			"for nobody":                       {boss, openrosa.Phone{Account: id.New(), Name: "x"}, store.ErrNotFound},
 			"without the right to":             {analyst, openrosa.Phone{Account: o.karim.ID, Name: "x"}, authz.ErrDenied},
 		} {
@@ -71,9 +75,6 @@ func TestWhoMayConnectAPhone(t *testing.T) {
 				t.Errorf("%s: %v, want %v", name, got, x.want)
 			}
 		}
-
-		// Somebody without a role here gets a phone that can do nothing; the routes ask for a member of the team.
-		o.must(o.makes(boss, o.project, openrosa.Phone{Account: strange.ID, Name: "x"}))
 
 		o.switched(o.owner(), "disabled")
 		if got := o.makes(boss, o.project, openrosa.Phone{Account: o.karim.ID, Name: "x"}); !errors.Is(got, people.ErrDisabled) {

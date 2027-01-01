@@ -37,6 +37,8 @@ type HookOut struct {
 	// Failures is how often in a row the other program could not be reached, and RestUntil when the server tries again.
 	Failures  int64 `json:"failures"`
 	RestUntil int64 `json:"rest_until"`
+	// Refused is how many tries in a row the other program has answered without taking the message.
+	Refused int64 `json:"refused"`
 	// Waiting counts the messages that wait, and Missed those that were not kept because too many waited.
 	Waiting int64 `json:"waiting"`
 	Missed  int64 `json:"missed"`
@@ -140,6 +142,8 @@ func init() {
 			return Invalid(r.Field, r.Why), true
 		case errors.Is(err, hooks.ErrTooMany), errors.Is(err, hooks.ErrNotFinished):
 			return Problem{Status: http.StatusConflict, Code: err.Error()}, true
+		case errors.Is(err, hooks.ErrAnswers):
+			return Problem{Status: http.StatusForbidden, Code: err.Error()}, true
 		}
 		return Problem{}, false
 	})
@@ -294,7 +298,7 @@ func (a *API) hookOut(h store.Hook) (HookOut, error) {
 	}
 	headers, old, err := a.Hooks.Hidden(h)
 	return HookOut{ID: h.ID, Project: h.Project, Name: h.Name, URL: h.URL, Form: h.Form, Events: h.Events, Answers: set.Answers, Fields: list(set.Fields), Headers: headers,
-		Status: h.Status, StoppedWhy: h.StoppedWhy, Failures: h.Failures, RestUntil: h.RestUntil, Waiting: h.Waiting, Missed: h.Missed, OldSecretUntil: old,
+		Status: h.Status, StoppedWhy: h.StoppedWhy, Failures: h.Failures, RestUntil: h.RestUntil, Refused: h.Refused, Waiting: h.Waiting, Missed: h.Missed, OldSecretUntil: old,
 		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt, LastOKAt: h.LastOKAt,
 		// Not how it goes: that changes by itself while somebody looks at the page.
 		Revision: revisionOf(h.Name, h.URL, h.Form, h.Events, set, headers, h.UpdatedAt)}, err
