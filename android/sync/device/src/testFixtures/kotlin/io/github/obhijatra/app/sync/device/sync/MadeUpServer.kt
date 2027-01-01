@@ -39,8 +39,12 @@ import kotlinx.serialization.json.put
  * time and completely: what it changes is changed when [handle] returns. A phone that sends what no phone may send
  * gets an AssertionError.
  */
-class MadeUpServer(private val clock: () -> Long, var url: String = "https://survey.example.org") {
-    val id = uuid()
+class MadeUpServer(
+    private val clock: () -> Long,
+    var url: String = "https://survey.example.org",
+    /** Of the site. It is no secret, so somebody else's server can give the same one. */
+    val id: String = uuid()
+) {
     var key = TestKey.make()
 
     /** The key that will take the place of the one it signs with now. */

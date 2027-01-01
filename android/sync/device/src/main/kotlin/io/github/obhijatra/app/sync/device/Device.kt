@@ -98,18 +98,25 @@ class Device(phone: Phone, scope: CoroutineScope, private val options: DeviceOpt
      */
     suspend fun findSite(link: EnrolmentLink): FoundSite = registry.off {
         val site = describeSite(phone, link.url, link.fingerprint)
+        val id = site.descriptor.id
+        val isNew = registry.isNewKey(id, site.key)
         FoundSite(
             name = site.descriptor.name,
             url = link.url,
             fingerprint = shortFingerprint(site.key.kid),
-            link = link.copy(fingerprint = site.key.kid)
+            link = link.copy(fingerprint = site.key.kid),
+            newKey = if (isNew) NewKey(id, site.key.kid, knownAs = list.siteName(id)) else null
         )
     }
 
-    /** Trades a code for an account. Throws NOT_COMPARED for a link without a fingerprint. */
-    suspend fun enrol(link: EnrolmentLink): Enrolment = registry.off {
+    /**
+     * Trades a code for an account. Throws NOT_COMPARED for a link without a fingerprint, and NEW_KEY if the site has
+     * a key that this phone does not expect there: then [findSite] says what to ask the person, and [accepted] is
+     * that, after a yes. Until then nothing has changed on this phone, and the code has not left it.
+     */
+    suspend fun enrol(link: EnrolmentLink, accepted: NewKey? = null): Enrolment = registry.off {
         prepare()
-        checkNotNull(describe(enrolling.enrol(link)))
+        checkNotNull(describe(enrolling.enrol(link, accepted)))
     }
 
     /** Enrolments that were accepted and still lack a PIN, because the app was closed in between. */

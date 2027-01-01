@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.core.crypto.DamagedException
+import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.MemoryKey
 import io.github.obhijatra.app.core.crypto.lockBytes
 import io.github.obhijatra.app.core.crypto.openBytes
@@ -67,6 +68,17 @@ internal class Registry(phone: Phone, private val work: CoroutineDispatcher) {
             val next = change(granted.office)
             if (next != granted.office) Tables.enrolments.put(tx, row.copy(granted = granted.copy(office = next)))
         }
+    }
+
+    /**
+     * True if somebody has enrolled at this site, and this key is neither the one that counts there now nor one that
+     * was announced. The sealed records of everybody at the site depend on that, so what is not finished yet and what
+     * is left of a store that was wiped count as well.
+     */
+    suspend fun isNewKey(site: String, key: Jwk): Boolean = db.read { tx ->
+        val offices = Tables.people.all(tx).filter { it.site == site }.map { it.office } +
+            Tables.enrolments.all(tx).mapNotNull { row -> row.granted?.takeIf { it.site == site }?.office }
+        offices.any { key !in it.keys }
     }
 
     suspend fun <T> off(task: suspend () -> T): T = withContext(work) { task() }

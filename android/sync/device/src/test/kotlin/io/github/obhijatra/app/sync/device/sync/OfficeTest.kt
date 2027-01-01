@@ -369,7 +369,8 @@ class OfficeTest {
         renew()
         assertEquals(Code.CERTIFICATE_UNKNOWN, sync().error)
 
-        join(uuid(), "Somebody else")
+        // Nobody has announced this key, so it counts only because the person has asked at the office and said yes.
+        join(uuid(), "Somebody else", withNewKey = true)
         assertEquals(row().office, row(before).office)
         assertEquals(listOf(server.key.jwk), row(before).office.keys)
         start(before, unlock = true)

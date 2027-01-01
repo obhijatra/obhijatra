@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.core.network
 
+import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -49,19 +50,20 @@ fun answering(body: String): OutputStream.(String) -> Unit = {
 
 /**
  * Somebody who answers on this machine with the certificates of [chain], and notes every word that he can read.
- * [answer] writes the answer to a request, whose head it is given.
+ * [answer] writes the answer to a request, which it is given as it came: the head, and a byte of the body in every
+ * letter after it.
  */
 class OfficeServer(
     chain: List<MadeUp>,
     port: Int = 0,
-    private val answer: OutputStream.(head: String) -> Unit = answering("hello")
+    private val answer: OutputStream.(request: String) -> Unit = answering("hello")
 ) : AutoCloseable {
     private val listening =
         tlsShowing(chain).serverSocketFactory.createServerSocket(port, 5, InetAddress.getByName("127.0.0.1"))
 
     private val clients = CopyOnWriteArrayList<Socket>()
 
-    /** The heads of the requests that were heard, by the connection on which they came. */
+    /** The requests that were heard, by the connection on which they came. */
     val heard: MutableList<Pair<Int, String>> = CopyOnWriteArrayList()
 
     val port: Int = listening.localPort
@@ -85,8 +87,9 @@ class OfficeServer(
         client.use {
             while (true) {
                 val head = headOf(it.getInputStream()) ?: break
-                heard += number to head
-                it.getOutputStream().apply { answer(head) }.flush()
+                val request = head + bodyOf(head, it.getInputStream())
+                heard += number to request
+                it.getOutputStream().apply { answer(request) }.flush()
             }
         }
     } catch (_: IOException) {
@@ -102,6 +105,13 @@ class OfficeServer(
             head.append(next.toChar())
         }
         return head.toString()
+    }
+
+    private fun bodyOf(head: String, input: InputStream): String {
+        val size = Regex("(?i)\\r\\ncontent-length: (\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+        val body = ByteArray(size)
+        DataInputStream(input).readFully(body)
+        return body.toString(Charsets.ISO_8859_1)
     }
 
     /** Nobody answers here any more, and the connections break. Another one may take the port at once. */

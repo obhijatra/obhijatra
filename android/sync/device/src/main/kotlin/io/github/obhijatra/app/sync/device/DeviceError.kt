@@ -56,6 +56,9 @@ class DeviceError(val code: Code, val facts: ErrorFacts = ErrorFacts(), cause: T
         NOT_SUPPORTED,
         WRONG_SITE,
         NOT_COMPARED,
+
+        /** A site that this phone knows comes with a key that nobody has announced; see [FoundSite.newKey]. */
+        NEW_KEY,
         KEY_IN_USE,
         CANNOT_OPEN,
 

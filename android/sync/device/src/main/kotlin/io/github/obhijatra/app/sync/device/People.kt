@@ -91,7 +91,24 @@ data class FoundSite(
     /** The start of its fingerprint, to compare with the administrator's screen. */
     val fingerprint: String,
     /** For [Device.enrol], once the person has said that the fingerprints are the same. */
-    val link: EnrolmentLink
+    val link: EnrolmentLink,
+    /** Not null if the person has to answer one more question before the code may go. */
+    val newKey: NewKey? = null
+)
+
+/**
+ * A server says that it is a site at which somebody on this phone has enrolled already, but has neither the key that
+ * counts there nor one that was announced. Either the office has changed its key, or somebody else has made the code:
+ * the ID of a site is no secret. Only the office can say which. Whoever goes on gives this key the place of the old
+ * one, also for the records that wait on this phone (contracts/osp-v1.md, section 3, step 1).
+ */
+data class NewKey(
+    /** The ID of the site. */
+    val site: String,
+    /** The whole fingerprint of the new key. */
+    val fingerprint: String,
+    /** The name under which this phone knows the site, or its address while the name cannot be read. */
+    val knownAs: String
 )
 
 /** The server that a person has joined, for the page that tells about the app. */

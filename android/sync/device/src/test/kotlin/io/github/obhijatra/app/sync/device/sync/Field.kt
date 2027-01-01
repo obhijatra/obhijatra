@@ -137,9 +137,11 @@ internal class Field(val test: TestScope, private val folder: File, known: MadeU
         device = Device(phone, app, DeviceOptions("0.1.0", about, { "bn" }, work, cheapCost))
     }
 
-    suspend fun join(account: String = uuid(), name: String = "Test Collector") {
+    /** With [withNewKey] the phone knows the site with another key, and the person says yes to the new one. */
+    suspend fun join(account: String = uuid(), name: String = "Test Collector", withNewKey: Boolean = false) {
         device.start()
-        val enrolment = device.enrol(readLink(server.link(server.newCode(account, name))))
+        val link = readLink(server.link(server.newCode(account, name)))
+        val enrolment = device.enrol(link, if (withNewKey) checkNotNull(device.findSite(link).newKey) else null)
         engine = device.createVault(enrolment.id, GOOD_PIN)
         sync()
     }

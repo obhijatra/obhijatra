@@ -17,6 +17,7 @@ import io.github.obhijatra.app.sync.device.AboutDevice
 import io.github.obhijatra.app.sync.device.DeviceError
 import io.github.obhijatra.app.sync.device.DeviceError.Code
 import io.github.obhijatra.app.sync.device.ErrorFacts
+import io.github.obhijatra.app.sync.device.NewKey
 import io.github.obhijatra.app.sync.device.isCode
 import io.github.obhijatra.app.sync.device.phone.OfficeAuthorities
 import io.github.obhijatra.app.sync.device.phone.Phone
@@ -92,13 +93,22 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
     private val phone get() = registry.phone
     private val one = Mutex()
 
-    /** The row that comes back has what the server granted. */
-    suspend fun enrol(link: EnrolmentLink): EnrolmentRow = one.withLock {
+    /** The row that comes back has what the server granted. [accepted] is the new key to which the person said yes. */
+    suspend fun enrol(link: EnrolmentLink, accepted: NewKey?): EnrolmentRow = one.withLock {
         // The code must not leave this phone before somebody has said which server it is for.
         if (link.fingerprint.isEmpty()) throw DeviceError(Code.NOT_COMPARED)
+        if (begun(link)?.granted != null) return begin(link)
+        // Before anything is stored: a question to which nobody has said yes leaves everything here as it was.
+        val site = describe(link, accepted)
         val row = begin(link)
-        if (row.granted != null) return row
-        val granted = askTwice(row)
+        val granted = try {
+            ask(row, site)
+        } catch (e: DeviceError) {
+            if (!e.isCode(Code.KEY_IN_USE, Code.CANNOT_OPEN)) throw e
+            // The code is still good. The server's sealing keys are asked for again in any case.
+            if (e.code == Code.KEY_IN_USE) makeKeys(row)
+            ask(row, describe(link, accepted))
+        }
         row.copy(granted = granted).also { done ->
             registry.db.write { tx ->
                 Tables.enrolments.put(tx, done)
@@ -119,13 +129,17 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
         for (key in listOf(row.requestKey, row.recordKey)) phone.keys.delete(key)
     }
 
-    private suspend fun askTwice(row: EnrolmentRow): Granted = try {
-        ask(row)
-    } catch (e: DeviceError) {
-        if (!e.isCode(Code.KEY_IN_USE, Code.CANNOT_OPEN)) throw e
-        // The code is still good. The server's sealing keys are asked for again in any case.
-        if (e.code == Code.KEY_IN_USE) makeKeys(row)
-        ask(row)
+    /**
+     * Who the server is that gets the code. Whoever has made a code can name the site of somebody else in it, and this
+     * phone would then believe his key in place of the real one, for everybody at that site. So a key that it does not
+     * expect there needs the yes of the person, to this site with this very key.
+     */
+    private suspend fun describe(link: EnrolmentLink, accepted: NewKey?): DescribedSite {
+        val site = describeSite(phone, link.url, link.fingerprint)
+        val id = site.descriptor.id
+        val isAccepted = accepted?.site == id && accepted.fingerprint == site.key.kid
+        if (!isAccepted && registry.isNewKey(id, site.key)) throw DeviceError(Code.NEW_KEY)
+        return site
     }
 
     private suspend fun store(row: EnrolmentRow) = registry.db.write { Tables.enrolments.put(it, row) }
@@ -135,13 +149,13 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
         phone.keys.createSigningKey(row.recordKey)
     }
 
+    private suspend fun begun(link: EnrolmentLink): EnrolmentRow? =
+        all().find { it.code == link.code && it.fingerprint == link.fingerprint }
+
     /** Takes up an enrolment with the same code that is not finished, or starts one with new keys. */
     private suspend fun begin(link: EnrolmentLink): EnrolmentRow {
-        val known = all()
-        known.find { it.code == link.code && it.fingerprint == link.fingerprint }?.let { old ->
-            return old.copy(url = link.url).also { store(it) }
-        }
-        for (old in known) if (phone.now() - old.createdAt > FORGET_AFTER_MS) forget(old.id)
+        begun(link)?.let { old -> return old.copy(url = link.url).also { store(it) } }
+        for (old in all()) if (phone.now() - old.createdAt > FORGET_AFTER_MS) forget(old.id)
         val id = uuid()
         val fresh = EnrolmentRow(
             id = id,
@@ -157,8 +171,7 @@ internal class Enrolling(private val registry: Registry, private val about: Abou
         return fresh
     }
 
-    private suspend fun ask(row: EnrolmentRow): Granted {
-        val site = describeSite(phone, row.url, row.fingerprint)
+    private suspend fun ask(row: EnrolmentRow, site: DescribedSite): Granted {
         val (id, name, url) = site.descriptor
         val request = phone.keys.signingKey(row.requestKey)?.jwk
         val record = phone.keys.signingKey(row.recordKey)

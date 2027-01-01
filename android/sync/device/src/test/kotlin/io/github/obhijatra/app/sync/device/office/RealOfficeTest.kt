@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 package io.github.obhijatra.app.sync.device.office
 
+import io.github.obhijatra.app.core.crypto.Kind
+import io.github.obhijatra.app.core.crypto.asText
+import io.github.obhijatra.app.core.crypto.parseStrictObject
 import io.github.obhijatra.app.core.crypto.uuid
+import io.github.obhijatra.app.core.crypto.verifySelfSigned
 import io.github.obhijatra.app.core.network.MadeUpOffice
 import io.github.obhijatra.app.core.network.OfficeServer
 import io.github.obhijatra.app.core.network.OkHttpHttp
@@ -22,6 +26,7 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -103,6 +108,17 @@ class RealOfficeTest {
         do {
             val state = engine.sendNow(overMobileData = true)
         } while (state.unsent > 0 || state.error != null)
+    }
+
+    /** The same for somebody to whom the server has nothing more to say, so that an error stays. */
+    private suspend fun handIn() = withTimeout(60.seconds) {
+        while (engine.sendNow(overMobileData = true).unsent > 0) delay(100)
+    }
+
+    /** Anybody in the same network can ask for this. */
+    private suspend fun siteAt(address: String): String {
+        val said = parseStrictObject(OkHttpHttp().askUnchecked(address).decodeToString())["site"].asText().orEmpty()
+        return checkNotNull(verifySelfSigned(said, Kind.SITE)).payload["id"].asText().orEmpty()
     }
 
     private fun arrived() = office.records(form).map { it.title to it.filesMissing }.sortedBy { it.first }
@@ -198,5 +214,80 @@ class RealOfficeTest {
         assertEquals(3, arrived().size)
         join(readLink(next.link))
         assertEquals(2, office.devices().size)
+    }
+
+    /** All that he was asked, and everybody who is asked may hear that. */
+    private val OfficeServer.asked get() = heard.map { (_, request) -> request.lineSequence().first() }.toSet()
+
+    @Test
+    fun `a false code with the ID of this office does not put somebody else in its place`() = runBlocking {
+        join(readLink(office.collector("First").link))
+        record("Rahima")
+        send()
+        val impostor = Impostor(siteAt(address))
+        val his = impostor.standAt(ServerProgram.freePort())
+        val link = impostor.link()
+        assertFails(Code.NEW_KEY) { device.enrol(link) }
+        val newKey = device.findSite(link).newKey
+        assertEquals(Office.NAME, newKey?.knownAs)
+        assertEquals(setOf("GET /osp/v1/site HTTP/1.1"), his.asked)
+
+        // He is in the same network and takes the address of the office. Nobody at the phone does anything.
+        running?.close()
+        impostor.standAt(port).use {
+            record("Karim")
+            assertEquals(Code.CERTIFICATE_UNKNOWN, engine.sendNow(overMobileData = true).error)
+            assertEquals(1, engine.state.value.unsent)
+            assertEquals(setOf("GET /osp/v1/site HTTP/1.1"), it.asked)
+        }
+        serve("server")
+        send()
+        assertEquals(listOf("Karim", "Rahima"), arrived().map { it.first })
+
+        // Nothing but the question has stopped him. After a yes this phone believes him when he signs for a record.
+        his.use { device.createVault(device.enrol(link, newKey).id, GOOD_PIN) }
+        running?.close()
+        impostor.standAt(port).use {
+            record("Salma")
+            handIn()
+        }
+        serve("server")
+        engine.sendNow(overMobileData = true)
+        assertEquals(listOf("Karim", "Rahima"), arrived().map { it.first })
+    }
+
+    /** With the program's own command for that. */
+    @Test
+    fun `a stolen key is replaced with one question, and what waits at the site arrives`() = runBlocking {
+        join(readLink(office.collector("First").link))
+        val first = engine
+        changeSigningKey("--stolen")
+        // The phone cannot tell the server with its new key from somebody else, and keeps what it has.
+        record("Rahima")
+        engine.sendNow(overMobileData = true)
+        assertEquals(1, first.state.value.unsent)
+
+        val link = readLink(office.collector("Second").link)
+        assertFails(Code.NEW_KEY) { device.enrol(link) }
+        assertEquals(1, office.devices().size)
+        engine = device.createVault(device.enrol(link, device.findSite(link).newKey).id, GOOD_PIN)
+        engine.sendNow()
+        record("Karim")
+        send()
+        // The first one needs a new code to hear anything, and can hand in all the same what is finished.
+        engine = first
+        handIn()
+        assertEquals(listOf("Karim" to 0L, "Rahima" to 0L), arrived())
+        // Everybody after that is not asked any more.
+        assertNull(device.findSite(readTyped("127.0.0.1:$port", office.collector("Third").code)).newKey)
+    }
+
+    /** What an administrator types at the server, which goes on working meanwhile. */
+    private fun changeSigningKey(vararg options: String) {
+        val data = File(folder, "server")
+        val command = listOf(System.getProperty("OBHIJATRA_BIN"), "change-signing-key", *options) +
+            listOf("--data", "$data/data", "--keys", "$data/keys.json")
+        val said = File(folder, "said.log")
+        assertEquals(0, ProcessBuilder(command).redirectErrorStream(true).redirectOutput(said).start().waitFor())
     }
 }
