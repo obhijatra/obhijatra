@@ -55,7 +55,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/requirements-ci.txt
-      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build)
+      - name: Gate seeded traps (made-up build type; JavaRosa boundary and pin; Bouncy Castle; desugaring; included build; forbidden calls; manifest rules)
         # Before the real build, so the real run writes its own reports.
         run: PYTHON="$RUNNER_TEMP/venv/bin/python" tools/ci/gate_traps.sh
       - name: Wording (the app's texts are exactly those in strings/)
@@ -75,6 +75,10 @@ jobs:
           testDebugUnitTest :app:testReleaseUnitTest
           :app:lintDebug
           :app:assembleDebug :app:assembleRelease
+      - name: Reports of the gate against forbidden calls and of the manifest rules (all there, all passed)
+        # Gradle is content when build code switches a check off. The two that read the compiled code and the merged
+        # manifests are asked for their reports, of every module and build variant.
+        run: python3 -I tools/ci/check_gate_reports.py android
       - name: Licence gate (every library inside the app)
         run: >-
           "$RUNNER_TEMP/venv/bin/python" -I tools/licencegate/licencegate.py
@@ -86,17 +90,19 @@ jobs:
           --min-components 10
           --report "$GITHUB_STEP_SUMMARY"
           --json android/app/build/reports/obhijatra/licence-verdicts.json
-      - name: APK checks (16 KB page alignment of native code; size budget of the release APK; no large heap)
+      - name: APK checks (16 KB page alignment of native code; size budget of the release APK; no large heap; only the test APK debuggable; none profileable)
         run: |
-          # The release APK is what ships: alignment, processor types and the size budget.
+          # The release APK is what ships: alignment, processor types, the size budget, and never debuggable.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
             --summary "$GITHUB_STEP_SUMMARY"
-          # The test APK is not shrunk, so the size budget does not apply; every other check does.
+          # The test APK is not shrunk, so the size budget does not apply, and it is the one APK that may be
+          # debuggable; every other check does.
           python3 -I tools/apkcheck/apkcheck.py android/app/build/outputs/apk/debug/app-debug.apk \
-            --no-size-budget --summary "$GITHUB_STEP_SUMMARY"
-          # Seeded trap on both real manifests: each passes as built, and is refused once it uses largeHeap.
+            --no-size-budget --allow-debuggable --summary "$GITHUB_STEP_SUMMARY"
+          # Seeded traps on both real manifests: each passes as built (the test APK only as the debuggable one), and
+          # is refused once it uses largeHeap, android:debuggable (without --allow-debuggable) or <profileable>.
           python3 -I tools/apkcheck/traps.py android/app/build/outputs/apk/release/app-release-unsigned.apk \
-            android/app/build/outputs/apk/debug/app-debug.apk
+            --debuggable android/app/build/outputs/apk/debug/app-debug.apk
       - name: Install gitleaks (checked by SHA-256)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \

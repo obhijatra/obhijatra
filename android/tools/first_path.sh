@@ -43,7 +43,7 @@ done
 "$adb" emu screenrecord screenshot "$out/start.png"
 "$adb" logcat -d > "$out/logcat.txt"
 if [ -z "$("$adb" shell pidof "$app")" ]; then
-  grep -A 40 'FATAL EXCEPTION' "$out/logcat.txt" || tail -50 "$out/logcat.txt"
+  grep -A 40 'FATAL EXCEPTION\|ANR in' "$out/logcat.txt" || tail -50 "$out/logcat.txt"
   echo "::error::the app did not stay alive"
   exit 1
 fi
