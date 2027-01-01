@@ -253,7 +253,8 @@ test('where a network holds the stream back, the screen shows a step at once and
     const e = await Event.make(host);
     await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 });
     const second = await e.add('rating', 'Second', { steps: 5, look: 'stars' });
-    await e.add('words', 'Third', { length: 25, entries: 3 });
+    const third = await e.add('words', 'Third', { length: 25, entries: 3 });
+    await e.add('text', 'Fourth', { length: 300 });
     await e.do('open');
     const page = await open(host, await e.screen());
     await page.route('**/updates*', () => {});
@@ -278,8 +279,23 @@ test('where a network holds the stream back, the screen shows a step at once and
     await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible();
     await settled(page);
     expect((await e.state()).session!.focus).toBe(second);
+
+    // And once more, in the moment between the answer for the wall and the one for the host at its keys.
+    await page.route(
+        '**/api/v1/live/*/state',
+        async (route) => {
+            await page.waitForTimeout(500);
+            await e.do('start', third, { alone: true });
+            await route.continue();
+        },
+        { times: 1 },
+    );
     await page.keyboard.press('Space');
     await expect(page.getByRole('heading', { name: 'Third' })).toBeVisible();
+    await settled(page);
+    expect((await e.state()).session!.focus).toBe(third);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: 'Fourth' })).toBeVisible();
 });
 
 test('only somebody who may host leads with the keys of the screen', async ({ host, open, site }) => {

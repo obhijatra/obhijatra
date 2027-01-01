@@ -142,9 +142,9 @@ let busy = false;
 const PATIENCE = 8_000;
 const soon = () => AbortSignal.timeout(PATIENCE);
 const unheard = new ApiError(0, 'no_connection');
-/** Where the session is, as the wall shows it. */
-const place = () => {
-    const p = poll.value;
+/** Where the session is, as the wall shows it or as hosts see it. */
+const place = (at: Pick<typeof room, 'session' | 'interactions'> = room) => {
+    const p = focusOf(at);
     return p
         ? [
               p.id,
@@ -164,13 +164,16 @@ async function lead(choose: Choice) {
     const seen = place();
     try {
         // Hosts see drafts too, and the screen does not know them.
-        const [now] = await Promise.all([
+        const [news] = await Promise.all([
             call('GET /api/v1/live/{session}/state', { path: { session }, signal: soon() }),
             follower.look(PATIENCE),
         ]);
+        const now = merged(emptyRoom(), news);
+        // Something may have changed between the two answers.
+        if (place(now) !== seen) await follower.look(PATIENCE);
         // The wall was behind, and the key was meant for what stood there.
         if (place() !== seen) return;
-        const move = choose(merged(emptyRoom(), now));
+        const move = choose(now);
         if (!move) return;
         await call('POST /api/v1/live/{session}/control', {
             path: { session },
