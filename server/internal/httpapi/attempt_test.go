@@ -44,7 +44,9 @@ var unnamed = []string{
 	"POST /api/v1/projects/{project}/uploads", // the same content is the same file
 	"GET /api/v1/lists/{list}/export",         // changes nothing; its example is there for the audit log
 	"POST /api/v1/backups/code",               // makes another one, and the one that nobody saw counts for nothing
-	"GET /api/v1/backups/{name}",              // hands out the file once more, and the audit log says so
+	// Makes another one. Nobody saw the password of the first, so nobody can use it, and the list shows it.
+	"POST /api/v1/projects/{project}/survey-apps",
+	"GET /api/v1/backups/{name}", // hands out the file once more, and the audit log says so
 }
 
 // The answer to the first try was lost on the way, so the page asks again. That holds for every route,

@@ -99,9 +99,11 @@
     <string name="errors_time_invalid" formatted="false">This is not a time of day. Write it like 02:00.</string>
     <string name="errors_account_disabled" formatted="false">This person\'s account is switched off. Switch it on first.</string>
     <string name="errors_after_yours" formatted="false">Your own role ends before this day. Choose an earlier day.</string>
+    <string name="errors_day_over" formatted="false">This day is over. Choose a later one.</string>
     <string name="errors_address" formatted="false">Enter the whole address, starting with https:// and without anything after the name, for example https://survey.example.org.</string>
     <string name="errors_device_revoked" formatted="false">This device has been disconnected. Connect it again with a new code.</string>
     <string name="errors_unknown_device" formatted="false">The server does not know this device. Connect it again with a new code.</string>
+    <string name="errors_survey_apps_off" formatted="false">This server does not let other survey apps in yet. An administrator can switch that on in the settings.</string>
     <string name="errors_bad_signature" formatted="false">The server could not check that this came from your device. Look at the date and time of the device, then try again.</string>
     <string name="errors_nonce_expired" formatted="false">The request took too long on the way. Try again.</string>
     <string name="errors_too_many_attempts" formatted="false">There were too many wrong codes. Wait a minute, then try again.</string>

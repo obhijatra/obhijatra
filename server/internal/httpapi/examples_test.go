@@ -137,6 +137,12 @@ func newEverything(t *testing.T, s *site.Site, c *testkit.Clock, me store.Accoun
 	add("DELETE /api/v1/projects/{project}/devices/{device}", example{path: p + "/devices/" + w.addDevice(karim, "C")})
 	add("POST /api/v1/projects/{project}/devices/{device}/commands", example{path: p + "/devices/" + w.addDevice(karim, "D") + "/commands", in: CommandIn{Type: "lock"}})
 
+	testkit.Settings(t, s, func(n *site.Settings) { n.Outside.SurveyApps = true })
+	add("POST /api/v1/projects/{project}/survey-apps", example{path: p + "/survey-apps", in: SurveyAppNew{Person: karim, Name: "Red phone"}})
+	app := store.SurveyApp{ID: id.New(), Project: w.project, Account: karim, Name: "Blue phone", Username: "karim-2222", Secret: []byte("x"), CreatedAt: 1}
+	w.tx(func(t *store.Tx) error { return t.CreateSurveyApp(app) })
+	add("DELETE /api/v1/survey-apps/{app}", example{path: "/api/v1/survey-apps/" + app.ID})
+
 	role := func(name string) string {
 		x := store.Role{ID: id.New(), Scope: "project", Name: name, Caps: []authz.Cap{authz.ProjectRead, authz.FormRead}, CreatedAt: 1}
 		w.tx(func(t *store.Tx) error { return t.PutRole(x) })

@@ -99,9 +99,11 @@
     <string name="errors_time_invalid" formatted="false">এটি দিনের কোনো সময় নয়। ০২:০০-এর মতো করে লিখুন।</string>
     <string name="errors_account_disabled" formatted="false">এই ব্যক্তির অ্যাকাউন্ট বন্ধ করা আছে। আগে চালু করুন।</string>
     <string name="errors_after_yours" formatted="false">আপনার নিজের ভূমিকা এই দিনের আগেই শেষ হবে। আরও আগের একটি দিন বেছে নিন।</string>
+    <string name="errors_day_over" formatted="false">এই দিনটি পার হয়ে গেছে। পরের কোনো দিন বেছে নিন।</string>
     <string name="errors_address" formatted="false">পুরো ঠিকানা লিখুন: শুরুতে https:// থাকবে, নামের পরে আর কিছু থাকবে না। যেমন https://survey.example.org।</string>
     <string name="errors_device_revoked" formatted="false">এই ডিভাইসের সংযোগ কেটে দেওয়া হয়েছে। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
     <string name="errors_unknown_device" formatted="false">সার্ভার এই ডিভাইস চেনে না। নতুন কোড দিয়ে আবার যুক্ত করুন।</string>
+    <string name="errors_survey_apps_off" formatted="false">এই সার্ভারে অন্য জরিপ অ্যাপ ব্যবহারের ব্যবস্থা এখনো চালু নেই। একজন অ্যাডমিন সেটিংসে তা চালু করতে পারেন।</string>
     <string name="errors_bad_signature" formatted="false">এটি আপনার ডিভাইস থেকে এসেছে কি না সার্ভার তা যাচাই করতে পারেনি। ডিভাইসের তারিখ ও সময় দেখে আবার চেষ্টা করুন।</string>
     <string name="errors_nonce_expired" formatted="false">অনুরোধটি পৌঁছাতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।</string>
     <string name="errors_too_many_attempts" formatted="false">অনেকবার ভুল কোড দেওয়া হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>

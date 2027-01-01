@@ -1592,6 +1592,39 @@ export interface Status {
   languages: string[];
 }
 
+export interface SurveyAppMade {
+  survey_app: SurveyAppOut;
+  server: string;
+  username: string;
+  password: string;
+  setup: string;
+}
+
+export interface SurveyAppNew {
+  person: string;
+  name: string;
+  expires_at?: number;
+}
+
+export interface SurveyAppOut {
+  id: string;
+  person: string;
+  person_name: string;
+  name: string;
+  username: string;
+  app: string;
+  phone: string;
+  created_at: number;
+  last_used_at: number;
+  expires_at: number;
+  revoked_at: number;
+}
+
+export interface SurveyAppPage {
+  survey_apps: SurveyAppOut[];
+  before: string;
+}
+
 export interface TokenIn {
   token: string;
 }
@@ -1624,6 +1657,7 @@ export interface Routes {
   'DELETE /api/v1/projects/{project}/messages/{message}': { in: void; out: void };
   'DELETE /api/v1/projects/{project}/team/{person}/roles/{grant}': { in: void; out: void };
   'DELETE /api/v1/roles/{role}': { in: void; out: void };
+  'DELETE /api/v1/survey-apps/{app}': { in: void; out: void };
   'GET /api/v1/audit': { in: void; out: AuditPage };
   'GET /api/v1/backups': { in: void; out: BackupsOut };
   'GET /api/v1/devices': { in: void; out: DevicePage };
@@ -1658,6 +1692,7 @@ export interface Routes {
   'GET /api/v1/projects/{project}/live': { in: void; out: LivePage };
   'GET /api/v1/projects/{project}/messages': { in: void; out: MessagePage };
   'GET /api/v1/projects/{project}/messages/{message}': { in: void; out: MessageDetail };
+  'GET /api/v1/projects/{project}/survey-apps': { in: void; out: SurveyAppPage };
   'GET /api/v1/projects/{project}/team': { in: void; out: Person[] };
   'GET /api/v1/roles': { in: void; out: RolesOut };
   'GET /api/v1/server': { in: void; out: ServerOut };
@@ -1717,6 +1752,7 @@ export interface Routes {
   'POST /api/v1/projects/{project}/lists': { in: ListNew; out: ListOut };
   'POST /api/v1/projects/{project}/live': { in: LiveSettings; out: LiveDetail };
   'POST /api/v1/projects/{project}/messages': { in: MessageNew; out: MessageOut };
+  'POST /api/v1/projects/{project}/survey-apps': { in: SurveyAppNew; out: SurveyAppMade };
   'POST /api/v1/projects/{project}/team': { in: PersonNew; out: Person };
   'POST /api/v1/projects/{project}/team/{person}/enrolment': { in: EnrolIn; out: EnrolOut };
   'POST /api/v1/projects/{project}/team/{person}/link': { in: void; out: LinkOut };
