@@ -32,6 +32,44 @@ test('An import that stops half-way does not offer the same file again', async (
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
+test('While a file is looked at, another one can be chosen, and nothing is imported unseen', async ({
+    open,
+    owner,
+}) => {
+    const village = await Village.found(owner, 'Two files in a row');
+    const page = await open(owner, `/projects/${village.project}/lists/${village.list}/import`);
+    let hold = true;
+    const held: (() => void)[] = [];
+    await page.route('**/import?*dry_run=true*', async (route) => {
+        if (hold) await new Promise<void>((go) => held.push(go));
+        // A look that the page has given up cannot be answered any more.
+        await route.fallback().catch(() => undefined);
+    });
+    const choose = page.locator('input[type=file]');
+    await choose.setInputFiles(csv('first.csv', 'name\nNoor Jahan\n'));
+    await expect(page.getByText('Reading the file. Nothing is changed yet.').last()).toBeVisible();
+    await expect.poll(() => held.length).toBe(1);
+    hold = false;
+    await choose.setInputFiles(csv('second.csv', 'name\nAbdul Karim\nRina Begum\n'));
+    await expect(page.getByText('second.csv')).toBeVisible();
+    const go = page.locator('.c-import-what .c-form-actions button');
+    await expect(go).toHaveText('Import 2 rows');
+    held.pop()!();
+    await expect(row(page, 'Rina Begum')).toBeVisible();
+    await expect(page.getByText('first.csv')).toHaveCount(0);
+
+    // What is on the page belongs to the way that was chosen before, until the server has looked again.
+    hold = true;
+    await page.getByLabel('How to find rows that are there already').selectOption('By the name');
+    await expect.poll(() => held.length).toBe(1);
+    await expect(go).toBeDisabled();
+    hold = false;
+    held.pop()!();
+    await expect(go).toBeEnabled();
+    await go.click();
+    await expect(page.getByText(/^2 rows were added and none was changed/)).toBeVisible();
+});
+
 test('A list from a CSV file: a look before the import, an export, and the file again', async ({
     open,
     owner,
