@@ -15,6 +15,8 @@
     <string name="device_app_too_old" formatted="false">এই ডিভাইসে যা রাখা আছে তা অ্যাপের নতুন একটি সংস্করণ রেখেছে। সবচেয়ে নতুন সংস্করণটি আবার ইনস্টল করুন।</string>
     <string name="device_damaged" formatted="false">এই ডিভাইসে রাখা কিছু তথ্য আর পড়া যাচ্ছে না। সুপারভাইজারকে জানান, আর অ্যাপটি মুছবেন না।</string>
     <string name="device_not_found" formatted="false">এটি আর ডিভাইসে নেই। ফিরে গিয়ে তালিকাটি আবার খুলুন।</string>
+    <string name="device_wiped" formatted="false">অফিসের নির্দেশে আপনার আগের খসড়া ও রেকর্ড এই ডিভাইস থেকে মুছে ফেলা হয়েছে, তাই সেগুলো আর এখানে আনা যাবে না। কিছু আবার পূরণ করতে হবে কি না সুপারভাইজারকে জিজ্ঞাসা করুন।</string>
+    <string name="device_wiped_still_sent" formatted="false">অফিসের নির্দেশে আপনার আগের খসড়াগুলো এই ডিভাইস থেকে মুছে ফেলা হয়েছে। শেষ করা যেসব রেকর্ড এখনো পাঠানো হয়নি, সেগুলো নিজে থেকেই পাঠানো হবে, তাই সেগুলো আবার পূরণ করবেন না।</string>
     <string name="device_open_elsewhere" formatted="false">এই রেকর্ডটি আগে থেকেই খোলা আছে। আগে সেখানে বন্ধ করুন।</string>
     <string name="device_no_connection" formatted="false">এখন সার্ভারে পৌঁছানো যাচ্ছে না। কিছুই হারায়নি: সংযোগ এলেই রেকর্ড পাঠানো হবে।</string>
     <string name="device_server_error" formatted="false">সার্ভারে সমস্যা হয়েছে। অ্যাপ নিজেই আবার চেষ্টা করবে।</string>

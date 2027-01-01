@@ -8,8 +8,9 @@ import datetime
 import json
 import unittest
 from typing import Any
+from unittest.mock import patch
 
-from obhijatra_converter import api, expressions, limits
+from obhijatra_converter import api, check_sheets, expressions, limits
 from obhijatra_converter.check_survey import tidy_name
 from obhijatra_converter.convert import convert, next_version
 from obhijatra_converter.numfmt import shown_date, shown_number
@@ -194,6 +195,107 @@ class Names(unittest.TestCase):
         self.assertEqual(nearest("agee", ["age", "name"]), "age")
         self.assertEqual(nearest("cuont-selected", FUNCTIONS), "count-selected")
         self.assertIsNone(nearest("house", ["age", "name"]))
+
+
+class Entities(unittest.TestCase):
+    """The rows of shared lists that pyxform leaves out without a word."""
+
+    _SURVEY = """
+type | name | label | save_to
+text | village | Village |
+select_one_from_file houses.csv | known | Known house |
+begin_repeat | house | House |
+text | head | Head | houses#head
+begin_repeat | member | Member |
+text | person | Name |
+integer | age | Age |
+begin_repeat | visit | Visit |
+date | day | Day |
+end_repeat | | |
+end_repeat | | |
+end_repeat | | |
+begin_repeat | shop | Shop |
+text | owner | Owner |
+end_repeat | | |
+"""
+
+    def _converted(self, entities: str, survey: str) -> dict[str, Any]:
+        sheets = {"survey": survey, "entities": f"list_name | label | create_if | entity_id\n{entities}"}
+        return convert(read_workbook(spreadsheet(Sample("rows", sheets))), {"today": "2026-12-31"})
+
+    def _problems(self, entities: str, survey: str = _SURVEY) -> list[dict[str, Any]]:
+        return self._converted(entities, survey)["problems"]
+
+    def test_an_answer_from_a_repeat_further_inside_is_named(self) -> None:
+        first = "${member}[position() = 1]"
+        for row, column, name, repeat, example in (
+            ("houses | ${person} | |", "label", "person", "member", "join(', ', ${person})"),
+            ("houses | ${head} | ${age} > 3 |", "create_if", "age", "member", "sum(${age})"),
+            ("houses | | | ${person}", "entity_id", "person", "member", f"{first}/person"),
+            ("houses | | | ${day}", "entity_id", "day", "member", f"{first}/visit[position() = 1]/day"),
+            ("houses | ${head} | count(${visit}) > 3 |", "create_if", "visit", "member", "count(${visit})"),
+        ):
+            with self.subTest(row):
+                (problem,) = self._problems(row)
+                self.assertEqual(problem["code"], "entity_inner_repeat")
+                args = {"list": "houses", "column": column, "name": name, "repeat": repeat, "example": example}
+                self.assertEqual(problem["args"], args)
+                cell = {"label": "B2", "create_if": "C2", "entity_id": "D2"}[column]
+                self.assertEqual(problem["at"], {"sheet": "entities", "row": 2, "column": column, "cell": cell})
+
+    def test_the_answers_may_go_to_the_only_list_there_is(self) -> None:
+        (problem,) = self._problems("houses | ${person} | |", self._SURVEY.replace("houses#", ""))
+        self.assertEqual(problem["code"], "entity_inner_repeat")
+
+    def test_what_finds_its_place_is_no_mistake(self) -> None:
+        nothing_saved = self._SURVEY.replace("houses#head", "")
+        for row, survey in (
+            ("houses | ${head} | |", self._SURVEY),
+            ("houses | concat(${village}, count(${member})) | position(..) > 1 |", self._SURVEY),
+            ("houses | ${village} | |", self._SURVEY),
+            # The row stands in the repeat of the person then.
+            ("houses | concat(${head}, ${person}) | |", nothing_saved),
+        ):
+            with self.subTest(row):
+                self.assertEqual(self._problems(row, survey), [])
+
+    def test_an_answer_from_another_repeat_is_named_once(self) -> None:
+        (problem,) = self._problems("houses | ${owner} | |")
+        self.assertEqual(problem["code"], "entity_place_conflict")
+
+    def test_a_row_that_is_written_is_no_mistake(self) -> None:
+        # The question that is saved stands in a group beside the repeat, and there pyxform finds a place for the row.
+        in_a_group = self._SURVEY.replace(
+            "text | head | Head | houses#head",
+            "begin_group | about | About |\ntext | head | Head | houses#head\nend_group | | |",
+        )
+        at_the_top = """
+type | name | label | save_to
+begin_group | home | Home |
+text | head | Head | houses#head
+end_group | | |
+begin_repeat | member | Member |
+text | person | Name |
+integer | age | Age |
+end_repeat | | |
+"""
+        for row, survey in (
+            ("houses | concat(${head}, ' ', join(', ', ${person})) | sum(${age}) > 3 |", in_a_group),
+            ("houses | ${head} | sum(${age}) > 3 |", at_the_top),
+        ):
+            with self.subTest(survey):
+                result = self._converted(row, survey)
+                self.assertEqual(result["problems"], [])
+                self.assertIn('<entity dataset="houses"', result["xform"])
+        # One repeat further inside it is left out again.
+        (problem,) = self._problems("houses | ${head} | count(${day}) > 3 |", in_a_group)
+        self.assertEqual((problem["code"], problem["args"]["name"]), ("entity_inner_repeat", "day"))
+
+    def test_a_row_that_is_missing_in_the_form_is_never_passed_over(self) -> None:
+        with patch.object(check_sheets, "_check_inner_repeats"):
+            (problem,) = self._problems("trees | ${village} | |\nhouses | ${person} | |")
+        self.assertEqual((problem["code"], problem["args"]), ("entity_left_out", {"list": "houses"}))
+        self.assertEqual(problem["at"], {"sheet": "entities", "row": 3, "column": "list_name", "cell": "A3"})
 
 
 class Messages(unittest.TestCase):

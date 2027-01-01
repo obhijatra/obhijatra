@@ -3,6 +3,7 @@
 
 import { FormError } from './errors';
 import {
+    canGiveNumber,
     canSayYesOrNo,
     FROM_QUESTION,
     RuleWriter,
@@ -311,7 +312,7 @@ function rulesOf(parts: Parts): Rule[] {
         for (const name of ['value', 'ref']) add(output, name, around(output), purpose);
     }
     for (const set of Array.from(doc.getElementsByTagNameNS(XFORMS, 'itemset'))) {
-        add(set, 'nodeset', around(set.parentElement ?? set), 'shows');
+        add(set, 'nodeset', around(set.parentElement ?? set), 'offers');
     }
     for (const action of Array.from(doc.getElementsByTagNameNS(XFORMS, 'setvalue'))) {
         add(action, 'value', targetOf(action, binds), 'fills');
@@ -328,19 +329,34 @@ function parsed(text: string): Expression | null {
     }
 }
 
-function contentOf(bind: Element | undefined): FieldFacts['content'] {
-    const calculation = bind?.getAttribute('calculate');
-    const expression = calculation ? parsed(calculation) : null;
-    if (expression) return canSayYesOrNo(expression) ? 'yes-no' : 'number';
-    return ['int', 'decimal'].includes(localType(bind)) ? 'number' : 'text';
+/** What each field holds, by its path. What is calculated can come from another field that is calculated. */
+function contentsOf(binds: Binds): (ref: string) => FieldFacts['content'] {
+    const known = new Map<string, FieldFacts['content']>();
+    const contentAt = (ref: string): FieldFacts['content'] => {
+        const before = known.get(ref);
+        if (before) return before;
+        // For calculations that go round in a circle.
+        known.set(ref, 'text');
+        const bind = binds.get(ref);
+        const calculation = bind?.getAttribute('calculate');
+        const expression = calculation ? parsed(calculation) : null;
+        const isNumber =
+            ['int', 'decimal'].includes(localType(bind)) ||
+            (expression && canGiveNumber(expression, ref, (field) => contentAt(field) === 'number'));
+        const content = expression && canSayYesOrNo(expression) ? 'yes-no' : isNumber ? 'number' : 'text';
+        known.set(ref, content);
+        return content;
+    };
+    return contentAt;
 }
 
 function factsOf({ body, root, binds }: Parts, version: string): FormFacts {
     const fields = new Map<string, FieldFacts>();
+    const contentAt = contentsOf(binds);
     const visit = (element: Element, ref: string) => {
         const bind = binds.get(ref);
         if (element.children.length === 0)
-            fields.set(ref, { content: contentOf(bind), type: localType(bind) });
+            fields.set(ref, { content: contentAt(ref), type: localType(bind) });
         for (const child of Array.from(element.children)) visit(child, `${ref}/${child.nodeName}`);
     };
     visit(root, `/${root.nodeName}`);

@@ -127,6 +127,10 @@ func TestTheNoteGoesWhenNobodyHoldsItAnyMore(t *testing.T) {
 	if s, _, err := Read(dir); err != nil || s.State != "" {
 		t.Error("the note is still there:", s, err)
 	}
+	// A beat that waited all the time writes what stands here, if it writes at all.
+	if n.now.State != "" {
+		t.Error("it would come back as", n.now.State)
+	}
 }
 
 // Before a server has a certificate for its domain it refuses everybody, but it is there. One that has ended is not.

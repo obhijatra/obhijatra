@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
-"""Checks of the choices, the expressions, the references, the languages and the columns."""
+"""Checks of the choices, the expressions, the references, the shared lists, the languages and the columns."""
 
 import re
 
 from pyxform import aliases
 from pyxform.parsing.expression import is_xml_tag
 from pyxform.utils import default_is_dynamic
+from pyxform.xls2json import RE_BEGIN_CONTROL
 
 from . import expressions, vocabulary
 from .check_survey import Survey, is_disabled
@@ -22,6 +23,8 @@ _LANGUAGE_STYLE = re.compile(
     re.IGNORECASE,
 )
 _ALSO = 20
+# What the sheet "entities" says of a row, in answers of the form.
+_SAID_OF_ROWS = ("label", "entity_id", "create_if", "update_if")
 
 
 def check_choices(source: Source, survey: Survey, report: Report) -> None:
@@ -191,6 +194,58 @@ def _check_default(table: Table, row: Row, text: str, at: Place, report: Report)
         return
     if default_is_dynamic(text, table.value(row, "type")):
         report.warning("default_read_as_formula", at, text=text)
+
+
+def check_entities(source: Source, survey: Survey, made: set[str], report: Report) -> None:
+    """
+    Every row of the sheet "entities" is in the finished form, which writes to the lists `made`, or it is said why not.
+
+    A row stands beside the answers that go into it. When something is said of it that is asked in a repeat further
+    inside, pyxform may find no place for the row, and then it leaves it out without a word.
+    """
+    table = source.get("entities")
+    for row in table.filled() if table else ():
+        list_name = table.value(row, "list_name")
+        if list_name in made:
+            continue
+        _check_inner_repeats(table, row, source, survey, report)
+        if not report.has_error("entity_inner_repeat", at=table.at(row)):
+            report.error("entity_left_out", table.at(row, "list_name"), list=list_name)
+
+
+def _check_inner_repeats(table: Table, row: Row, source: Source, survey: Survey, report: Report) -> None:
+    list_name = table.value(row, "list_name")
+    beside = survey.saved_in.get(list_name, survey.saved_in.get("", ()))
+    types = {source.survey.value(one, "name"): source.survey.value(one, "type") for one in source.survey.filled()}
+    for key in _SAID_OF_ROWS:
+        for name in dict.fromkeys(expressions.references(table.value(row, key))):
+            around = survey.repeats_around.get(name, ())
+            inside = around[len(beside) :]
+            if not inside or around[: len(beside)] != beside or survey.names[name] > 1:
+                continue
+            way = survey.parents[name][survey.parents[name].index(inside[0]) + 1 :] + (name,)
+            report.error(
+                "entity_inner_repeat",
+                table.at(row, key),
+                list=list_name,
+                column=key,
+                name=name,
+                repeat=inside[0],
+                example=_first_of(inside, way) if key == "entity_id" else _all_of(name, types[name]),
+            )
+
+
+def _all_of(name: str, type_: str) -> str:
+    """All answers to a question in one value, for a calculation outside of its repeat."""
+    if type_ in ("integer", "decimal", "range"):
+        return f"sum(${{{name}}})"
+    return f"count(${{{name}}})" if RE_BEGIN_CONTROL.search(type_) else f"join(', ', ${{{name}}})"
+
+
+def _first_of(repeats: tuple[str, ...], way: tuple[str, ...]) -> str:
+    """The answer in the first entry, as several IDs in one text are no ID. `way` leads there from the outer repeat."""
+    steps = (f"{step}[position() = 1]" if step in repeats else step for step in way)
+    return f"${{{repeats[0]}}}[position() = 1]/{'/'.join(steps)}"
 
 
 def check_languages(source: Source, report: Report) -> None:

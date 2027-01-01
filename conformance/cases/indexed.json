@@ -1,0 +1,40 @@
+{
+  "form": "indexed.xml",
+  "cases": [
+    {
+      "name": "the first person is the first one of the same household, unless the form says of which",
+      "steps": [
+        { "set": { "/data/hh[1]/person[1]/pname": "Asha", "/data/hh[1]/person[1]/visit[1]/place": "clinic" } },
+        { "add": "/data/hh[1]/person" },
+        { "set": { "/data/hh[1]/person[2]/pname": "Babul", "/data/hh[1]/person[2]/visit[1]/place": "school" } },
+        { "add": "/data/hh" },
+        { "set": { "/data/hh[2]/person[1]/pname": "Chitra", "/data/hh[2]/person[1]/visit[1]/place": "market" } },
+        { "add": "/data/hh[2]/person" },
+        { "set": { "/data/hh[2]/person[2]/pname": "Dipa", "/data/hh[2]/person[2]/visit[1]/place": "bank" } },
+        { "add": "/data/hh[2]/person[2]/visit" },
+        { "set": { "/data/hh[2]/person[2]/visit[2]/place": "shop" } },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/hh[1]/head": "Asha",
+            "/data/hh[2]/head": "Chitra",
+            "/data/hh[1]/person[1]/before": "nobody",
+            "/data/hh[1]/person[2]/before": "Asha",
+            "/data/hh[2]/person[1]/before": "nobody",
+            "/data/hh[2]/person[2]/before": "Chitra",
+            "/data/hh[1]/person[2]/visit[1]/first_place": "school",
+            "/data/hh[2]/person[2]/visit[2]/first_place": "bank",
+            "/data/hh[2]/person[2]/visit[2]/first_person": "Chitra",
+            "/data/hh[2]/person[2]/visit[1]/like_first": "market",
+            "/data/hh[2]/person[2]/visit[2]/like_first": "",
+            "/data/hh[1]/person[2]/neighbour": "nobody",
+            "/data/hh[2]/person[2]/neighbour": "Asha",
+            "/data/hh[2]/person[1]/visit[1]/of_second": "bank",
+            "/data/hh[2]/person[1]/visit[1]/of_all": "school",
+            "/data/very_first": "Chitra"
+          }
+        }
+      ]
+    }
+  ]
+}

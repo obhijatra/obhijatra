@@ -1,0 +1,135 @@
+{
+  "form": "codes.xml",
+  "cases": [
+    {
+      "name": "two texts are equal letter by letter",
+      "steps": [
+        { "set": { "/data/card": "007", "/data/again": "7" } },
+        {
+          "expect": {
+            "/data/same": { "value": "another one" },
+            "/data/plain": { "value": "other" },
+            "/data/begins": { "value": "one of ours" }
+          },
+          "problems": { "/data/again": "constraint" }
+        },
+        { "set": { "/data/again": "007" } },
+        { "expect": { "/data/same": { "value": "the same" } }, "problems": {} },
+        { "set": { "/data/card": "7" } },
+        {
+          "expect": {
+            "/data/plain": { "value": "seven" },
+            "/data/begins": { "value": "other" }
+          },
+          "problems": { "/data/again": "constraint" }
+        }
+      ]
+    },
+    {
+      "name": "so are two long numbers, whose last figures a computer drops when it counts with them",
+      "steps": [
+        {
+          "set": {
+            "/data/card": "19861234567890123",
+            "/data/again": "19861234567890124"
+          }
+        },
+        {
+          "expect": { "/data/same": { "value": "another one" } },
+          "problems": { "/data/again": "constraint" }
+        },
+        { "set": { "/data/again": "19861234567890123" } },
+        { "expect": { "/data/same": { "value": "the same" } }, "problems": {} }
+      ]
+    },
+    {
+      "name": "with a number a text is compared as a number, also when the number is worked out",
+      "steps": [
+        { "set": { "/data/card": "007", "/data/visits": 7 } },
+        {
+          "expect": {
+            "/data/number": { "value": "seven" },
+            "/data/typed": { "value": "as many" },
+            "/data/worked_out": { "value": "seven" },
+            "/data/by_number": { "value": "2" },
+            "/data/old": { "relevant": true }
+          }
+        },
+        { "set": { "/data/card": "1e1" } },
+        {
+          "expect": {
+            "/data/number": { "value": "other" },
+            "/data/old": { "relevant": false }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a number stays a number, and a 0 is no yes, when coalesce() or once() hands it on",
+      "steps": [
+        {
+          "expect": {
+            "/data/or_seven": { "value": "seven" },
+            "/data/last_visit": { "relevant": false },
+            "/data/seventh": { "relevant": false }
+          }
+        },
+        { "set": { "/data/visits": 0 } },
+        {
+          "expect": {
+            "/data/or_seven": { "value": "other" },
+            "/data/last_visit": { "relevant": false }
+          }
+        },
+        { "set": { "/data/visits": 7 } },
+        {
+          "expect": {
+            "/data/or_seven": { "value": "seven" },
+            "/data/last_visit": { "relevant": true },
+            "/data/seventh": { "relevant": true }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the codes 007 and 7 are two choices, in a list as in a rule",
+      "steps": [
+        { "set": { "/data/ward": "007" } },
+        {
+          "expect": {
+            "/data/leader": { "value": "Asha" },
+            "/data/other_ward": { "choices": ["7", "0107", "1e1", "10"] },
+            "/data/place": { "choices": ["mill"] }
+          }
+        },
+        { "set": { "/data/ward": "7" } },
+        {
+          "expect": {
+            "/data/leader": { "value": "Bina" },
+            "/data/other_ward": { "choices": ["007", "0107", "1e1", "10"] },
+            "/data/place": { "choices": ["ghat"] }
+          }
+        },
+        { "set": { "/data/ward": "1e1", "/data/wards": "007 10" } },
+        {
+          "expect": {
+            "/data/leader": { "value": "Dipu" },
+            "/data/place": { "choices": [] },
+            "/data/visited": { "value": "no" }
+          }
+        },
+        { "set": { "/data/ward": "0107", "/data/wards": "007 7" } },
+        {
+          "expect": {
+            "/data/leader": { "value": "Chitra" },
+            "/data/visited": { "value": "yes" }
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": { "/data/ward": "0107", "/data/leader": "Chitra" }
+        }
+      ]
+    }
+  ]
+}

@@ -11,6 +11,8 @@
   "app_too_old": "A newer version of the app has been used on this device. Load the page again to get it.",
   "damaged": "Something that was saved on this device cannot be read any more. Tell your supervisor, and do not remove the app.",
   "not_found": "This is not on the device any more. Go back and open the list again.",
+  "wiped": "The office had your drafts and records from before deleted from this device, so they cannot be brought here any more. Ask your supervisor whether something has to be filled in again.",
+  "wiped_still_sent": "The office had your drafts from before deleted from this device. Finished records that were still waiting are sent by themselves, so do not fill them in again.",
   "open_elsewhere": "This record is open in another tab or window. Close it there first.",
   "no_connection": "The server cannot be reached now. Nothing is lost: records are sent as soon as there is a connection.",
   "server_error": "The server had a problem. The app tries again by itself.",

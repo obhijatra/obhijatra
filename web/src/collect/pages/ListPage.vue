@@ -9,6 +9,7 @@ import ListRow from '@/ui/ListRow.vue';
 import SearchField from '@/ui/SearchField.vue';
 import Screen from '../parts/Screen.vue';
 import { useLive } from '../state/live';
+import { foundNote } from '../state/lists';
 import { t } from '../words';
 
 // The entries of one list: up to 50,000, so they are looked for rather than scrolled through.
@@ -19,7 +20,8 @@ const page = useLive(['rows'], async ({ library, rows }) => {
     const item = await library.one<ListItem>('list', props.list);
     if (!item) throw new DeviceError('not_found');
     const view = await rows.list(props.list);
-    return { item, size: view.size, found: view.find(search.value, most.value + 1) };
+    const asked = { search: search.value, most: most.value };
+    return { item, ...asked, size: view.size, found: view.find(asked.search, asked.most + 1) };
 });
 watch(search, () => (most.value = 50));
 watch([search, most], () => void page.run());
@@ -32,22 +34,18 @@ watch([search, most], () => void page.run());
                 <div class="ui-stack-s">
                     <SearchField v-model="search" :label="t('list_search')" />
                     <p class="ui-caption ui-muted" role="status">
-                        {{
-                            data.found.length > most
-                                ? t('list_first', { n: most, all: data.size })
-                                : t('list_found', { n: data.found.length })
-                        }}
+                        {{ foundNote(data) }}
                     </p>
                 </div>
                 <ul v-if="data.found.length" class="ui-list">
                     <ListRow
-                        v-for="r in data.found.slice(0, most)"
+                        v-for="r in data.found.slice(0, data.most)"
                         :key="r.uuid"
                         :to="`/lists/${list}/${encodeURIComponent(r.uuid)}`"
                         :title="r.label"
                     />
                 </ul>
-                <Button v-if="data.found.length > most" kind="text" @click="most += 200">{{
+                <Button v-if="data.found.length > data.most" kind="text" @click="most += 200">{{
                     t('list_more')
                 }}</Button>
             </div>

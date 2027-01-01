@@ -1,0 +1,163 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Words of the form in its calculations</h:title>
+    <model odk:xforms-version="1.0.0">
+      <itext>
+        <translation lang="English (en)" default="true()">
+          <text id="crop-0">
+            <value>Rice</value>
+          </text>
+          <text id="crop-1">
+            <value>Jute</value>
+          </text>
+          <text id="/data/name:label">
+            <value>Name</value>
+          </text>
+          <text id="/data/crop:label">
+            <value>Crop</value>
+          </text>
+          <text id="/data/plot:label">
+            <value>Plot</value>
+          </text>
+          <text id="/data/plot/grown:label">
+            <value>What is grown there?</value>
+          </text>
+          <text id="/data/plot/in_words:label">
+            <value>The same in words</value>
+          </text>
+          <text id="/data/said:label">
+            <value>The crop in words</value>
+          </text>
+          <text id="/data/asked:label">
+            <value>What was asked first</value>
+          </text>
+          <text id="/data/line:label">
+            <value>Name and answer</value>
+          </text>
+          <text id="/data/shown:label">
+            <value><output value=" /data/name "/> grows <output value=" /data/said "/>.</value>
+          </text>
+        </translation>
+        <translation lang="বাংলা (bn)">
+          <text id="crop-0">
+            <value>ধান</value>
+          </text>
+          <text id="crop-1">
+            <value>পাট</value>
+          </text>
+          <text id="/data/name:label">
+            <value>নাম</value>
+          </text>
+          <text id="/data/crop:label">
+            <value>ফসল</value>
+          </text>
+          <text id="/data/plot:label">
+            <value>জমি</value>
+          </text>
+          <text id="/data/plot/grown:label">
+            <value>সেখানে কী চাষ হয়?</value>
+          </text>
+          <text id="/data/plot/in_words:label">
+            <value>কথায়</value>
+          </text>
+          <text id="/data/said:label">
+            <value>কথায় ফসল</value>
+          </text>
+          <text id="/data/asked:label">
+            <value>প্রথম প্রশ্ন</value>
+          </text>
+          <text id="/data/line:label">
+            <value>নাম ও উত্তর</value>
+          </text>
+          <text id="/data/shown:label">
+            <value><output value=" /data/name "/> চাষ করেন <output value=" /data/said "/>।</value>
+          </text>
+        </translation>
+      </itext>
+      <instance>
+        <data id="words" version="1">
+          <name/>
+          <crop/>
+          <plot jr:template="">
+            <grown/>
+            <in_words/>
+          </plot>
+          <plot>
+            <grown/>
+            <in_words/>
+          </plot>
+          <said/>
+          <asked/>
+          <line/>
+          <shown/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="crop">
+        <root>
+          <item>
+            <itextId>crop-0</itextId>
+            <name>rice</name>
+          </item>
+          <item>
+            <itextId>crop-1</itextId>
+            <name>jute</name>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/name" type="string"/>
+      <bind nodeset="/data/crop" type="string"/>
+      <bind nodeset="/data/plot/grown" type="string"/>
+      <bind nodeset="/data/plot/in_words" type="string" calculate="jr:choice-name( ../grown , ' ../grown ')"/>
+      <bind nodeset="/data/said" type="string" calculate="jr:choice-name( /data/crop , ' /data/crop ')"/>
+      <bind nodeset="/data/asked" type="string" calculate="jr:itext('/data/name:label')"/>
+      <bind nodeset="/data/line" type="string" calculate="concat(jr:itext('/data/name:label'), ': ',  /data/name )"/>
+      <bind nodeset="/data/shown" readonly="true()" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <input ref="/data/name">
+      <label ref="jr:itext('/data/name:label')"/>
+    </input>
+    <select1 ref="/data/crop">
+      <label ref="jr:itext('/data/crop:label')"/>
+      <itemset nodeset="instance('crop')/root/item">
+        <value ref="name"/>
+        <label ref="jr:itext(itextId)"/>
+      </itemset>
+    </select1>
+    <group ref="/data/plot">
+      <label ref="jr:itext('/data/plot:label')"/>
+      <repeat nodeset="/data/plot">
+        <select1 ref="/data/plot/grown">
+          <label ref="jr:itext('/data/plot/grown:label')"/>
+          <itemset nodeset="instance('crop')/root/item">
+            <value ref="name"/>
+            <label ref="jr:itext(itextId)"/>
+          </itemset>
+        </select1>
+        <input ref="/data/plot/in_words">
+          <label ref="jr:itext('/data/plot/in_words:label')"/>
+        </input>
+      </repeat>
+    </group>
+    <input ref="/data/said">
+      <label ref="jr:itext('/data/said:label')"/>
+    </input>
+    <input ref="/data/asked">
+      <label ref="jr:itext('/data/asked:label')"/>
+    </input>
+    <input ref="/data/line">
+      <label ref="jr:itext('/data/line:label')"/>
+    </input>
+    <input ref="/data/shown">
+      <label ref="jr:itext('/data/shown:label')"/>
+    </input>
+  </h:body>
+</h:html>

@@ -5,21 +5,21 @@ import { each, isOwnFault } from './each';
 import { DeviceError, type DeviceErrorCode, codeOf, ifRoom, isCode } from './errors';
 import { Monitor } from './stability/monitor';
 import type { Connection } from './stability/stability';
-import { type Conditions, allowed } from './sync/allowed';
+import { type Conditions, allowed, areLarge } from './sync/allowed';
 import { checkIn } from './sync/checkin';
 import { Client } from './sync/client';
 import { type Order, mustWipe, obey, wipe } from './sync/commands';
 import { download } from './sync/download';
 import { Pace, Pause, isDue } from './sync/pace';
 import { type ClientInfo, type PackOptions, finalise, packAgain } from './sync/pack';
-import { type PullContext, lookForOrders, pull } from './sync/pull';
-import { Push, type PushOutcome, takesNone } from './sync/push';
+import { type PullContext, filesGoFirst, lookForOrders, pull } from './sync/pull';
+import { Push, type PushOutcome, concernsRequest, takesNone } from './sync/push';
 import { type FormChoice, formChoices, reform, sendAs } from './sync/reform';
 import { unreadable } from './sync/settle';
 import { isHome, movedTo } from './sync/site';
 import { AutoLock } from './vault/autolock';
 import { type Topic, getMeta, putMeta } from './vault/context';
-import { type PackageRow, type PersonRow, isUnsent } from './vault/schema';
+import { type PackageRow, type Part, type PersonRow, isUnsent } from './vault/schema';
 import type { Vault } from './vault/vault';
 
 const minute = 60_000;
@@ -29,6 +29,8 @@ const day = 24 * hour;
 /** While something waits, the connection is tried this often, and news are fetched this often. */
 const checkEveryMs = 5 * minute;
 const never = Number.POSITIVE_INFINITY;
+/** A person waits for as long as this at most to hear what the server orders. */
+const answerWithinMs = 10_000;
 
 export interface RecordProgress {
     /** "sending" while its bytes are on their way from this tab. */
@@ -42,6 +44,8 @@ export interface RecordProgress {
     nextAt: number;
     /** The form is set so that it goes only when the person presses "Send now". */
     byHand: boolean;
+    /** The server lacks only files over 1 MiB of it. While filesHeld is true it waits for Wi-Fi. */
+    largeOnly: boolean;
 }
 
 /** Everything screens show about sending and receiving. */
@@ -57,6 +61,13 @@ export interface SyncState {
     progress: ReadonlyMap<string, RecordProgress>;
     /** Files that forms still lack. */
     formFilesMissing: number;
+    /** Those are all over 1 MiB. While filesHeld is true they wait for Wi-Fi. */
+    formFilesLarge: boolean;
+    /**
+     * Files over 1 MiB wait for Wi-Fi now: the administrator or the person wants that, and the network is
+     * metered.
+     */
+    filesHeld: boolean;
     /** When everything was last exchanged without a fault; 0 for never. */
     lastSync: number;
     /**
@@ -120,6 +131,8 @@ export class SyncEngine {
         drafts: 0,
         progress: new Map(),
         formFilesMissing: 0,
+        formFilesLarge: false,
+        filesHeld: false,
         lastSync: 0,
         lastContact: 0,
         error: null,
@@ -139,6 +152,8 @@ export class SyncEngine {
     private readonly monitor: Monitor;
     private readonly pace: Pace;
     private readonly troubled = new Map<string, { failures: number; nextAt: number }>();
+    /** Packages that have failed since the person last pressed "Send now". */
+    private readonly failedSince = new Set<string>();
 
     private running: Promise<void> | undefined;
     private stopping = false;
@@ -159,14 +174,19 @@ export class SyncEngine {
     private readonly newsPause = new Pause();
     /** The server takes in no records now. News and orders do not wait for that. */
     private readonly sendPause = new Pause();
+    /** The server cannot be told how this device is doing. Nothing else waits for that. */
+    private readonly reportPause = new Pause();
     private purgeAt = 0;
     /** When it was last decided what to do. */
     private turnedAt = 0;
     /** Nothing at all is exchanged now. */
     private readonly pause = new Pause();
+    private readonly pauses = [this.pause, this.newsPause, this.sendPause, this.reportPause];
     /** Packages that were due when we last looked, to tell new ones. */
     private seen = new Set<string>();
     private sending: string[] = [];
+    /** The person has said that large files go now all the same. */
+    private overMobileData = false;
     private refreshing: Promise<void> | undefined;
     private refreshAgain = false;
 
@@ -221,6 +241,8 @@ export class SyncEngine {
                 this.untried = true;
                 this.checkAt = 0;
                 this.wantNews();
+                // Large files may go now, or have to wait from now on.
+                void this.refresh();
             }),
             env.onActivity((what) => {
                 if (what === 'shown') this.wantNews();
@@ -281,6 +303,27 @@ export class SyncEngine {
         return sendAs(this.vault, record, form);
     }
 
+    /**
+     * Asks the server what it orders and whether it still knows this device, and acts on that. To be called
+     * before the records go to another store, for then nobody is left to ask: an order to send them once more
+     * may have waited for the PIN until now. Without an answer it goes on after ten seconds.
+     */
+    async hearLast(): Promise<void> {
+        const { vault, client } = this;
+        if ((await vault.personRow()).refused) return;
+        const c = { vault, client, progress: () => {}, stopped: () => this.stopping };
+        const late = vault.env.sleep(answerWithinMs).then(() => []);
+        let orders: Order[];
+        try {
+            orders = await Promise.race([lookForOrders(c), late]);
+        } catch (e) {
+            if (isCode(e, ...cutOff)) await this.noteRefused(e.code as PersonRow['refused']);
+            return;
+        }
+        if (await mustWipe(vault)) await wipe(vault);
+        else await obey(vault, orders, { client: this.about() });
+    }
+
     /** Asks for news at the next chance, for example because records came from another store. */
     askForNews(): void {
         this.newsAt = this.newsPause.until = 0;
@@ -310,6 +353,7 @@ export class SyncEngine {
                 until = await this.failed(e, wasOpen);
             }
             this.sending = [];
+            this.overMobileData = false;
             this.set({ activity: 'idle' });
             await this.refresh();
             for (const run of runs) run.done();
@@ -344,7 +388,7 @@ export class SyncEngine {
         const { env } = this.vault;
         const manual = runs.length > 0;
         this.noticeClock(env.now());
-        if (manual) await this.startAfresh();
+        if (manual) await this.startAfresh(true);
         if (await mustWipe(this.vault)) await wipe(this.vault);
         if (await this.isOver()) {
             this.finished();
@@ -359,19 +403,19 @@ export class SyncEngine {
         const work = await this.look();
         if (!manual && !work.waiting) return never;
         // A record that was finished a moment ago does not wait for the next regular check.
-        if (this.isNew(work.due)) this.checkAt = 0;
+        if (this.isNew(work.due) || this.isBreakOver()) this.checkAt = 0;
         if (manual || this.checkAt <= env.now()) await this.check();
         else this.monitor.refresh();
 
         // Checked first, because a connection that turns good ends the wait after failures.
         if (!manual && this.pause.until > env.now()) return Math.min(this.pause.until, this.checkAt);
-        const overMobileData = runs.some((r) => r.overMobileData);
+        this.overMobileData = runs.some((r) => r.overMobileData);
         // Asked before each piece: the network and the rule can change in the middle of a file.
-        const conditions = async () => {
-            const wifiOnly = !overMobileData && (await this.largeFilesNeedWifi());
-            const holdFiles = wifiOnly && env.network().metered === true;
-            return { connection: this.monitor.connection, manual, holdFiles };
-        };
+        const conditions = async () => ({
+            connection: this.monitor.connection,
+            manual,
+            holdFiles: await this.holdsFiles(),
+        });
         if (allowed('data', await conditions()) === 'no') return this.checkAt;
 
         const lock = `obhijatra-sync-${this.vault.person}`;
@@ -396,7 +440,7 @@ export class SyncEngine {
     private noticeClock(now: number): void {
         if (now < this.turnedAt) {
             this.checkAt = this.newsAt = this.purgeAt = this.pace.trickleAt = 0;
-            this.pause.until = this.newsPause.until = this.sendPause.until = 0;
+            for (const p of this.pauses) p.cut(true);
         }
         this.turnedAt = now;
     }
@@ -409,7 +453,19 @@ export class SyncEngine {
         const now = await this.monitor.check();
         if (!this.monitor.gotThrough) this.untried = true;
         const better = now === 'good' ? before !== 'good' : now === 'fair' && this.untried;
-        if (better) await this.startAfresh();
+        if (better) await this.startAfresh(false);
+    }
+
+    /**
+     * True when the wait after a break of the connection is over and nobody has looked since how the line is
+     * now. Then that is done at once, but only once: a line that is gone has to wait for the regular checks.
+     */
+    private isBreakOver(): boolean {
+        const now = this.vault.env.now();
+        const lastCheck = this.checkAt - checkEveryMs;
+        return [this.pause, this.newsPause].some(
+            ({ fault, until }) => isCode(fault, 'no_connection') && lastCheck < until && until <= now,
+        );
     }
 
     private async look(): Promise<Work> {
@@ -421,7 +477,6 @@ export class SyncEngine {
         const packages = outbox.filter((p) => p.state === 'waiting' && p.auto);
         const later = packages.filter((p) => !isDue(p.nextAt, now)).map((p) => p.nextAt);
         const files = this.vault.unlocked ? (await this.vault.library.missingFiles()).length : 0;
-        this.set({ formFilesMissing: files });
         return {
             due: packages.filter((p) => isDue(p.nextAt, now)).map((p) => p.id),
             nextAt: Math.min(never, ...later),
@@ -436,19 +491,24 @@ export class SyncEngine {
         return fresh;
     }
 
-    /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
-    private async startAfresh(): Promise<void> {
+    /**
+     * Forgets earlier failures: the person asked, or the connection has become good or is untried. Only the
+     * person ends a wait that the server has asked for.
+     */
+    private async startAfresh(byPerson: boolean): Promise<void> {
         this.untried = false;
-        for (const p of [this.pause, this.newsPause, this.sendPause]) p.cut();
+        for (const p of this.pauses) p.cut(byPerson);
         this.troubled.clear();
+        if (byPerson) this.failedSince.clear();
         const { device } = await this.vault.personRow();
-        const again = { attempts: 0, nextAt: 0 };
         const forget = this.vault.db.write(['outbox'], async (tx) => {
             for (const p of await tx.objectStore('outbox').getAll()) {
                 // The storage may have been out of reach for a time, so its bytes get another chance.
                 const lost = p.state === 'attention' && p.reason === unreadable && p.device === device;
-                const fresh = lost ? { ...again, state: 'waiting' as const, reason: '' } : again;
-                if (lost || p.nextAt > 0) await tx.objectStore('outbox').put({ ...p, ...fresh });
+                if (!lost && p.nextAt === 0) continue;
+                const nextAt = byPerson ? 0 : Math.min(p.nextAt, p.askedUntil ?? 0);
+                const fresh = { attempts: 0, nextAt, ...(lost && { state: 'waiting' as const, reason: '' }) };
+                await tx.objectStore('outbox').put({ ...p, ...fresh });
             }
         });
         await ifRoom(forget);
@@ -474,7 +534,9 @@ export class SyncEngine {
         this.vault.changed('people');
     }
 
-    private async largeFilesNeedWifi(): Promise<boolean> {
+    /** True while large files have to wait for Wi-Fi. */
+    private async holdsFiles(): Promise<boolean> {
+        if (this.overMobileData || this.vault.env.network().metered !== true) return false;
         return this.vault.db.read(['meta'], async (tx) => {
             const meta = tx.objectStore('meta');
             return ((await getMeta(meta, 'rules'))?.wifiOnly || (await getMeta(meta, 'wifiOnly'))) ?? false;
@@ -495,9 +557,14 @@ export class SyncEngine {
         const { vault, client, pace, troubled } = this;
         const { env } = vault;
         const progress = () => this.pause.progress();
-        const common = { vault, client, pace, troubled, conditions, progress, stopped: () => this.stopping };
+        /** Large files can take hours. So they make way for news that are due, and go on after them. */
+        let makesWay = false;
+        const newsFirst = () => makesWay && this.newsAreDue();
+        const stopped = () => this.stopping || newsFirst();
+        const common = { vault, client, pace, troubled, conditions, progress, stopped };
         const push = new Push({
             ...common,
+            failed: this.failedSince,
             sending: (packages) => {
                 this.sending = packages;
                 void this.refresh();
@@ -540,9 +607,18 @@ export class SyncEngine {
         this.set({ activity: 'sending' });
         await hand(() => push.contents());
 
-        // Records do not wait until the server can tell news again, or until this device can take them in.
-        if (manual || this.newsAreDue()) {
+        const newsAreDue = manual || this.newsAreDue();
+        const filesFirst = newsAreDue && (await filesGoFirst(vault));
+        const { manual: isPressed } = await conditions();
+        // Records do not wait until the server can tell news again, or until this device can take them in. Nor do
+        // large files wait on a line that loses the news, once small files went first or when somebody presses
+        // "Send now": some of them go only then.
+        const endsAll = (e: unknown) =>
+            isCode(e, ...nothingGoes) && !((filesFirst || isPressed) && isCode(e, 'no_connection'));
+        const getNews = async () => {
             this.set({ activity: 'receiving' });
+            // Also when they were only due. Until they have come, nothing else may be a reason to try again.
+            this.newsWanted = true;
             const further = () => {
                 progress();
                 this.newsPause.progress();
@@ -550,15 +626,20 @@ export class SyncEngine {
             try {
                 if (!(await accepted(() => this.news({ ...common, progress: further })))) this.newsAreDone();
             } catch (e) {
-                if (isCode(e, ...nothingGoes)) throw e;
+                if (endsAll(e)) throw e;
                 this.newsPause.begin(env, e);
-                this.newsWanted = true;
             }
-        }
+        };
+        const sendSmall = () => {
+            this.set({ activity: 'sending' });
+            return hand(() => push.files('small_file'));
+        };
+        if (filesFirst) await sendSmall();
+        if (newsAreDue) await getNews();
         const welcome = !refusal && !(await vault.personRow()).refused;
 
-        this.set({ activity: 'sending' });
-        await hand(() => push.files('small_file'));
+        if (!filesFirst) await sendSmall();
+        makesWay = true;
         const receive = () => {
             this.set({ activity: 'receiving' });
             return vault.unlocked && welcome ? download(common) : undefined;
@@ -578,12 +659,12 @@ export class SyncEngine {
 
         // The office hears of records that have to wait here, too.
         const toTell = manual || paused || sent.settled > 0;
-        await accepted(() => ifRoom(this.report(toTell)));
+        if (this.reportPause.until <= env.now()) await accepted(() => ifRoom(this.report(toTell)));
         if (refusal) await ifRoom(this.noteRefused(refusal.code as PersonRow['refused']));
         // Nothing is taken from this device at all, so there is no hurry.
         if (turnedAway) throw refusal;
         const fault = this.sendPause.fault ?? this.newsPause.fault;
-        if (welcome && !fault) {
+        if (welcome && !refusal && !fault) {
             const now = env.now();
             await ifRoom(vault.db.write(['meta'], (tx) => putMeta(tx.objectStore('meta'), 'lastSync', now)));
         }
@@ -592,7 +673,7 @@ export class SyncEngine {
         return {
             ...sent,
             trickling: got?.trickling || sent.trickling,
-            again: sent.unblocked || outdated,
+            again: sent.unblocked || outdated || newsFirst(),
         };
     }
 
@@ -645,15 +726,24 @@ export class SyncEngine {
         this.newsPause.end();
     }
 
-    /** Checks in when there is something to tell, and once an hour. */
+    /**
+     * Checks in when there is something to tell, and once an hour. When the server cannot take that, it is
+     * for a later exchange: none of the person's work depends on it.
+     */
     private async report(news: boolean): Promise<void> {
-        const { vault, client } = this;
+        const { vault, client, reportPause } = this;
         const { reports, last } = await vault.db.read(['meta'], async (tx) => ({
             reports: (await getMeta(tx.objectStore('meta'), 'reports')) ?? [],
             last: (await getMeta(tx.objectStore('meta'), 'lastCheckIn')) ?? 0,
         }));
-        if (news || reports.length > 0 || vault.env.now() - last > hour) {
+        const missed = reportPause.fault !== undefined;
+        if (!news && !missed && reports.length === 0 && vault.env.now() - last <= hour) return;
+        try {
             await checkIn(vault, client, this.about());
+            reportPause.end();
+        } catch (e) {
+            if (!takesNone(e) && !concernsRequest(e)) throw e;
+            reportPause.begin(vault.env, e);
         }
     }
 
@@ -711,6 +801,8 @@ export class SyncEngine {
         const person = await vault.personRow();
         const counted = outbox.filter((p) => !p.recordIn || p.state === 'attention');
         this.set({
+            formFilesMissing: 0,
+            formFilesLarge: false,
             ...(vault.unlocked && (await this.readOpenState())),
             locked: !vault.unlocked,
             // The store of an earlier enrolment may hand some in for this one. They count only here.
@@ -718,6 +810,7 @@ export class SyncEngine {
             attention: outbox.filter((p) => p.state === 'attention').length,
             drafts,
             progress: new Map(outbox.map((p) => [p.record, progressOf(p, this.sending.includes(p.id))])),
+            filesHeld: await this.holdsFiles(),
             lastSync,
             lastContact: person.lastPull && (await vault.lastHeard()),
             nextTry: resumeAt > now ? resumeAt : 0,
@@ -734,7 +827,10 @@ export class SyncEngine {
             .filter((f) => f.sealingQuestion === 'keys' || f.sealingQuestion === 'opened')
             .map((f) => f.id);
         const same = changed.join() === this.current.keysChanged.join();
+        const missing = await library.missingFiles();
         return {
+            formFilesMissing: missing.length,
+            formFilesLarge: areLarge(missing.map((f) => f.size)),
             updateNeeded: await records.appTooOld(),
             keysChanged: same ? this.current.keysChanged : changed,
         };
@@ -761,4 +857,9 @@ const progressOf = (p: PackageRow, sending: boolean): RecordProgress => ({
     reason: p.reason,
     nextAt: p.nextAt,
     byHand: !p.auto,
+    // While the content is missing, that goes first and waits for no other network.
+    largeOnly:
+        isThere(p.parts[0]) && areLarge(p.parts.filter((part) => !isThere(part)).map((part) => part.size)),
 });
+
+const isThere = (part?: Part) => part?.have === part?.size;

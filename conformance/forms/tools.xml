@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Lists that leave out what is chosen</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="tools" version="1">
+          <team jr:template="">
+            <own/>
+            <wanted/>
+            <lent/>
+            <mine/>
+          </team>
+          <team>
+            <own/>
+            <wanted/>
+            <lent/>
+            <mine/>
+          </team>
+          <taken/>
+          <rest/>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <instance id="tool">
+        <root>
+          <item>
+            <name>net</name>
+            <label>Net</label>
+          </item>
+          <item>
+            <name>spade</name>
+            <label>Spade</label>
+          </item>
+          <item>
+            <name>sickle</name>
+            <label>Sickle</label>
+          </item>
+          <item>
+            <name>hoe</name>
+            <label>Hoe</label>
+          </item>
+        </root>
+      </instance>
+      <bind nodeset="/data/team/own" type="string"/>
+      <bind nodeset="/data/team/wanted" type="string"/>
+      <bind nodeset="/data/team/lent" type="string"/>
+      <bind nodeset="/data/team/mine" type="string" calculate=" ../lent "/>
+      <bind nodeset="/data/taken" type="string" calculate="join(' ',  /data/team/lent )"/>
+      <bind nodeset="/data/rest" type="string"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/team">
+      <label>Team</label>
+      <repeat nodeset="/data/team">
+        <select1 ref="/data/team/own">
+          <label>Which tool does the team have?</label>
+          <itemset nodeset="instance('tool')/root/item">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select1>
+        <select ref="/data/team/wanted">
+          <label>Which others does it need?</label>
+          <itemset nodeset="instance('tool')/root/item[name !=  current()/../own ]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select>
+        <select ref="/data/team/lent">
+          <label>Which are lent to it?</label>
+          <itemset nodeset="instance('tool')/root/item[not(selected( /data/taken , name)) or selected( current()/../mine , name)]">
+            <value ref="name"/>
+            <label ref="label"/>
+          </itemset>
+        </select>
+      </repeat>
+    </group>
+    <input ref="/data/rest">
+      <label>Anything else?</label>
+    </input>
+  </h:body>
+</h:html>

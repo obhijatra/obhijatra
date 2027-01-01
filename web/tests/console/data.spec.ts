@@ -768,13 +768,16 @@ test('Without a connection the page says so and goes on when it is back', async 
     await page.getByLabel('Search by name or ID').fill('rahima');
     await expect(button(page, 'Try again').first()).toBeVisible();
     await page.context().setOffline(false);
-    await button(page, 'Try again').first().click();
-    await expect(
-        page
-            .getByRole('table')
-            .getByRole('link', { name: /Rahima/ })
-            .first(),
-    ).toBeVisible();
+    const found = page
+        .getByRole('table')
+        .getByRole('link', { name: /Rahima/ })
+        .first();
+    // The page can also go on by itself before anybody presses.
+    await expect(async () => {
+        const again = button(page, 'Try again').first();
+        if (await again.isVisible()) await again.click({ timeout: 2000 });
+        await expect(found).toBeVisible({ timeout: 5000 });
+    }).toPass();
 });
 
 test('Reviewing works with the keyboard alone', async ({ open, owner, field }) => {

@@ -8,7 +8,6 @@ import java.util.TreeSet
 import org.javarosa.core.model.Constants
 import org.javarosa.core.model.instance.TreeReference
 import org.javarosa.xpath.XPathConditional
-import org.javarosa.xpath.XPathException
 import org.javarosa.xpath.XPathParseTool
 import org.javarosa.xpath.expr.XPathExpression
 import org.javarosa.xpath.parser.XPathSyntaxException
@@ -30,7 +29,7 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
     }
 
     /** The innermost repeat that the field is in, or is. */
-    private fun around(ref: String): String =
+    fun around(ref: String): String =
         facts.repeats.filter { "$ref/".startsWith("$it/") }.maxByOrNull(String::length).orEmpty()
 
     /** The same for the filter of a list. */
@@ -106,7 +105,8 @@ internal class RuleReader(private val facts: FormFacts, private val watch: RuleW
             }
         } catch (e: XPathSyntaxException) {
             throw unreadable(e)
-        } catch (e: XPathException) {
+        } catch (e: RuntimeException) {
+            // An XPathException, or any other when the engine trips over what somebody has written.
             throw unreadable(e)
         }
     }

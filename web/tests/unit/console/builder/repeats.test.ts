@@ -193,7 +193,9 @@ describe('the answers in square brackets', () => {
     });
 
     it('are those of the same entry within the repeat', () => {
-        expect(onFarm('count(${cow}[${milk} > ${size}])', 'plot_total')).toBeNull();
+        expect(onFarm('count(${cow}[${milk} > ${size}])', 'plot_total')).toBe(
+            'warning brackets_in_repeat size count(${cow}[${milk} > current()/../size])',
+        );
         expect(onFarm('count(${cow}[${milk} > ${fruit}])', 'plot_total')).toBe(
             'warning other_repeat fruit sum(${fruit})',
         );
@@ -305,6 +307,54 @@ describe('names in square brackets for a formula in the same repeat', () => {
             'count(${branch}[leaf = max(${leaf})])',
             'leaf count(${branch}[leaf = max(../../tree/branch/leaf)])',
         ],
+        // A repeat that stands in no other: the way to it begins at the top of the form, but not that to its answers.
+        [
+            'plot_total',
+            'count(${plot}[owner = ${owner}])',
+            'owner count(${plot}[owner = current()/../owner])',
+        ],
+        [
+            'plot_total',
+            'sum(${plot}[position() < ${line}]/size)',
+            'line sum(${plot}[position() < current()/../line]/size)',
+        ],
+        [
+            'plot_total',
+            'count(${plot}[abs(size - ${size}) < 5])',
+            'size count(${plot}[abs(size - current()/../size) < 5])',
+        ],
+        [
+            'soil_total',
+            'count(${plot}[soil/depth = ${depth}])',
+            'depth count(${plot}[soil/depth = current()/../depth])',
+        ],
+        [
+            'tree_total',
+            'count(${plot}[owner = ${owner} and ${size} > 5])',
+            'owner count(${plot}[owner = current()/../../owner and size > 5])',
+        ],
+        ['tree_total', 'count(${plot}[size > ${fruit}])', 'fruit count(${plot}[size > current()/../fruit])'],
+        ['plot_total', 'count(${plot}[${size} > 5])', 'size count(${plot}[size > 5])'],
+        ['plot_total', 'count(${plot}[count(${tree}) > 1])', 'tree count(${plot}[count(tree) > 1])'],
+        [
+            'plot_total',
+            'count(${plot}[size = max(${size})])',
+            'size count(${plot}[size = max(../plot/size)])',
+        ],
+        [
+            'tree_total',
+            'count(${plot}[size > sum(${size}) div count(${plot})])',
+            'size count(${plot}[size > sum(../plot/size) div count(../plot)])',
+        ],
+        // The entries of another repeat.
+        ['tree_total', 'count(${cow}[milk > ${size}])', 'size count(${cow}[milk > current()/../../size])'],
+        [
+            'tree_total',
+            'count(${cow}[milk > count(${tree})])',
+            'tree count(${cow}[milk > count(current()/../../tree)])',
+        ],
+        // On a phone the trees have no answers in a branch.
+        ['branch_total', 'count(${tree}[fruit > ${leaf}])', 'leaf count(${tree}[fruit > current()/../leaf])'],
     ])('leads to the wrong answers in %s: %s', (of, text, said) => {
         expect(onFarm(text, of)).toBe(`warning brackets_in_repeat ${said}`);
         expect(onFarm(said.replace(/^\w+ /, ''), of)).toBeNull();
@@ -325,6 +375,8 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ['total', 'count(${tree}[${fruit} > ${size}])'],
         ['total', 'count(${tree}[count(${branch}) > 1])'],
         ['total', 'sum(${fruit}[. > ${size}])'],
+        ['plot_total', 'count(${plot}[size > ${first}])'],
+        ['plot_total', 'count(${plot}[position() = count(${plot})])'],
     ])('leads to the right answers in %s: %s', (of, text) => {
         expect(onFarm(text, of)).toBeNull();
     });
@@ -342,6 +394,7 @@ describe('names in square brackets for a formula in the same repeat', () => {
             'branch branch current()/../branch',
         ],
         ['tree_total', 'count(${tree}[count(${branch}) > ${fruit}])', 'branch branch current()/../branch'],
+        ['plot_total', 'count(${plot}[size > ${depth}])', 'depth soil/depth current()/../soil/depth'],
     ])('can mean two answers in %s: %s', (of, text, said) => {
         expect(onFarm(text, of)).toBe(`warning brackets_two_answers ${said}`);
     });
@@ -357,24 +410,148 @@ describe('names in square brackets for a formula in the same repeat', () => {
     });
 
     it.each([
-        // What stands before the [ ] is the one answer of the entry with the formula.
-        ['tree_total', 'count(${fruit}[. = ${fruit}])'],
+        ['plot_total', 'count(${owner}[. = ${owner}])', 'owner count(${plot}[owner = current()/../owner])'],
+        ['tree_total', 'count(${fruit}[. = ${fruit}])', 'fruit count(${tree}[fruit = current()/../fruit])'],
+        [
+            'plot_total',
+            'sum(${size}[position(..) < ${line}])',
+            'size sum(${plot}[position() < current()/../line]/size)',
+        ],
+        [
+            'soil_total',
+            'sum(${size}[abs(. - ${size}) < 5 and ../owner != ${looked}])',
+            'size sum(${plot}[abs(size - current()/../../size) < 5 and owner != ${looked}]/size)',
+        ],
+        [
+            'plot_total',
+            'sum(${depth}[../../owner = ${owner} and position(../..) != ${line}])',
+            'depth sum(${plot}[owner = current()/../owner and position() != current()/../line]/soil/depth)',
+        ],
+        [
+            'tree_total',
+            'max(${size}[../owner = ${owner}])',
+            'size max(${plot}[owner = current()/../../owner]/size)',
+        ],
+        ['plot_total', 'sum(${size}[. = max(${size})])', 'size sum(${plot}[size = max(../plot/size)]/size)'],
+        // The entry before this one.
+        [
+            'plot_total',
+            '${owner}[position(..) = ${line} - 1]',
+            'owner ${plot}[position() = current()/../line - 1]/owner',
+        ],
+        // With the repeat in front, but not behind it.
+        [
+            'plot_total',
+            'count(${plot}/owner[. = ${owner}])',
+            'owner count(${plot}[owner = current()/../owner])',
+        ],
+        // Written with the way that is right behind the repeat.
+        [
+            'plot_total',
+            'count(${owner}[. = current()/../owner])',
+            'owner count(${plot}[owner = current()/../owner])',
+        ],
+    ])('compares one answer with itself in %s: %s', (of, text, said) => {
+        expect(onFarm(text, of)).toBe(`warning brackets_with_itself ${said}`);
+        expect(onFarm(said.replace(/^\w+ /, ''), of)).toBeNull();
+    });
+
+    it('compares one answer with itself, and how to write it is not known', () => {
+        // Whether the depth of the other plot is meant or that of this one.
+        expect(onFarm('count(${owner}[. = ${owner} and ../size > ${depth}])', 'plot_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../owner]',
+        );
+        // Of several plots there is not one name.
+        expect(onFarm("${owner}[. = ${owner}] = 'a'", 'plot_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../owner]',
+        );
+        // All trees of those plots. On a phone the way from within a tree would lead to this one alone.
+        const trees = 'sum(${owner}[. = ${owner}]/../tree/fruit)';
+        expect(onFarm(trees, 'plot_total')).toBe(
+            'warning brackets_with_itself owner sum(${plot}[owner = current()/../owner]/tree/fruit)',
+        );
+        expect(onFarm(trees, 'tree_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../../owner]',
+        );
+        // Behind a plot a phone knows no way back.
+        expect(onFarm('count(${owner}[. = ${owner}]/../../plot)', 'plot_total')).toBe(
+            'warning brackets_with_itself_unclear owner ${plot}[owner = current()/../owner]',
+        );
+        // The example fits the place of both questions.
+        expect(onFarm('string-length(${depth}[. > ${depth}])', 'tree_total')).toBe(
+            'warning brackets_with_itself_unclear depth ${plot}[soil/depth = current()/../../soil/depth]',
+        );
+    });
+
+    it('compares one answer with itself in "Accept only if", so that one that stands there twice is accepted', () => {
+        const once = (text: string, of = 'owner') => check(text, of, 'constraint', farm);
+        expect(once('count(${owner}[. = ${owner}]) <= 1')).toBe(
+            'warning brackets_with_itself owner count(${plot}[owner = current()/.])',
+        );
+        expect(once('count(${owner}[. = ${owner} and position(..) != ${line}]) = 0')).toBe(
+            'warning brackets_with_itself owner count(${plot}[owner = current()/. and position() != current()/../line])',
+        );
+        expect(once('count(${plot}[owner = ${owner}]) <= 1')).toBe(
+            'warning brackets_in_repeat owner count(${plot}[owner = current()/.])',
+        );
+        expect(once('count(${fruit}[. = ${fruit}]) <= 1', 'fruit')).toBe(
+            'warning brackets_with_itself fruit count(${tree}[fruit = current()/.])',
+        );
+        expect(once('count(${size}[. = ${size}]) <= 1')).toBe(
+            'warning brackets_with_itself size count(${plot}[size = current()/../size])',
+        );
+        expect(once('sum(${size}[. = ${size}]/../line) <= 1', 'size')).toBe(
+            'warning brackets_with_itself size sum(${plot}[size = current()/.]/line)',
+        );
+        expect(once('count(${tree}[fruit = ${fruit}]) <= 1', 'fruit')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit = current()/.])',
+        );
+        expect(once('count(${tree}[${size} > 1]) < .', 'fruit')).toBe(
+            'warning brackets_in_repeat size count(${tree}[../size > 1])',
+        );
+        expect(once('count(${tree}[${fruit} > 1]) <= 1', 'fruit')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit > 1])',
+        );
+    });
+
+    it.each([
+        ['plot_total', 'sum(${size}[. > 5])'],
+        ['plot_total', 'sum(${size}[. > ${depth}])'],
+        ['plot_total', 'sum(${size}[. > sum(${fruit})])'],
+        ['plot_total', "count(${owner}[. = 'a' or . = ${looked}])"],
+        ['plot_total', "sum(${size}[${owner} = 'a' and ../soil/depth > 2])"],
+        ['plot_total', 'sum(${size}[position(..) = 1])'],
+        ['plot_total', 'sum(${size}[position(..) > ${depth}])'],
         ['tree_total', 'sum(${fruit}[position(..) < ${fruit}])'],
+    ])('takes one answer on purpose in %s: %s', (of, text) => {
+        expect(onFarm(text, of)).toBeNull();
+    });
+
+    it.each([
         // In a plot there is not one tree that could be the other.
         ['plot_total', 'count(${tree}[fruit = ${fruit}])'],
         // Right as they are: the way leads through the plot.
         ['soil_total', 'sum(${fruit}[. > ${size}])'],
+        // One answer outside of every repeat.
+        ['plot_total', 'count(${looked}[${owner} = .])'],
+        // The fruit of this tree, or of every tree.
+        ['tree_total', 'count(${cow}[milk > max(${fruit})])'],
+        ['tree_total', 'count(${plot}[size > max(${fruit})])'],
+        ['branch_total', 'count(${tree}[fruit > max(${leaf})])'],
+        // The trees of this plot, or of every plot.
+        ['tree_total', 'count(${plot}/tree/fruit[. = ${fruit}])'],
+        // Among the conditions for a cow, max(${milk}) is only the milk of this one.
+        ['plot_total', 'count(${cow}[milk >= max(${milk}) - ${size}])'],
+        ['plot_total', 'sum(${cow}[not(max(${cow}/milk) > ${size})]/milk)'],
+        ['tree_total', 'count(${tree}[fruit > max(${plot}/tree/fruit) - ${size}])'],
+        // A group is no answer that could be the same.
+        ['plot_total', 'string-length(${soil}[depth = ${depth}]/depth)'],
+        // The number of plots has nothing to do with these [ ].
+        ['plot_total', 'indexed-repeat(${fruit}, ${tree}[${fruit} > 1], 1) + count(${plot}[true()])'],
+        // On a phone this way to the fruit stays with the tree of the formula.
+        ['tree_total', "sum(${plot}[${owner} = 'a']/tree/fruit)"],
     ])('is not guessed at in %s: %s', (of, text) => {
         expect(onFarm(text, of)).toBeNull();
-    });
-
-    it('is not guessed at when an answer is accepted only once', () => {
-        const once = (text: string) => check(text, 'fruit', 'constraint', farm);
-        expect(once('count(${tree}[fruit = ${fruit}]) <= 1')).toBeNull();
-        expect(once('count(${tree}[${fruit} > 1]) <= 1')).toBeNull();
-        expect(once('count(${tree}[${size} > 1]) < .')).toBe(
-            'warning brackets_in_repeat size count(${tree}[../size > 1])',
-        );
     });
 
     it('is put right for what is saved to a shared list', () => {
@@ -413,6 +590,17 @@ describe('names in square brackets for a formula in the same repeat', () => {
         );
         // What is switched off does not count.
         expect(ages(trees(['kind', 'age'], 'yes'))).toBe(ages(trees(['age'])));
+    });
+
+    it('leaves it to the converter whether the row of a list finds its place', () => {
+        // It does when the answers that are saved stand in a group, and does not beside such a repeat.
+        const saved = (text: string, column: string) => check(text, 'size', column, farm);
+        for (const column of ['create_if', 'update_if', 'label', 'entity_id']) {
+            expect(saved('sum(${fruit}) > 3', column)).toBeNull();
+            expect(saved('${fruit} > 3', column)).toBe('warning other_repeat fruit sum(${fruit})');
+            const names = offers('${', 2, farm, id(farm, 'size'), column).map(({ name }) => name);
+            expect(names).toEqual(expect.arrayContaining(['depth', 'tree', 'fruit', 'leaf', 'milk']));
+        }
     });
 
     it('is put right in what is written instead of another formula', () => {

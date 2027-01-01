@@ -341,4 +341,55 @@ describe('what this device changed', () => {
         await f.sync();
         expect(await plain(f)).toEqual([`${oak},Oak,1,1,Oak,12`]);
     });
+
+    it('goes also when no copy of the record is kept and it was corrected before it was sent', async () => {
+        const f = await ready();
+        const settings = { auto_send: true, keep_sent_days: 0, allow_edit_sent: true };
+        const attachments = [{ name: 'trees.csv', list: 'list-1' }];
+        f.server.addForm('visit', { name: 'Visit a tree', attachments, settings }, forms.change);
+        await f.sync();
+        f.world.network = noNetwork;
+        const first = await visits(f, oak, '13');
+        const second = await visits(f, oak, '13', { corrects: first.id });
+        const third = await visits(f, oak, '13', { corrects: second.id });
+        f.server.lists = () => 'waiting';
+        f.direct();
+        await f.sync();
+        await f.sync();
+        expect([f.server.records.size, f.state.unsent]).toEqual([3, 0]);
+        expect(await f.states()).toEqual([]);
+        expect(await plain(f)).toEqual([`${oak},Oak,2,1,Oak,13`]);
+        f.server.review(third.instance, 'received', { lists: 'done' });
+        await f.sync();
+        expect(await plain(f)).toEqual([`${oak},Oak,1,1,Oak,12`]);
+    });
+
+    it('and when the person has joined again before anything was heard about it', async () => {
+        const f = await ready();
+        const settings = { auto_send: true, keep_sent_days: 0, allow_edit_sent: true };
+        const attachments = [{ name: 'trees.csv', list: 'list-1' }];
+        f.server.addForm('visit', { name: 'Visit a tree', attachments, settings }, forms.change);
+        await f.sync();
+        f.world.network = noNetwork;
+        const first = await visits(f, oak, '13');
+        const second = await visits(f, oak, '13', { corrects: first.id });
+        f.server.lists = () => 'waiting';
+        f.direct();
+        f.between(at('GET', '/pull', () => async () => answer(502)));
+        await f.sync();
+        await f.sync();
+        expect([f.server.records.size, await f.states()]).toEqual([2, []]);
+        const old = f.person;
+        await f.join([...f.server.devices.values()][0]?.account);
+        await f.do(async () => {
+            await f.device.openEarlier(old, goodPin);
+            await f.device.bringOver(old, f.person);
+        });
+        f.direct();
+        await f.sync();
+        expect(await plain(f)).toEqual([`${oak},Oak,2,1,Oak,13`]);
+        f.server.review(second.instance, 'received', { lists: 'done' });
+        await f.sync();
+        expect(await plain(f)).toEqual([`${oak},Oak,1,1,Oak,12`]);
+    });
 });

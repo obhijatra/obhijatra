@@ -102,28 +102,31 @@ export const writing = (to: Vault, work: () => Promise<void>) =>
     to.env.locks.hold(writeLock(to.person), { shared: true, wait: true }, work);
 
 /**
- * Tells other stores what became of packages whose records they hold. storeOf returns null for a store
- * that is gone.
+ * Tells other stores what became of packages whose records they hold. holderOf finds the store that
+ * has a record now: not always the one in recordIn, because whoever joins again twice moves it twice.
  */
-export async function passOn(from: Vault, storeOf: (person: string) => Promise<Vault | null>): Promise<void> {
+export async function passOn(
+    from: Vault,
+    holderOf: (record: string) => Promise<Vault | undefined>,
+): Promise<void> {
     const all = await from.db.read(['outbox'], (tx) => tx.objectStore('outbox').getAll());
     const outboxOnly = (await from.personRow()).wrapping === null;
     const settled = all.filter((x) => x.recordIn && x.state !== 'waiting');
     const fault = await each(settled, async (p) => {
-        const to = await storeOf(p.recordIn);
+        const to = (await holderOf(p.record)) ?? from;
         const { reason } = p;
         const outcome = p.outcome ?? { status: 'rejected', reason, at: 0 };
+        if (to === from) await settleIn(from, p, outcome, outboxOnly);
         // One that was refused goes to its record only when nobody is left here to look after it.
-        if (p.state === 'attention' && !outboxOnly && to) return;
-        const holder = to && (await to.records.row(p.record)) ? to : from;
-        if (holder === to) {
+        else if (p.state === 'attention' && !outboxOnly) return;
+        else {
             await writing(to, async () => {
                 await copySealed(from, to, p.bytes);
                 await settleIn(to, p, outcome, false);
             });
             await dropPackage(from, p);
             to.changed('records', 'rows');
-        } else await settleIn(from, p, outcome, outboxOnly);
+        }
         from.changed('records');
     });
     if (fault) throw fault;

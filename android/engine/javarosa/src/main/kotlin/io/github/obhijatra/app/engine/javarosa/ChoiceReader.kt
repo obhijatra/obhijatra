@@ -95,7 +95,7 @@ internal class ChoiceReader(
         if (nodes != null && nodes !is Expression.Path) throw unsupportedChoices(ref, source)
         val list = ((nodes as? Expression.Path)?.head as? Expression.Call)?.takeIf { it.name == "instance" }
         XPath.literal(list?.args?.firstOrNull())?.let { lists.mustHaveColumn(it, value) }
-        val path = (nodes as? Expression.Path)?.let { if (list == null) withAllEntries(it) else it }
+        val path = (nodes as? Expression.Path)?.let { if (list == null) withAllEntries(besideOwn(it, ref)) else it }
         val expression = rules.readPlain(path?.let(XPath::write) ?: source, ref)
         val all = path?.let { rules.readPlain(XPath.write(allOf(it, isFromRecord = list == null)), ref) } ?: expression
         val narrowedBy = path?.let(XPath::withoutPrefixes)?.let { Narrowing.placesIn(it as Expression.Path, ref) }
@@ -121,6 +121,35 @@ internal class ChoiceReader(
             XPath.visit(filter) { if (it is Expression.Call && it.name in PLACES) looksAtPlaces = true }
         }
         return filters.all(RuleWriter::isYesOrNo) && (filters.size <= 1 || !looksAtPlaces)
+    }
+
+    /**
+     * `..[age > 17]`, for a question within an entry, means the entries beside its own, as pyxform writes it, and
+     * `../about[age > 17]` the group "about" in each of them. The engine would look in the own entry only, so this
+     * names their repeat: `../../person/about[age > 17]`. For the dots of `..` pyxform puts a single one in the
+     * conditions too, so that `./././hh/size` there means `current()/../../../hh/size`.
+     */
+    private fun besideOwn(nodes: Expression.Path, ref: String): Expression.Path {
+        val path = XPath.leading(nodes)
+        if (nodes.head != null || !path.startsWith("..")) return nodes
+        val place = XPath.resolve(ref, path)
+        val repeat = rules.around(place)
+        if (repeat.isEmpty() || !"${XPath.top(ref, path)}/".startsWith("$repeat/")) return nodes
+        val conditions = nodes.steps.dropWhile { it is Step.Word }.map { step ->
+            if (step !is Step.Predicate || !ONLY_UPWARDS.matches(path)) return@map step
+            Step.Predicate(XPath.map(step.rule) { if (it is Expression.Path) withAllDots(it, path) else it })
+        }
+        val around = repeat.substringBeforeLast('/')
+        val beside = XPath.read(XPath.relative(ref, around) + place.removePrefix(around)) as Expression.Path
+        return beside.copy(steps = beside.steps + conditions)
+    }
+
+    private fun withAllDots(path: Expression.Path, source: String): Expression.Path {
+        val found = if (path.head == null) DOTS_FIRST.matchEntire(XPath.leading(path)) else null
+        val (up, down) = (found ?: return path).destructured
+        val steps = up.split('/').joinToString("/") { if (it == ".") source else it }
+        val start = XPath.read("current()/$steps$down") as Expression.Path
+        return start.copy(steps = start.steps + path.steps.dropWhile { it is Step.Word })
     }
 
     /** Every row that the list ever offers. */
@@ -219,6 +248,8 @@ internal class ChoiceReader(
         const val LABEL_IN = "label::"
         const val LIST_NAME = "list_name"
         val PLACES = setOf("position", "last")
+        val ONLY_UPWARDS = Regex("""\.\.(?:/\.\.)*""")
+        val DOTS_FIRST = Regex("""(\.(?:/\.\.?)+)(/.+)""")
         val QUERY = Regex("""^\s*instance\(\s*(['"])(.*?)\1\s*\)/root/item([\s\S]*)$""")
         val TEXT_ID = Regex("""^\s*jr:itext\((\s*[^)'"\s][^)'"]*)\)\s*$""")
         val WHOLE_NUMBER = Regex("""-?\d+""")

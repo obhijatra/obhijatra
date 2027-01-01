@@ -1,15 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import {
-    computed,
-    defineAsyncComponent,
-    onBeforeUnmount,
-    ref,
-    shallowRef,
-    useAttrs,
-    useTemplateRef,
-} from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, useAttrs, useTemplateRef } from 'vue';
+import { lazily } from '@/lib/lazily';
 import type Filler from './FormFiller.vue';
 import type { SessionOptions } from '@/engine/types';
 import { common } from '@/lib/i18n/common';
@@ -22,8 +15,8 @@ import { t } from './wording';
 
 defineOptions({ inheritAttrs: false });
 
-const FormFiller = defineAsyncComponent(() => import('./FormFiller.vue'));
-const RecordView = defineAsyncComponent(() => import('./RecordView.vue'));
+const FormFiller = lazily(() => import('./FormFiller.vue'));
+const RecordView = lazily(() => import('./RecordView.vue'));
 
 // Fetches the engine, opens the form and closes it again at the end. Everything else is passed on.
 const props = defineProps<{ source: FormSource; options: SessionOptions }>();

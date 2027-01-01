@@ -1,9 +1,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
 <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { t } from '@/fill/wording';
 import { common } from '@/lib/i18n';
+import { lazily } from '@/lib/lazily';
 import Icon from '@/ui/Icon.vue';
 import { iconVisibilityOff } from '@/ui/icons/icons';
 import { focusable } from '@/ui/use/focus';
@@ -28,7 +29,7 @@ const cells = useCells(() => props.item);
 const found = useFound(() => props.item);
 
 /** Drawn by the screens for filling in a form, which bring their own wording. */
-const AnswerPreview = defineAsyncComponent(async () => {
+const AnswerPreview = lazily(async () => {
     const [preview] = await Promise.all([import('./AnswerPreview.vue'), t.load()]);
     return preview;
 });

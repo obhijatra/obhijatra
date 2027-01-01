@@ -27,9 +27,12 @@ const remembered = 200;
 /**
  * Carries out the orders of a signed page. One that needs the open store waits, without a report,
  * until the person unlocks it. Throws at the end if there was no room for one; it is tried again.
+ * Whoever has heard of the same orders meanwhile waits here, and finds them carried out.
  */
 export async function obey(vault: Vault, orders: Order[], o: PackOptions): Promise<void> {
-    const fault = await each(await outstanding(vault, orders), (order) => carryOut(vault, order, o));
+    const fault = await vault.alone('orders', async () =>
+        each(await outstanding(vault, orders), (order) => carryOut(vault, order, o)),
+    );
     if (fault) throw fault;
 }
 
@@ -168,7 +171,7 @@ async function sendSame(vault: Vault, p: PackageRow): Promise<boolean> {
 }
 
 /** What makes a package go at the next chance, whatever happened to it before. */
-const afresh = { state: 'waiting', reason: '', auto: true, attempts: 0, nextAt: 0 } as const;
+const afresh = { state: 'waiting', reason: '', auto: true, attempts: 0, nextAt: 0, toldAt: 0 } as const;
 
 /** Remembers the result of an order, for the server and for this device. */
 async function note(vault: Vault, id: string, result: string): Promise<void> {

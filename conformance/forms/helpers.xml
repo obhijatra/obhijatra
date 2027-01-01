@@ -1,0 +1,111 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial -->
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:jr="http://openrosa.org/javarosa" xmlns:orx="http://openrosa.org/xforms" xmlns:odk="http://www.opendatakit.org/xforms">
+  <h:head>
+    <h:title>Helpers of each household</h:title>
+    <model odk:xforms-version="1.0.0">
+      <instance>
+        <data id="helpers" version="1">
+          <hh jr:template="">
+            <place/>
+            <from_age/>
+            <person jr:template="">
+              <pname/>
+              <age/>
+            </person>
+            <person>
+              <pname/>
+              <age/>
+            </person>
+            <first/>
+            <farm>
+              <others/>
+            </farm>
+            <helpers/>
+            <oldest/>
+            <all_ages/>
+          </hh>
+          <hh>
+            <place/>
+            <from_age/>
+            <person>
+              <pname/>
+              <age/>
+            </person>
+            <first/>
+            <farm>
+              <others/>
+            </farm>
+            <helpers/>
+            <oldest/>
+            <all_ages/>
+          </hh>
+          <meta>
+            <instanceID/>
+          </meta>
+        </data>
+      </instance>
+      <bind nodeset="/data/hh/place" type="string"/>
+      <bind nodeset="/data/hh/from_age" type="int"/>
+      <bind nodeset="/data/hh/person/pname" type="string"/>
+      <bind nodeset="/data/hh/person/age" type="int"/>
+      <bind nodeset="/data/hh/first" type="string"/>
+      <bind nodeset="/data/hh/farm/others" type="string"/>
+      <bind nodeset="/data/hh/helpers" type="int" calculate="count( ../person [ ../person/age  &gt;=  ../from_age ])"/>
+      <bind nodeset="/data/hh/oldest" type="int" calculate="count( ../person [ ../person/age  = max( ../person/age )])"/>
+      <bind nodeset="/data/hh/all_ages" type="int" calculate="sum(../../hh/from_age)"/>
+      <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
+    </model>
+  </h:head>
+  <h:body>
+    <group ref="/data/hh">
+      <label>Household</label>
+      <repeat nodeset="/data/hh">
+        <input ref="/data/hh/place">
+          <label>Where is the house?</label>
+        </input>
+        <input ref="/data/hh/from_age">
+          <label>From what age does someone help in the field?</label>
+        </input>
+        <group ref="/data/hh/person">
+          <label>Person</label>
+          <repeat nodeset="/data/hh/person">
+            <input ref="/data/hh/person/pname">
+              <label>Name</label>
+            </input>
+            <input ref="/data/hh/person/age">
+              <label>Age</label>
+            </input>
+          </repeat>
+        </group>
+        <select1 ref="/data/hh/first">
+          <label>Who helped first?</label>
+          <itemset nodeset="../person[ ./age  &gt;=  current()/../../hh/from_age ]">
+            <value ref="pname"/>
+            <label ref="pname"/>
+          </itemset>
+        </select1>
+        <group ref="/data/hh/farm">
+          <label>The farm</label>
+          <select ref="/data/hh/farm/others">
+            <label>Who else helped?</label>
+            <itemset nodeset="../../person[ ./age  &gt;=  current()/../../../hh/from_age  and  ./pname  !=  current()/../../../hh/first ]">
+              <value ref="pname"/>
+              <label ref="pname"/>
+            </itemset>
+          </select>
+        </group>
+        <input ref="/data/hh/helpers">
+          <label>How many can help?</label>
+        </input>
+        <input ref="/data/hh/oldest">
+          <label>How many are the oldest?</label>
+        </input>
+        <input ref="/data/hh/all_ages">
+          <label>All ages from which people help, added up</label>
+        </input>
+      </repeat>
+    </group>
+  </h:body>
+</h:html>
