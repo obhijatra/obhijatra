@@ -1,0 +1,56 @@
+{
+  "form": "walked.xml",
+  "cases": [
+    {
+      "name": "the area shows while the corners are walked",
+      "steps": [
+        {
+          "set": {
+            "/data/plot[1]/corner[1]/gps": "23.80 90.40 0 0"
+          }
+        },
+        {
+          "add": "/data/plot[1]/corner"
+        },
+        {
+          "set": {
+            "/data/plot[1]/corner[2]/gps": "23.81 90.40 0 0"
+          }
+        },
+        {
+          "add": "/data/plot[1]/corner"
+        },
+        {
+          "set": {
+            "/data/plot[1]/corner[3]/gps": "23.81 90.41 0 0"
+          }
+        },
+        {
+          "add": "/data/plot[1]/corner"
+        },
+        {
+          "set": {
+            "/data/plot[1]/corner[4]/gps": "23.80 90.41 0 0"
+          }
+        },
+        {
+          "add": "/data/plot"
+        },
+        {
+          "set": {
+            "/data/plot[2]/corner[1]/gps": "23.80 90.40 0 0"
+          }
+        },
+        {
+          "finalise": "ok",
+          "record": {
+            "/data/plot[1]/corner[4]/so_far": "1133764",
+            "/data/plot[1]/corner[1]/area": "1133764",
+            "/data/plot[1]/whole": "1133764",
+            "/data/plot[2]/corner[1]/so_far": "0"
+          }
+        }
+      ]
+    }
+  ]
+}

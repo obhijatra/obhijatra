@@ -609,10 +609,12 @@ export class SyncEngine {
 
         const newsAreDue = manual || this.newsAreDue();
         const filesFirst = newsAreDue && (await filesGoFirst(vault));
+        const { manual: isPressed } = await conditions();
         // Records do not wait until the server can tell news again, or until this device can take them in. Nor do
-        // large files wait on a line that loses the news, once small files went first.
+        // large files wait on a line that loses the news, once small files went first or when somebody presses
+        // "Send now": some of them go only then.
         const endsAll = (e: unknown) =>
-            isCode(e, ...nothingGoes) && !(filesFirst && isCode(e, 'no_connection'));
+            isCode(e, ...nothingGoes) && !((filesFirst || isPressed) && isCode(e, 'no_connection'));
         const getNews = async () => {
             this.set({ activity: 'receiving' });
             // Also when they were only due. Until they have come, nothing else may be a reason to try again.

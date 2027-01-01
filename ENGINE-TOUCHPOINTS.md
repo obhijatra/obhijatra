@@ -68,7 +68,6 @@ ADR-18 D2.2 allows these without further review; anything else must be listed in
 | `org.javarosa.xform.parse.XFormParseException` | A failure while reading the prepared form, reported as `form_unusable` | Wave 1 step 1 |
 | `org.javarosa.xform.parse.XFormParser` | Reads the prepared form: the record, the types of its fields and its repeats, without rules, texts or lists. Its nested `ParseException` is reported as `form_unusable` | Wave 1 step 1 |
 | `org.javarosa.xpath.XPathConditional` | Extended by `GuardedRule`: a rule with a time limit that notes what goes wrong; `getTriggers` gives the fields it looks at | Full engine, December 2026 |
-| `org.javarosa.xpath.XPathException` | A rule that the engine cannot follow, reported as `form_expression` when the form is opened | Full engine, December 2026 |
 | `org.javarosa.xpath.XPathNodeset` | The nodes that a rule or the source of a list of choices finds | Full engine, December 2026 |
 | `org.javarosa.xpath.XPathParseTool` | `parseXPath`: reads a rule | Full engine, December 2026 |
 | `org.javarosa.xpath.expr.XPathBoolExpr` | To see whether both halves of a filter have an index | Full engine, December 2026 |

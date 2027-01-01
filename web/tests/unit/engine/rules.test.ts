@@ -100,6 +100,33 @@ describe('rules as the browser engine needs them', () => {
             '/data/hh/name',
             'indexed-repeat(/data/hh/age, /data/hh, 1)',
         ],
+        // The first cow of this household, or of one that the form names itself.
+        [
+            'indexed-repeat(/data/hh/cow/tag, /data/hh/cow, 1)',
+            '/data/hh/name',
+            'indexed-repeat(/data/hh/cow/tag, ../cow, 1)',
+        ],
+        [
+            'indexed-repeat(/data/hh/cow/tag, /data/hh/cow, 1)',
+            '/data/hh/cow/tag',
+            'indexed-repeat(/data/hh/cow/tag, ../../cow, 1)',
+        ],
+        [
+            'indexed-repeat(/data/hh/cow/tag, /data/hh, 2, /data/hh/cow, 1)',
+            '/data/hh/cow/tag',
+            'indexed-repeat(/data/hh/cow/tag, /data/hh, 2, /data/hh/cow, 1)',
+        ],
+        // pyxform writes what stands behind a function from here.
+        [
+            'indexed-repeat(/data/hh/cow/tag, /data/hh, position(../..) - 1, ../../cow, 1)',
+            '/data/hh/cow/tag',
+            'indexed-repeat(/data/hh/cow/tag, /data/hh, position(../..) - 1, /data/hh/cow, 1)',
+        ],
+        [
+            'indexed-repeat(/data/hh/cow/tag, /data/hh/cow, position(..), ../../../hh, 1)',
+            '/data/hh/cow/tag',
+            'indexed-repeat(/data/hh/cow/tag, /data/hh/cow, position(..), ../../../hh, 1)',
+        ],
         [
             "jr:choice-name(/data/hh/age, ' /data/hh/age ')",
             '/data/hh/name',
@@ -208,13 +235,23 @@ describe('rules as the browser engine needs them', () => {
         ["/data/hh/cow[tag != '']", '/data/hh/pick', "(../cow[tag != ''])"],
         ["..[./tag != '']", '/data/hh/cow/pick', "(../../cow[./tag != ''])"],
         ["randomize(..[./tag != ''], 3)", '/data/hh/cow/pick', "randomize(../../cow[./tag != ''], 3)"],
-        ['..[./age > 17]', '/data/hh/pick', '/data/hh[./age > 17]'],
+        ['..[./age > 17]', '/data/hh/pick', '(../../hh[./age > 17])'],
         // `./././hh/age` is what pyxform makes of `current()/../../../hh/age` in such a list.
         ['..[./tag != ./././hh/age]', '/data/hh/cow/pick', '(../../cow[./tag != current()/../../age])'],
         [
             '../..[./tag != ././hh/age]',
             '/data/hh/cow/g/pick',
             '(../../../cow[./tag != current()/../../../age])',
+        ],
+        // The names stand in a group with the question, or in one beside it.
+        ["..[./name != '']", '/data/hh/cow/g/pick', "(../../../cow/g[./name != ''])"],
+        ["../g[./name != '']", '/data/hh/cow/pick', "(../../cow/g[./name != ''])"],
+        ['../g', '/data/hh/pick', '(../../hh/g)'],
+        ["../g/tree[name != '']", '/data/hh/pick', "(../g/tree[name != ''])"],
+        [
+            '..[count(./././hh/cow[./tag = ./././hh/age]) = 0]',
+            '/data/hh/cow/pick',
+            '(../../cow[count(current()/../../../hh/cow[./tag = current()/../../age]) = 0])',
         ],
         ['../../hh/cow', '/data/hh/pick', '(../../hh/cow)'],
         ["/data/hh/cow[tag != '']", '/data/pick', "/data/hh/cow[tag != '']"],

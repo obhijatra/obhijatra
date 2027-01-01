@@ -34,6 +34,7 @@ internal enum class Content { TEXT, NUMBER, CALCULATED, YES_OR_NO }
  *   would look at everyone's;
  * - `../../hh/age`, within an entry of `hh`, means the age in this entry where one value is needed. The engine would
  *   stop as soon as there is a second household;
+ * - `./job[hours > 3]`, as pyxform writes it in the filter of a list, without the dot, at which the engine stops;
  * - ODK's help adds days with `date(decimal-date-time(x) + 30)`. East of Greenwich that would be a day too early,
  *   because the day there begins before the one in Greenwich. The calendar here is what is meant.
  */
@@ -45,7 +46,7 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     fun rewrite(rule: Expression, decides: Boolean, fillsDate: Boolean, missing: MutableSet<String>): Expression {
         val standard = XPath.map(rule) { if (it is Call) standard(it) ?: it else it }
         missing.addAll(unknownIn(standard))
-        val numbered = XPath.map(standard) { if (it is Path) positional(it) else named(it) }
+        val numbered = XPath.map(standard) { if (it is Path) positional(withoutDot(it)) else named(it) }
         val read = read(numbered, decides, Place(ref, isInPredicate = false))
         val counted = XPath.map(read) { if (it is Call && it.name == "date") byCalendar(it.args) ?: it else it }
         val dated = if (fillsDate) byCalendar(listOf(counted)) ?: counted else counted
@@ -120,6 +121,13 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     private fun index(): String? = sharedRepeat(ref, ref)?.let { "position(${XPath.relative(ref, it)})" }
 
     // ---- Paths, and yes or no ----
+
+    private fun withoutDot(path: Path): Path {
+        val (dot, slash, name) = List(3) { path.steps.getOrNull(it) }
+        val isNamed = name is Step.Word && !name.text.startsWith(".")
+        val hasDot = path.head == null && dot == Step.Word(".") && slash == Step.Word("/") && isNamed
+        return if (hasDot) path.copy(steps = path.steps.drop(2)) else path
+    }
 
     /** `person[2]` is the second one. The engine would find none, because `2` is neither yes nor no. */
     private fun positional(path: Path): Path = path.copy(
@@ -199,9 +207,8 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
         val from = if (isFromField) ref else place.at
         if (place.isOfAll || path == null || from == null || path.startsWith('/') || "//" in path) return null
         val to = XPath.resolve(from, path)
-        val top = XPath.resolve(from, UPWARDS.find(path)?.value.orEmpty())
         val repeat = sharedRepeat(from, to)
-        if (repeat == null || top.length >= repeat.length) return null
+        if (repeat == null || XPath.top(from, path).length >= repeat.length) return null
         val near = XPath.read(XPath.relative(from, to)) as Path
         return if (isFromField) Path(e.head, listOf(Step.Word("/")) + near.steps) else near
     }
@@ -209,13 +216,12 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
     /** `/data/person/age` as the age in this entry, in the filter of another list. */
     private fun localised(e: Path, place: Place): Expression {
         if (place.at != null || !place.isInPredicate) return e
-        val leading = e.steps.takeWhile { it is Step.Word }
-        val path = leading.joinToString("") { (it as Step.Word).text }
+        val path = XPath.leading(e)
         if (!path.startsWith('/') || path.startsWith("//")) return e
         val repeat = sharedRepeat(ref, path)
         if (repeat == null || repeat == path) return e
         val start = XPath.read("current()/${XPath.relative(ref, path)}") as Path
-        return start.copy(steps = start.steps + e.steps.drop(leading.size))
+        return start.copy(steps = start.steps + e.steps.dropWhile { it is Step.Word })
     }
 
     private fun contentOf(e: Expression, place: Place): Content? =
@@ -259,12 +265,9 @@ internal class RuleWriter(private val facts: FormFacts, private val ref: String)
 
         /** Functions that take all entries that a path leads to, by the number of what they are given. */
         private val OF_ALL = """
-            area/1 checklist/3 concat/1 count/1 count-non-empty/1 distance/1 join/2 max/1 min/1 position/1 randomize/1
-            randomize/2 sum/1 weighted-checklist/4
+            area/1 checklist/3 concat/1 count/1 count-non-empty/1 distance/1 enclosed-area/1 join/2 max/1 min/1
+            position/1 randomize/1 randomize/2 sum/1 weighted-checklist/4
         """.trim().split(Regex("""\s+""")).toSet()
-
-        /** The dots with which a path begins. */
-        private val UPWARDS = Regex("""^[./]+""")
 
         private val CONDITIONAL =
             mapOf("count-if" to "count", "sum-if" to "sum", "min-if" to "min", "max-if" to "max")

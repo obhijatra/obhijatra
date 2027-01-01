@@ -203,25 +203,36 @@ export class RuleWriter {
     }
 
     /**
-     * `..[age > 17]`, for a question within an entry, means the entries beside its own, as pyxform writes it. It
-     * comes out as the full path of their repeat. In the conditions pyxform puts a dot for each `..` too, so that
-     * `./././hh/size` there means `current()/../../../hh/size`.
+     * `..[age > 17]`, for a question within an entry, means the entries beside its own, as pyxform writes it, and
+     * `../about[age > 17]` the group "about" in each of them. This names their repeat: `../../person/about[age > 17]`.
+     * For the dots of `..` pyxform puts a single one in the conditions too, so that `./././hh/size` there means
+     * `current()/../../../hh/size`.
      */
     private offered(e: Expression): Expression {
         if (e.kind === 'call') return { ...e, args: e.args.map((a) => this.offered(a)) };
         const own = e.kind === 'path' ? fromHere(e) : null;
         const names = own ? leading(own) : [];
         const path = names.join('');
-        if (!own || !/^\.\.(?:\/\.\.)*$/.test(path)) return e;
+        if (!own || !path.startsWith('..')) return e;
+        const { repeats } = this.facts;
+        const place = resolvePath(this.ref, path);
+        const repeat = sharedRepeat(place, place, repeats);
+        if (repeat === null || !`${topOf(this.ref, path)}/`.startsWith(`${repeat}/`)) return e;
+        const isDots = /^[./]+$/.test(path);
         const asMeant = (part: Expression) => {
-            const [, up, down] = /^(\.(?:\/\.\.?)+)(\/[^]+)$/.exec(plainPath(part) ?? '') ?? [];
-            if (up === undefined) return part;
+            if (part.kind !== 'path' || part.head) return part;
+            const names = leading(part);
+            const [, up, down] = /^(\.(?:\/\.\.?)+)(\/[^]+)$/.exec(names.join('')) ?? [];
+            if (up === undefined || !isDots) return part;
             const steps = up.split('/').map((step) => (step === '.' ? path : step));
-            return parseExpression(`current()/${steps.join('/')}${down}`);
+            const start = parseExpression(`current()/${steps.join('/')}${down}`) as Path;
+            return { ...start, steps: [...start.steps, ...part.steps.slice(names.length)] };
         };
         const rest = own.steps.slice(names.length);
         const conditions = rest.map((s) => (typeof s === 'string' ? s : mapExpression(s, asMeant)));
-        return { ...own, steps: [resolvePath(this.ref, path), ...conditions] };
+        const around = repeat.slice(0, repeat.lastIndexOf('/'));
+        const beside = parseExpression(relativePath(this.ref, around) + place.slice(around.length)) as Path;
+        return { ...beside, steps: [...beside.steps, ...conditions] };
     }
 
     private filling(e: Expression): Expression {
@@ -316,12 +327,27 @@ export class RuleWriter {
     private readArgument(call: Call, a: Expression, at: number, place: Place): Expression {
         // `indexed-repeat(name, person, 2)` names fields and repeats as a whole, then which entry of them.
         const namesAll = call.name === 'indexed-repeat' && (at === 0 || at % 2 === 1);
-        if (namesAll) return a;
+        if (namesAll) return at > 0 ? this.ownEntries(a, call, place) : a;
         const named = call.name === 'jr:choice-name' && at === 1 ? this.namedIn(a, place) : null;
         // `sum(if(…, ../../hh/age, ../../hh/days))` adds up all entries too: `if()` gives its branches on as they are.
         const throughIf = call.name === 'if' && at > 0 && place.ofAll;
         const ofAll = throughIf || OF_ALL.has(`${call.name}/${call.args.length}`);
         return named ?? this.read(a, { ...place, ofAll });
+    }
+
+    /**
+     * The repeat in `indexed-repeat(${age}, ${person}, 2)` as that of the own household, when this is within one: it is
+     * the second person of this household. With `${hh}, 3, ${person}, 2` the form says itself which household it is.
+     */
+    private ownEntries(e: Expression, call: Call, place: Place): Expression {
+        // pyxform writes some of them from here, such as `../../../person`, and any may have a condition.
+        const inFull = (arg: Expression) =>
+            arg.kind === 'path' && !arg.head ? pathFrom(place.at, leading(arg).join('')) : null;
+        const repeat = plainPath(e) && inFull(e);
+        const others = call.args.filter((arg, i) => i % 2 === 1 && arg !== e).map(inFull);
+        const isIn = (other: string | null) => other !== null && !!repeat?.startsWith(`${other}/`);
+        if (e.kind !== 'path' || !repeat) return e;
+        return others.some(isIn) ? parseExpression(repeat) : this.localised(e, place);
     }
 
     /** The question in `jr:choice-name(…, '/data/person/village')`, as the text that names it from here. */
@@ -375,7 +401,7 @@ export class RuleWriter {
         if (place.ofAll || !path || path.startsWith('/') || path.includes('//') || from === null) return null;
         const to = resolvePath(from, path);
         const repeat = sharedRepeat(from, to, this.facts.repeats);
-        const top = resolvePath(from, path.replace(/[^./].*$/, ''));
+        const top = topOf(from, path);
         if (repeat === null || top.length >= repeat.length) return null;
         const near = parseExpression(relativePath(from, to)) as Path;
         return e.head ? { ...e, steps: ['/', ...near.steps] } : near;
@@ -434,6 +460,9 @@ function followed(e: Expression): Expression {
     const own = e.kind === 'path' ? fromHere(e) : null;
     return own && !String(own.steps[0]).startsWith('/') ? { kind: 'brackets', inside: own } : e;
 }
+
+/** How far up a path goes before it comes down again. */
+const topOf = (from: string, path: string): string => resolvePath(from, path.replace(/[^./].*$/, ''));
 
 /** The form's field that a path leads to; null when it starts within another list. */
 function pathFrom(at: string | null, path: string): string | null {

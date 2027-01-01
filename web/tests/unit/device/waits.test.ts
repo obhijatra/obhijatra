@@ -652,6 +652,18 @@ describe('large files that wait on a good line', () => {
         expect(f.server.records.size).toBe(4);
     }, 60_000);
 
+    it('all go at one press of "Send now" although the line loses every request for news', async () => {
+        // They wait for Wi-Fi by themselves, so what the press leaves would stay.
+        const { f } = await withVideos(30);
+        await f.reopen({ unlock: true });
+        await f.do(() => f.vault.setWifiOnly(true));
+        f.world.networkChanged({ offline: false, metered: true });
+        f.between(at('GET', '/pull', cut));
+        await f.do(() => f.engine.sendNow({ overMobileData: true }));
+        expect(f.server.records.size).toBe(4);
+        expect(f.state).toMatchObject({ unsent: 0, error: 'no_connection' });
+    }, 60_000);
+
     it('are no reason to ask twice in one press for a record that the server wants later', async () => {
         // The press takes nine minutes. News come in the middle, and then the files go on.
         const { f } = await withVideos(30);

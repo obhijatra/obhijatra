@@ -471,14 +471,35 @@ describe('names in square brackets for a formula in the same repeat', () => {
         );
     });
 
-    it('compares one answer with itself in "Accept only if", where no other way would find anything', () => {
-        // While a new name is looked at, a phone still has the one from before in the entry.
+    it('compares one answer with itself in "Accept only if", so that one that stands there twice is accepted', () => {
         const once = (text: string, of = 'owner') => check(text, of, 'constraint', farm);
-        expect(once('count(${owner}[. = ${owner}]) <= 1')).toBeNull();
-        expect(once('count(${owner}[. = ${owner} and position(..) != ${line}]) = 0')).toBeNull();
-        expect(once('count(${plot}[owner = ${owner}]) <= 1')).toBeNull();
-        expect(once('count(${fruit}[. = ${fruit}]) <= 1', 'fruit')).toBeNull();
-        expect(once('count(${size}[. = ${size}]) <= 1')).toBeNull();
+        expect(once('count(${owner}[. = ${owner}]) <= 1')).toBe(
+            'warning brackets_with_itself owner count(${plot}[owner = current()/.])',
+        );
+        expect(once('count(${owner}[. = ${owner} and position(..) != ${line}]) = 0')).toBe(
+            'warning brackets_with_itself owner count(${plot}[owner = current()/. and position() != current()/../line])',
+        );
+        expect(once('count(${plot}[owner = ${owner}]) <= 1')).toBe(
+            'warning brackets_in_repeat owner count(${plot}[owner = current()/.])',
+        );
+        expect(once('count(${fruit}[. = ${fruit}]) <= 1', 'fruit')).toBe(
+            'warning brackets_with_itself fruit count(${tree}[fruit = current()/.])',
+        );
+        expect(once('count(${size}[. = ${size}]) <= 1')).toBe(
+            'warning brackets_with_itself size count(${plot}[size = current()/../size])',
+        );
+        expect(once('sum(${size}[. = ${size}]/../line) <= 1', 'size')).toBe(
+            'warning brackets_with_itself size sum(${plot}[size = current()/.]/line)',
+        );
+        expect(once('count(${tree}[fruit = ${fruit}]) <= 1', 'fruit')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit = current()/.])',
+        );
+        expect(once('count(${tree}[${size} > 1]) < .', 'fruit')).toBe(
+            'warning brackets_in_repeat size count(${tree}[../size > 1])',
+        );
+        expect(once('count(${tree}[${fruit} > 1]) <= 1', 'fruit')).toBe(
+            'warning brackets_in_repeat fruit count(${tree}[fruit > 1])',
+        );
     });
 
     it.each([
@@ -519,15 +540,6 @@ describe('names in square brackets for a formula in the same repeat', () => {
         ['tree_total', "sum(${plot}[${owner} = 'a']/tree/fruit)"],
     ])('is not guessed at in %s: %s', (of, text) => {
         expect(onFarm(text, of)).toBeNull();
-    });
-
-    it('is not guessed at when an answer is accepted only once', () => {
-        const once = (text: string) => check(text, 'fruit', 'constraint', farm);
-        expect(once('count(${tree}[fruit = ${fruit}]) <= 1')).toBeNull();
-        expect(once('count(${tree}[${fruit} > 1]) <= 1')).toBeNull();
-        expect(once('count(${tree}[${size} > 1]) < .')).toBe(
-            'warning brackets_in_repeat size count(${tree}[../size > 1])',
-        );
     });
 
     it('is put right for what is saved to a shared list', () => {

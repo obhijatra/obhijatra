@@ -246,16 +246,13 @@ export function astrayIn(
         const entry = e.steps.slice(0, at).reduce(next, undefined as Item | undefined);
         const repeat = repeatsOf(entry)[0];
         if (at < 0 || entry?.kind !== 'question' || !repeat || !isInside(own, repeat)) return undefined;
-        // While a new answer is looked at, the entries still have the one from before on a phone, so that would find
-        // nothing either.
-        if (column === 'constraint') return undefined;
         const named = next(undefined, e.steps[1]!)!;
         // ${member}/name is the one name of this entry too, if that repeat stands in no other. Of ${member}/illness/what
         // it is not known whether those of all members are meant.
         if (named.kind === 'repeat' && (named !== repeat || !isFromTop(named))) return undefined;
         const condition = e.steps[at] as Expression;
         if (!isWithItself(condition, entry)) return undefined;
-        const behind = e.steps.slice(at + 1);
+        let behind = e.steps.slice(at + 1);
         let isKnown = behind.every((step) => typeof step === 'string');
         const from = (to: Item) => relativePath(pathOf(repeat), pathOf(to));
         const moved = mapExpression(condition, (part) => {
@@ -270,9 +267,13 @@ export function astrayIn(
         });
         const word = `${e.steps[1] as string}all`;
         names.set(word, repeat.name);
-        const rest =
-            taker === 'count' && !behind.length ? [] : ['/', ...pathTo(from(entry)).steps, ...behind];
-        const path: Path = { kind: 'path', head: null, steps: ['/', word, moved, ...rest] };
+        let way = taker === 'count' && !behind.length ? [] : ['/', ...pathTo(from(entry)).steps];
+        // On a phone kind/../share leads nowhere.
+        while (way.length && behind[0] === '/' && behind[1] === '..') {
+            way = way.slice(0, -2);
+            behind = behind.slice(2);
+        }
+        const path: Path = { kind: 'path', head: null, steps: ['/', word, moved, ...way, ...behind] };
         const entries = `\${${repeat.name}}[${from(entry)} = current()/${relativePath(pathOf(own), pathOf(entry))}]`;
         isKnown &&= !!taker || picksOne(moved, repeat);
         return { path, isKnown, name: entry.name, entries };
@@ -300,8 +301,6 @@ export function astrayIn(
         /** By way of this group or repeat the converter goes. */
         let both = own.parent!;
         while (!isInside(named, both)) both = both.parent!;
-        // While a new answer is looked at, the entries still have the one from before on a phone.
-        if (column === 'constraint' && item === own) return 'unknown';
         const isFilter = column === 'choice_filter';
         const leadsToBoth = entry.depth === own.depth && isInside(entry, both);
         const fromOwn = `current()/${isWhole && isInside(own, item) ? allOf(item, own) : relativePath(pathOf(own), pathOf(named))}`;

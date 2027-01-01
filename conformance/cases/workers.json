@@ -1,0 +1,71 @@
+{
+  "form": "workers.xml",
+  "cases": [
+    {
+      "name": "a condition may count what each person has, or look at all of them",
+      "steps": [
+        {
+          "set": {
+            "/data/hh[1]/guest": "Farid",
+            "/data/hh[1]/person[1]/pname": "Asha",
+            "/data/hh[1]/person[1]/job[1]/hours": 2
+          }
+        },
+        {
+          "add": "/data/hh[1]/person"
+        },
+        {
+          "set": {
+            "/data/hh[1]/person[2]/pname": "Babul",
+            "/data/hh[1]/person[2]/job[1]/hours": 5
+          }
+        },
+        {
+          "add": "/data/hh"
+        },
+        {
+          "set": {
+            "/data/hh[2]/guest": "Chitra",
+            "/data/hh[2]/person[1]/pname": "Chitra",
+            "/data/hh[2]/person[1]/job[1]/hours": 7
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[1]/earner": {
+              "choices": ["Babul"]
+            },
+            "/data/hh[1]/head": {
+              "choices": ["Babul"]
+            },
+            "/data/hh[2]/head": {
+              "choices": ["Chitra"]
+            },
+            "/data/hh[1]/person[1]/anyone": {
+              "choices": ["Asha", "Babul"]
+            },
+            "/data/hh[2]/person[1]/anyone": {
+              "choices": []
+            }
+          }
+        },
+        {
+          "set": {
+            "/data/hh[1]/guest": "Babul",
+            "/data/hh[2]/guest": ""
+          }
+        },
+        {
+          "expect": {
+            "/data/hh[1]/person[1]/anyone": {
+              "choices": []
+            },
+            "/data/hh[2]/person[1]/anyone": {
+              "choices": ["Chitra"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
