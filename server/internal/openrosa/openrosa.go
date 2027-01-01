@@ -52,7 +52,7 @@ type Server struct {
 	// sending limits how many records come in at the same time, in all and for each phone. large limits how
 	// many large ones are held in memory, and work how many are read and stored, or lists written, at once.
 	sending *places
-	large   chan struct{}
+	large   *places
 	work    chan struct{}
 	// patience is how long a request waits for its turn. Apps give up after a minute.
 	patience time.Duration
@@ -63,7 +63,7 @@ const (
 	// A phone sends one record after the other. But it can begin again before the server has noticed that the
 	// connection of the last one is dead.
 	sendingEach = 4
-	largeAtOnce = 4
+	largeInAll  = 4
 )
 
 // New sets up the protocol.
@@ -76,7 +76,7 @@ func New(s *site.Site, records data.Service) (*Server, error) {
 		Site: s, Forms: forms.Service{Site: s}, Records: records, Lists: entities.Service{Site: s},
 		mux: http.NewServeMux(), nonces: nonces{s.Keys.MAC("openrosa nonce")}, nobody: nobody,
 		tries: recent.New[bucket](20_000), known: recent.New[int64](20_000), sums: recent.New[string](20_000),
-		sending: newPlaces(sendingInAll, sendingEach), large: make(chan struct{}, largeAtOnce),
+		sending: newPlaces(sendingInAll, sendingEach), large: newPlaces(largeInAll, 1),
 		work: make(chan struct{}, max(2, runtime.NumCPU())), patience: 20 * time.Second,
 	}
 	o.handle("GET "+Path+"/formList", o.formList)
@@ -201,13 +201,13 @@ func isLoopback(host string) bool {
 	return strings.EqualFold(name, "localhost") || err == nil && a.IsLoopback()
 }
 
-// turn waits for a place among those who do the same heavy thing, and returns the function that gives it back.
-func (s *Server) turn(r *request, places chan struct{}) (leave func(), err error) {
+// turn waits for a place among those who work, and returns the function that gives it back.
+func (s *Server) turn(r *request) (leave func(), err error) {
 	late := time.NewTimer(s.patience)
 	defer late.Stop()
 	select {
-	case places <- struct{}{}:
-		return func() { <-places }, nil
+	case s.work <- struct{}{}:
+		return func() { <-s.work }, nil
 	case <-late.C:
 		return nil, errBusy
 	case <-r.Context().Done():

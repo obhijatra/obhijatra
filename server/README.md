@@ -157,7 +157,7 @@ The phone then gets the open forms of that project which the person may fill in,
 - **Files.** A request should be at most 10 MB, and the apps divide larger records by themselves. One file may be as large as the settings allow. A file that no answer of the record names is refused together with the record, so that the app does not delete it.
 - **Too many wrong passwords** from one network: the server answers `429` for a while. Phones that have signed in from there within a day go on.
 - **Behind a proxy**, the lines [above](#who-can-connect) are enough. The app sends its password only to the name that it was set up with, so the proxy has to pass on the `Host` that the visitor used. If it does not listen on port 443, name the whole address with `--url`. It must leave `Authorization` and `WWW-Authenticate` as they are, and the address of each request too: the password is proved together with it. A proxy that asks for a password of its own shuts these apps out.
-- **`--insecure-http`:** the password does not cross the network then, because only Digest is offered, but every form and every answer does, for anyone to read.
+- **`--insecure-http`:** the password does not cross the network then, because only Digest is offered, but every form and every answer does, for anyone to read and to change.
 
 ## Backups
 

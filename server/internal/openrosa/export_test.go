@@ -5,3 +5,6 @@ package openrosa
 
 // Sending counts the records that are coming in now.
 func (s *Server) Sending() int { return len(s.sending.all) }
+
+// Large counts the large ones among them.
+func (s *Server) Large() int { return len(s.large.all) }

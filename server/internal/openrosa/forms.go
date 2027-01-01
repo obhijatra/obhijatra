@@ -149,7 +149,7 @@ type mediaFile struct {
 // manifest lists the files of a form. A shared list is one of them, and its hash is that of the rows which this
 // person gets now.
 func (s *Server) manifest(r *request) error {
-	leave, err := s.turn(r, s.work)
+	leave, err := s.turn(r)
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ func (s *Server) file(r *request) error {
 }
 
 func (s *Server) listFile(r *request) (list entities.FormFile, err error) {
-	leave, err := s.turn(r, s.work)
+	leave, err := s.turn(r)
 	if err != nil {
 		return list, err
 	}

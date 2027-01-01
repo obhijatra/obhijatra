@@ -59,10 +59,13 @@ func (s *Server) welcome(r *request) error {
 
 // upload is what a request has brought so far.
 type upload struct {
-	xml    []byte
+	xml []byte
+	// record says what the record is and which files it names, nil until it is there. Its answers are read again
+	// when all files have come: they take many times as much memory as the XML, and a video may take an hour.
 	record *xform.Record
 	// version is the one with which the record was read.
 	version string
+	schema  *xform.Schema
 	// files are in the file store already. Until the record arrives they have the names they came with, and after
 	// that those which the record gives them.
 	files []data.File
@@ -174,7 +177,7 @@ func (s *Server) readXML(r *request, p io.Reader) (b []byte, free func(), err er
 	if err != nil || len(b) <= smallRecord {
 		return b, free, err
 	}
-	if free, err = s.turn(r, s.large); err != nil {
+	if free, err = s.large.take(r.Context(), r.app.ID, s.patience); err != nil {
 		return nil, func() {}, err
 	}
 	rest, err := io.ReadAll(io.LimitReader(p, xform.MaxBytes+1-int64(len(b))))
@@ -199,18 +202,20 @@ func (s *Server) open(r *request, u *upload) error {
 	if err != nil {
 		return err
 	}
-	leave, err := s.turn(r, s.work)
+	leave, err := s.turn(r)
 	if err != nil {
 		return err
 	}
-	u.record, err = p.schema.Read(u.xml)
+	rec, err := p.schema.Read(u.xml)
 	leave()
 	if err != nil {
 		return err
 	}
-	if u.version = p.version.ID; len(u.record.Files) > data.MaxFiles {
+	if len(rec.Files) > data.MaxFiles {
 		return errTooMany
 	}
+	u.version, u.schema = p.version.ID, p.schema
+	u.record = &xform.Record{FormID: rec.FormID, Version: rec.Version, Instance: rec.Instance, Files: rec.Files}
 	if err := s.Site.DB.Read(r.Context(), func(t *store.Tx) error { return takes(t, p.form, u.record.Instance, r.app.Account) }); err != nil {
 		return err
 	}
@@ -343,11 +348,15 @@ func mediaType(said string) string {
 // keep stores a record that has arrived whole. An app that hangs up now must find the work done when it asks
 // again.
 func (s *Server) keep(r *request, u upload) (a answer, err error) {
-	leave, err := s.turn(r, s.work)
+	leave, err := s.turn(r)
 	if err != nil {
 		return a, err
 	}
 	defer leave()
+	rec, err := u.schema.Read(u.xml)
+	if err != nil {
+		return a, err
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), keepTime)
 	defer cancel()
 	var out data.Outcome
@@ -365,20 +374,20 @@ func (s *Server) keep(r *request, u upload) (a answer, err error) {
 		if now.who, err = s.principal(t, app); err != nil {
 			return err
 		}
-		p, err := s.formOf(t, &now, u.record.FormID, u.record.Version)
+		p, err := s.formOf(t, &now, rec.FormID, rec.Version)
 		if err != nil {
 			return err
 		}
 		if p.version.ID != u.version {
 			return errBusy // the form was deleted and made anew in the meantime
 		}
-		if err := takes(t, p.form, u.record.Instance, app.Account); err != nil {
+		if err := takes(t, p.form, rec.Instance, app.Account); err != nil {
 			return err
 		}
 		out, err = s.Records.Receive(t, now.who, data.Incoming{
-			Form: p.form, Version: p.version, Schema: p.schema, Instance: u.record.Instance, Replaces: u.record.Replaces,
-			XML: u.xml, Record: u.record, Files: u.files, Source: "openrosa", Account: app.Account, Device: app.ID,
-			CompletedAt: endOf(p.schema, u.record, s.Site.Clock.Ms()),
+			Form: p.form, Version: p.version, Schema: p.schema, Instance: rec.Instance, Replaces: rec.Replaces,
+			XML: u.xml, Record: rec, Files: u.files, Source: "openrosa", Account: app.Account, Device: app.ID,
+			CompletedAt: endOf(p.schema, rec, s.Site.Clock.Ms()),
 		})
 		return err
 	})

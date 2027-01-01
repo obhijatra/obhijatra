@@ -398,6 +398,33 @@ func TestTooManyAtOnce(t *testing.T) {
 	a.gives(a.post(theRecord(strings.Replace(doc, "uuid:", "uuid:2-", 1))), http.StatusCreated, "stored")
 }
 
+// TestLargeRecords: one with many answers is taken, but a phone has only one of them on its way at a time.
+func TestLargeRecords(t *testing.T) {
+	s, c := testkit.Open(t, "")
+	o := newOffice(t, s, c)
+	_, a := o.connect(o.karim)
+	_, b := o.connect(o.mina)
+	large := strings.Repeat("many words ", 2<<20/11)
+	instance, doc := record(answers{Name: "Rina", Wells: large, Photo: "a.jpg"})
+	one := *a
+	_, answer := one.slowly(doc, "a.jpg")
+	until(t, "the large record is there", func() bool { return o.apps.Large() == 1 })
+	_, second := record(answers{Name: "Rina", Wells: large})
+	_, small := record(answers{Name: "Rina"})
+	a.gives(a.post(theRecord(second)), http.StatusServiceUnavailable, "busy")
+	a.gives(a.post(theRecord(small)), http.StatusCreated, "stored")
+	b.gives(b.post(theRecord(second)), http.StatusCreated, "stored")
+	if r, err := answer(); err != nil || r.status != http.StatusCreated {
+		t.Errorf("%d %v", r.status, err)
+	}
+	if r := o.find(instance); r == nil || !strings.Contains(string(r.Data), "many words many words") {
+		t.Error("the large record is not there")
+	}
+	if got := o.apps.Large(); got != 0 {
+		t.Errorf("%d places stay taken", got)
+	}
+}
+
 // TestNoRoom: the record stays on the phone until somebody has made room, and the server does not read it.
 func TestNoRoom(t *testing.T) {
 	s, c := testkit.Open(t, "")
