@@ -11,8 +11,11 @@ import { solve } from '../state';
 import { w, whyText } from '../words';
 
 // A small sum that programs do not expect. Digits of either language are right.
-const props = defineProps<{ sum: Sum }>();
-const emit = defineEmits<{ solved: [] }>();
+const props = defineProps<{
+    sum: Sum;
+    /** No event, because this form has left the page by then, and Vue drops the events of such a part. */
+    solved?: () => void;
+}>();
 const typed = ref('');
 const wrong = ref('');
 const other = ref('');
@@ -31,7 +34,7 @@ async function go() {
         busy.value = true;
         try {
             await solve(Number(number));
-            emit('solved');
+            props.solved?.();
             return;
         } catch (e) {
             const { code } = refusalOf(e);

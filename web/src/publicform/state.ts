@@ -292,6 +292,12 @@ export async function leave(): Promise<void> {
     await look();
 }
 
+/** An empty form at once, unless there is something to read or to solve first. */
+export async function another(): Promise<void> {
+    await leave();
+    if (page.stage === 'door' && !page.drafts.length && (page.pass || !page.opening!.sum)) await begin();
+}
+
 /** Solves a sum. Gives the next one when the answer was wrong. */
 export async function solve(answer: number): Promise<void> {
     const waiting = outbox.view.sum;

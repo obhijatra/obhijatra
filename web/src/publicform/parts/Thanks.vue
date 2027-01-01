@@ -7,7 +7,7 @@ import Button from '@/ui/Button.vue';
 import Icon from '@/ui/Icon.vue';
 import { iconAdd, iconCheckCircle, iconCloudSync, iconError } from '@/ui/icons/icons';
 import ProgressBar from '@/ui/ProgressBar.vue';
-import { outbox, page, leave } from '../state';
+import { another, outbox, page } from '../state';
 import { w, whyText } from '../words';
 import FollowLink from './FollowLink.vue';
 import SumForm from './SumForm.vue';
@@ -55,7 +55,7 @@ const icon = computed(() =>
         <SumForm v-if="sum" class="f-thanks-sum" :sum="sum" />
         <div class="f-thanks-actions">
             <FollowLink v-if="sent && opening.follow" :to="opening.follow" />
-            <Button v-if="opening.mode === 'open'" :icon="iconAdd" @click="leave">{{ w('another') }}</Button>
+            <Button v-if="opening.mode === 'open'" :icon="iconAdd" @click="another">{{ w('another') }}</Button>
         </div>
     </div>
 </template>

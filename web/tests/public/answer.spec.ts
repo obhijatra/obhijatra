@@ -29,7 +29,6 @@ test('somebody without an account answers a form, and then another one', async (
     await expect(on).toHaveAttribute('rel', /noreferrer/);
 
     await page.getByRole('button', { name: 'Fill in another one' }).click();
-    await start(page);
     await answer(page, 'Karim Uddin', '85');
     await send(page);
     await expect(page.getByText('Your answers have arrived.')).toBeVisible();
@@ -202,7 +201,6 @@ test('a sum keeps simple programs out, in the digits of either language', async 
     await expect(label).toHaveValue('');
     await label.fill(await sum());
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'শুরু করুন' }).click();
     // The form speaks the language of the address too.
     await expect(page.getByLabel('নলকূপটি কার?')).toBeVisible();
 });

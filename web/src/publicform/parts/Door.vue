@@ -44,7 +44,7 @@ const solved = () => !page.drafts.length && go();
         </div>
         <Banner v-if="page.offline" tone="info">{{ w('offline_copy') }}</Banner>
         <Banner v-if="page.problem" tone="error">{{ whyText(page.problem.code) }}</Banner>
-        <SumForm v-if="needsSum" :sum="opening.sum!" @solved="solved" />
+        <SumForm v-if="needsSum" :sum="opening.sum!" :solved="solved" />
         <template v-else>
             <section v-if="page.drafts.length" class="ui-stack">
                 <h2 class="ui-title">{{ w('drafts_title') }}</h2>
