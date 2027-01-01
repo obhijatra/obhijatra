@@ -18,8 +18,10 @@ export interface SessionContext {
     /** What is going on, always up to date. */
     readonly room: Room;
     readonly session: LiveSession;
-    /** Whether the signed-in person may run it, and not only read it. */
+    /** Whether the signed-in person may lead it, and not only read it. */
     readonly may: boolean;
+    /** Whether they may also change what it is made of: its polls and its settings. */
+    readonly makes: boolean;
     /** The time by the server's clock. */
     now(): number;
     /** What the server is doing for this page at the moment: the `do` of a move and its poll, or empty. */

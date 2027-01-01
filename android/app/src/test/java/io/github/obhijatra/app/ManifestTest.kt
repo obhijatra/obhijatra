@@ -10,6 +10,9 @@ import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,13 +51,12 @@ class ManifestTest {
             listOfNotNull(facts.activities, facts.services, facts.receivers, facts.providers)
                 .flatMap { it.asList() }
         val open = parts.filter { it.exported }.map { it.name }.toSet()
-        // Only Android itself may call the second. Tests have an empty window that no real app has.
-        val always = setOf(
+        // Only Android itself may call the second.
+        val expected = setOf(
             MainActivity::class.java.name,
             "androidx.work.impl.background.systemjob.SystemJobService"
         )
-        val inTests = "androidx.activity.ComponentActivity"
-        assertEquals(if (BuildConfig.DEBUG) always + inTests else always, open)
+        assertEquals(expected, open)
         val jobs = facts.services!!.single { it.name.endsWith("SystemJobService") }
         assertEquals("android.permission.BIND_JOB_SERVICE", jobs.permission)
     }
@@ -78,21 +80,57 @@ class ManifestTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, window.screenOrientation)
     }
 
+    /** The build demands only that the manifest names these two files, not what is in them. */
     @Test
     fun nothingGoesWithoutEncryptionButToThisPhoneItselfInTestBuilds() {
-        val rules = app.resources.getXml(R.xml.network_security_config)
-        val said = buildList {
-            while (rules.next() != XmlPullParser.END_DOCUMENT) {
-                if (rules.eventType == XmlPullParser.TEXT) add(rules.text)
-                if (rules.eventType != XmlPullParser.START_TAG) continue
-                for (i in 0 until rules.attributeCount) {
-                    add("${rules.name} ${rules.getAttributeName(i)}=${rules.getAttributeValue(i)}")
-                }
-            }
-        }
         val always = listOf("base-config cleartextTrafficPermitted=false", "certificates src=system")
         val inTests =
             listOf("domain-config cleartextTrafficPermitted=true", "domain includeSubdomains=false", "localhost")
-        assertEquals(if (BuildConfig.DEBUG) always + inTests else always, said)
+        assertEquals(if (BuildConfig.DEBUG) always + inTests else always, saidIn(R.xml.network_security_config))
+    }
+
+    @Test
+    fun nothingGoesIntoABackupOrToANewPhone() {
+        val own = listOf("root", "file", "database", "sharedpref")
+        val excluded = (own + "external" + own.map { "device_$it" }).map { "exclude domain=$it" }
+        val all = excluded.map { "$it path=." }
+        val ios = "cross-platform-transfer platform=ios"
+        assertEquals(all + all + ios + all, saidIn(R.xml.data_extraction_rules))
+    }
+
+    /**
+     * Others in a folder such as xml-bn or xml-v37, or under another name through a folder such as values-bn, ours or a
+     * library's, would count on some phones. Android's table of resources has a part for every such kind of phone.
+     */
+    @Test
+    fun theseFilesAreTheSameOnEveryPhone() {
+        val bytes = ZipFile(app.packageResourcePath).use { zip ->
+            zip.getInputStream(zip.getEntry("resources.arsc")).readBytes()
+        }
+        val table = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val xml = R.xml.network_security_config shr 16 and 0xff
+        var parts = 0
+        // The header of the table; then packages (0x0200), which hold, among others, one part (0x0201) for each type of
+        // resource and kind of phone.
+        var at = 12
+        while (at < table.limit()) {
+            val kind = table.getShort(at).toInt()
+            if (kind == 0x0201 && table.get(at + 8).toInt() == xml) parts++
+            // Into a package, but past everything else.
+            at += if (kind == 0x0200) table.getShort(at + 2).toInt() else table.getInt(at + 4)
+        }
+        assertEquals("kinds of phones with their own res/xml", 1, parts)
+    }
+
+    /** Every element with its attributes, one after the other, and every text. */
+    private fun saidIn(file: Int): List<String> = buildList {
+        val xml = app.resources.getXml(file)
+        while (xml.next() != XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType == XmlPullParser.TEXT) add(xml.text)
+            if (xml.eventType != XmlPullParser.START_TAG) continue
+            val attributes =
+                (0 until xml.attributeCount).map { "${xml.getAttributeName(it)}=${xml.getAttributeValue(it)}" }
+            if (attributes.isNotEmpty()) add("${xml.name} ${attributes.joinToString(" ")}")
+        }
     }
 }

@@ -24,7 +24,8 @@ import TabHeader from '../../parts/TabHeader.vue';
 import { t } from '../../words';
 import LinksField from './LinksField.vue';
 import { useSession } from './session';
-import { emptySettings, nameChoices, NAMELESS_LEAST } from './settings';
+import NamesField from './NamesField.vue';
+import { emptySettings, NAMELESS_LEAST } from './settings';
 import WhenField from './WhenField.vue';
 import { h } from './words';
 
@@ -81,7 +82,7 @@ useUnsaved(() => whole.dirty);
 
 const form = useSubmit(
     (field) =>
-        /^(name|place|code|passcode|opens_at|closes_at|blocked|links(\.\d+\.(text|url))?)$/.test(field),
+        /^(name|names|place|code|passcode|opens_at|closes_at|blocked|links(\.\d+\.(text|url))?)$/.test(field),
     async () => {
         await whole.save();
         session.look();
@@ -194,7 +195,11 @@ const numbers = (all: number[], now: number, text: (n: number) => string) =>
                 />
             </PageSection>
             <PageSection :heading="h('names')" :text="h('names_text')">
-                <RadioGroup v-model="draft.names" hide-label :label="h('names')" :options="nameChoices()" />
+                <NamesField
+                    v-model="draft.names"
+                    :now="session.session.names"
+                    :error="form.errors['names']"
+                />
                 <Select
                     v-model="draft.min_shown"
                     width="m"

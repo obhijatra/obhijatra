@@ -68,6 +68,9 @@ type MeSite struct {
 	Fingerprint string   `json:"fingerprint"`
 	Version     string   `json:"version"`
 	Languages   []string `json:"languages"`
+	// LiveNames is what a new live session starts with; with LiveNamesFixed its hosts cannot choose otherwise.
+	LiveNames      string `json:"live_names"`
+	LiveNamesFixed bool   `json:"live_names_fixed"`
 	// Spelled is site.Site.Spelled.
 	Spelled bool `json:"spelled"`
 	// CertificatePage is where phones and computers get the certificate of a server in an office without internet,
@@ -305,7 +308,7 @@ func (a *API) me(r *Req) (Me, error) {
 		page = a.Office().Page
 	}
 	return Me{r.Account.ID, r.Account.Name, r.Account.Email, r.Account.Language, r.Account.TOTPConfirmed > 0, a.mustAddSecondStep(r), authz.Caps(r.Who, ""),
-		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), keys.Current.KID(), site.Version, st.Languages, a.Site.Spelled, page}}, nil
+		MeSite{a.Site.ID, st.Name, a.publicURL(r.Request), keys.Current.KID(), site.Version, st.Languages, st.LiveNames, st.LiveNamesFixed, a.Site.Spelled, page}}, nil
 }
 
 // mustAddSecondStep is true for a person whom the settings ask to use an authenticator app and who

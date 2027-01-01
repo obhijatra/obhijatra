@@ -8,7 +8,7 @@ import { Follower } from '@/polls/follow';
 import { plainCode } from '@/polls/room';
 import { w } from '@/polls/words';
 import { showSnack } from '@/ui/snackbar';
-import { forgetDrafts } from './here';
+import { forgetDrafts, JSON_TYPE } from './here';
 import { Mine, type Result } from './mine';
 import { sessionWith, Ticket, tidyTickets, type Event } from './ticket';
 import { whyNot } from './wording';
@@ -59,8 +59,6 @@ export interface Joined {
 export const joined = shallowRef<Joined | null>(null);
 /** The page of the session: polls or questions. */
 export const tab = ref<'polls' | 'questions'>('polls');
-
-const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 /** Whether it is worth trying the same again in a moment without asking the person. */
 const crowded = (e: unknown): boolean =>

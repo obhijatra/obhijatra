@@ -662,8 +662,8 @@ func (i *Installer) undo(ctx context.Context, s step, before []string, cause err
 	return fmt.Errorf("nothing was changed, and the server runs as before. The reason: %w", cause)
 }
 
-// signIn is what a database that was put back costs, even if nothing else is missing from it.
-const signIn = "Everyone has to sign in again, and links and device codes that were not used yet do not work any more."
+// signIn is what a database that was put back costs, even if nothing else is missing from it: see store.EndAccess.
+const signIn = "Everyone has to sign in again. Links and device codes that were not used yet do not work any more, and neither do links to results of live sessions."
 
 // twice tries again after a moment. It is for a way back, when something else has gone wrong already, and nobody is
 // there who would type the command once more.

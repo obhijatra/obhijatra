@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { defineConfig, devices } from '@playwright/test';
+import { firefoxUserPrefs } from './tests/firefox';
 
 // The website in a real browser, against the real server: npm run e2e
 //
@@ -10,9 +11,10 @@ import { defineConfig, devices } from '@playwright/test';
 //
 // tests/console/site.ts starts the server and offers signed-in people. Tests of other parts of the
 // website can use it too; put them in a folder of their own in tests/.
+
 const kinds = {
     chromium: devices['Desktop Chrome'],
-    firefox: devices['Desktop Firefox'],
+    firefox: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs } },
     webkit: devices['Desktop Safari'],
 };
 const browsers = (process.env.BROWSERS ?? 'chromium').split(',') as (keyof typeof kinds)[];

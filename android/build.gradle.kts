@@ -9,7 +9,9 @@ plugins {
     // Plain Kotlin modules (the form engine in android/engine) and Android's Lint for them.
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.android.lint) apply false
-    // The build's gates (android/build-logic): Google-free, one Bouncy Castle, the engine boundary
-    // and the JavaRosa pin, on every classpath of every project and build variant (CLAUDE.md).
+    // The build's gates (android/build-logic): Google-free, one Bouncy Castle, the engine boundary and the JavaRosa
+    // pin, on every classpath of every project and build variant; forbidden calls in the compiled code of every
+    // module; the merged manifest of every build variant of the app (CLAUDE.md). They use the Android Gradle Plugin
+    // that this file names, so the Android plugins above have to stay.
     id("obhijatra.gates")
 }

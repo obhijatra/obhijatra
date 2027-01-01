@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial
 
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import type {
     LiveContent,
     LiveDraft,
@@ -33,6 +34,12 @@ const settings = (some: Partial<LiveSettings>): LiveSettings => ({
     keep_days: 90,
     ...some,
 });
+
+/**
+ * After a step the screen takes no other one for a moment, so that pressing twice is one step. Other keys count again as
+ * soon as the server has answered, and the wall can show the change a moment before that.
+ */
+export const settled = (page: Page) => page.waitForTimeout(1_000);
 
 export const option = (text: string, more: { correct?: boolean } = {}) => ({
     id: randomUUID(),
@@ -125,11 +132,28 @@ export class Event {
     do(
         what: string,
         interaction = '',
-        more: { n?: number; alone?: boolean; text?: string; minutes?: number; part?: string } = {},
+        more: {
+            n?: number;
+            alone?: boolean;
+            text?: string;
+            minutes?: number;
+            part?: string;
+            to?: string;
+        } = {},
     ) {
         return this.host.call('POST /api/v1/live/{session}/control', {
             path: { session: this.id },
-            body: { do: what, interaction, part: '', n: 0, alone: true, text: '', minutes: 0, ...more },
+            body: {
+                do: what,
+                interaction,
+                part: '',
+                to: '',
+                n: 0,
+                alone: true,
+                text: '',
+                minutes: 0,
+                ...more,
+            },
         });
     }
 

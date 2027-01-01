@@ -26,7 +26,7 @@ Everything a participant or a screen sends or sees goes over `/live/v1`. Hosts u
 | `opens_at`, `closes_at` | Optional, at most ten years ahead. An open session is `soon` before the first and `ended` from the second on; a draft stays one until a host opens it. `closes_at` cannot be set to a time that has passed, since `keep_days` count from there |
 | `code` | 6 digits made by the server, or 3 to 32 characters `a-z 0-9 -` chosen by the host. No two sessions that have not ended have the same. Capitals and spaces do not matter when joining |
 | `passcode` | Optional, 6 to 64 characters |
-| `names` | `off`: nobody can give a name. `optional`: without a name, unless the person gives one. `asked`: the page asks first, the person can skip it. `needed`: nobody joins without a name. A host who changes it to `off` deletes all names that are there |
+| `names` | `off`: nobody can give a name. `optional`: without a name, unless the person gives one. `asked`: the page asks first, the person can skip it. `needed`: nobody joins without a name. A host who changes it to `off` deletes all names that are there. The settings of the server say what a new session starts with (`live_names`) and whether hosts can choose otherwise (`live_names_fixed`); if not, another value is refused with `live_names_fixed`, except the one that a session has already |
 | `min_shown` | Participants and the screen see results only when this many people have answered: 1 to 50. 1; with `names` `off` it is 5 unless the host chooses otherwise. It does not hold back `questions`: those are there to be read |
 | `language` | Language of the page before the participant chooses: `en`, `bn` |
 | `theme` | Colours of the screen: `light`, `dark`, `light-hc`, `dark-hc` (schemes of `design-tokens/`) |
@@ -61,20 +61,22 @@ Several interactions can be live at once. `focus` of the session names the one o
 | `kind` | `content` |
 |---|---|
 | `choice` | `options` (2 to 100: `id`, `text` up to 200 characters, `picture`, `correct`), `min` and `max` choices, `other` (own words as well), `shuffle` (another order for each participant), `order` (`given`, `votes`), `figures` (`percent`, `count`) |
-| `words` | Word cloud. `length` 1 to 50 characters for an entry (25), `entries` 1 to 10 for a participant (3) |
-| `text` | `length` up to 2,000 (300), `entries` 1 to 20 (1), `moderated`, `reactions`, `show_names`, `sort` (`new`, `liked`) |
+| `words` | Word cloud. `length` 1 to 50 characters for an entry (25), `entries` 1 to 10 for a participant (3), `similar` (nearly equal words count as one, see below) |
+| `text` | `length` up to 2,000 (300), `entries` 1 to 20 (1), `moderated`, `reactions`, `show_names`, `sort` (`new`) |
 | `rating` | `steps` 2 to 10, `look` (`stars`, `faces` with at most 5 steps, `numbers`), `low` and `high` (what the two ends mean, up to 60 characters) |
 | `ranking` | `options` as in `choice`, without `correct`; `rank` (how many are to be ranked, all by default), `shuffle` |
 | `quiz` | `parts` (1 to 100, each with `id`, `title`, `picture`, `options` with at least one `correct`, and `seconds` 5 to 300, 20 by default), `speed`, `board` (`end`, `each`, `off`) |
 | `survey` | `intro` (up to 1,000 characters), `parts` (1 to 50, each with `id`, `kind` `choice`, `words`, `text`, `rating` or `ranking`, `title`, `picture`, `needed`, and the fields of that kind; a `text` there has only `length`) |
 | `ideas` | `length` up to 1,000 (300), `entries` 1 to 50 (10), `moderated`, `reactions`, `show_names`, `sort`, `groups` (up to 20: `id`, `name` up to 60; hosts move ideas into them) |
-| `questions` | Questions of the audience, at most one in a session. `length` up to 1,000 (300), `moderated`, `down` (votes against), `replies` (`off`, `hosts`, `all`), `labels` (up to 20: `id`, `name` up to 40), `own_labels` (participants choose one), `asking` and `voting` (each can be closed by itself) |
+| `questions` | Questions of the audience, at most one in a session. `length` up to 1,000 (300), `moderated`, `down` (votes against), `replies` (`off`, `hosts`, `all`), `labels` (up to 20: `id`, `name` up to 40), `own_labels` (participants choose one), `asking` and `voting` (each can be closed by itself), `sort` (`liked`) |
 
 A `choice` whose correct options are known to hosts has `step.revealed` once a host shows them. That also locks it: nobody answers with the solution before their eyes.
 
+`sort` is the order in which the screen shows entries: `new`, `old`, `liked`, or `star`, with which it shows only those that a host has marked with a star, the newest first. A phone begins with `liked` for `questions` and where `sort` says so, otherwise with `new`, and lets the person choose. Every kind but `quiz` and `questions` can have `picture_first`: when it starts, the screen shows its picture alone (`step.large`) until a host goes on; phones show all of it at once. They can also have `stays`: it then stays open when the next one starts, for example a survey that people fill in whenever they like; `questions` always stay.
+
 In `content` a field that is off, empty or 0 is left out.
 
-Once an interaction has started, `results`, `asking` and `voting` change only by a step of `control` (section 7), and saving its wording leaves them as they are. They are not part of its `revision` either: a host who writes is not in the way of one who leads.
+Once an interaction has started, `results`, `asking`, `voting` and `sort` change only by a step of `control` (section 7), and saving its wording leaves them as they are. They are not part of its `revision` either: a host who writes is not in the way of one who leads.
 
 An interaction that has answers can still get other wording. Its options and parts can then not be removed, change kind or change what is `correct`, and no new option can be `correct`, until a host clears the answers.
 
@@ -104,7 +106,9 @@ The first answer to a question counts; it cannot be changed. An answer that arri
 
 Numbers with a fraction are rounded to two places. While `results` is `hidden`, participants get no `totals` and a screen only `people`. When fewer than `min_shown` have answered, both get only `people` and `"few":true`, which says that this is why. Hosts get everything, also `changed` where people may answer a `choice` in their own words, `left_out` (words; `"blocked":true` for those that the settings of the session leave out), `waiting` and `dismissed` (items), and for a quiz `parts` with every question that was asked. For a `quiz` only the phase and `min_shown` count, and `board` is not held back by `min_shown`.
 
-**Words** are joined without regard to capitals, spaces at the ends or in a row, punctuation at the ends, and signs that nobody sees, such as those that only say how letters are to be joined; letters are compared in Unicode NFC. Accents and the vowel signs of Bangla are part of the word: with another one it is another word. The spelling that most people used is shown; of two with as many, the one that comes first in the order of their code points. One participant counts once for a word.
+**Words** are joined without regard to capitals, spaces at the ends or in a row, punctuation at the ends, and signs that nobody sees, such as those that only say how letters are to be joined or that a sign is to be drawn in colour; letters are compared in Unicode NFC. Accents and the vowel signs of Bangla are part of the word: with another one it is another word. The spelling that most people used is shown; of two with as many, the one that comes first in the order of their code points. One participant counts once for a word. An emoji is a word like any other.
+
+With `similar`, accents on Latin letters do not matter either, nor do small words in front (in English a, an, the, and, or, to; in Bangla ও, এবং, আর, বা), and an entry of nothing but these small words is left out until a host puts it back. What a host takes out while `similar` is on is out with everything that is nearly equal to it, also what somebody writes later, and also after `similar` is switched off, until a host puts it back. What was taken out before takes along what counts as one with it, but only while `similar` is on. An entry with a blocked word joins no other, so that it neither shows with them nor takes them along.
 
 ## 4. Texts that hosts look at first
 
@@ -140,11 +144,11 @@ The token is sent as `Authorization: Live <token>`. It opens nothing but this se
  "session":{"id":"…","name":"…","place":"…","state":"open","code":"482913","passcode":false,"names":"optional","min_shown":1,"language":"bn","theme":"light","focus":"…","links":[],"opens_at":0,"closes_at":0,"ended_at":0,"keep_days":90,"cleared_at":0,"spelled":false},
  "interactions":[{"id":"…","kind":"choice","title":"…","state":"live","results":"shown","position":1,"content":{…},"totals":{…}}],
  "notice":{"text":"…","until":0},
- "counts":{"joined":41,"here":38},
+ "counts":{"joined":41,"here":38,"writing":{"<interaction>":3}},
  "me":{…}}
 ```
 
-`counts` is for screens and hosts, `me` for participants only. `me` holds what this participant did:
+`counts` is for screens and hosts, `me` for participants only. `writing` says how many people are writing an entry at the moment, for the interactions where somebody is. `me` holds what this participant did:
 
 ```json
 {"name":"…",
@@ -163,7 +167,7 @@ What a host changes is sent at once. Totals and counts change at most once a sec
 
 **Without a stream.** Where a network does not pass it on (nothing within 5 seconds after connecting), the page asks `GET …/changes?after=<rev>` every 3 seconds, with 20 % random spread, and gets the same object, or `204`.
 
-**Lists.** `GET …/items/{interaction}?sort=new|liked|old&group=…&cursor=…` lists 50 items at a time (`group` is a group of ideas or a topic of questions; hosts can also ask for `state=waiting` or `dismissed` and for `star=1`), those with `state` `shown`, then the `answered` ones:
+**Lists.** `GET …/items/{interaction}?sort=new|liked|old&group=…&cursor=…` lists 50 items at a time (`group` is a group of ideas or a topic of questions; hosts can also ask for `state=waiting` or `dismissed` and for `star=1`; a screen for `sort=star` while that is the `sort` of the interaction), those with `state` `shown`, then the `answered` ones:
 
 ```json
 {"changed":812,"items":[{"id":"…","text":"…","name":"…","at":…,"up":4,"down":0,"reactions":{"heart":2},"label":"…","group":"…","state":"shown","replies":[{"id":"…","from":"host","name":"","text":"…","at":…}]}],"next":"…"}
@@ -173,7 +177,13 @@ What a host changes is sent at once. Totals and counts change at most once a sec
 
 A question that a host points at is in the interaction itself, as `step.item`, an item like those in the lists.
 
+**Who is writing.** While somebody writes an entry, the page of a participant sends `POST …/writing` `{"interaction":"…"}` every 4 seconds, and `204` comes back. The server counts the person for 6 seconds, or until the entry arrives, and stores nothing about it. If a request is lost, the page does not repeat it.
+
 `GET /live/v1/pictures/{picture}` gives a picture without a token: its ID is random, and only who can see the interaction knows it.
+
+**Results for people who were not there.** A host makes a link that ends after 1 to 90 days, or as soon as a host ends it. What stands after `/live/results/#` is `<session>.<token>`, as for a screen, and the server keeps only a MAC of the token. `GET /live/v1/s/{session}/results` with `Authorization: Live <token>` answers `{"name":"…","place":"…","language":"bn","min_shown":5,"opens_at":0,"ended_at":0,"joined":41,"ends_at":0,"polls":[…]}`, or `404` when the link has ended or never was one. Such a token opens nothing else. `polls` has the interactions that the host has chosen, or all, but only those that somebody has answered and that nobody can answer any more. Each is as in section 3 with its `totals`, also when `results` is `hidden`, since the host has decided it; `min_shown` counts here too. A quiz has the questions whose answer was shown, and no table of the best. `text`, `ideas` and `questions` have `items`, at most 200, the best liked first, and `more` when there are others: what everybody in the session could read, with the replies to all, without names and times. Texts and words in a survey and own words beside options are not among them; there is only how many wrote one. After single answers were deleted the totals stay.
+
+**Trying out a network.** Before an event, the page at `/live/check/` finds out whether the network of a hall is good enough. `GET /live/v1/check` answers `204` at once; the page measures how long that takes, there and back. `GET /live/v1/check/updates` is a stream like the one above with five empty events, 0.4 seconds apart, and then ends; when they arrive together, something in the network collects them. Neither needs a session, and neither saves anything.
 
 ## 6. Sending
 
@@ -217,7 +227,7 @@ A page tells people honestly where an answer is: "sending", "sent", or "waiting 
 
 ## 7. Host
 
-Every route needs `live.host` in the project; reading alone needs `live.results`. Everything a host changes goes into the audit log, without answers.
+Three rights in the project say what somebody may do. `live.host` makes sessions, changes and deletes them. `live.lead`, which a host has too, is for those who help in the room: `control`, `items`, their `reply`, `words` and `screen`. `live.results` reads. Everything that is changed goes into the audit log, without answers.
 
 | Route below `/api/v1` | For |
 |---|---|
@@ -233,25 +243,30 @@ Every route needs `live.host` in the project; reading alone needs `live.results`
 | `POST live/{session}/items/{item}/reply` | `{"text":"…","private":false}`. Only the author sees a private reply |
 | `POST live/{session}/words` | Takes a word out of a word cloud, or puts it back |
 | `POST live/{session}/screen` | Makes a link for the screen |
+| `GET`, `POST live/{session}/shares`, `DELETE live/{session}/shares/{share}` | Links to results (section 5): `{"polls":["…"],"days":7}` → `{"share":{…},"secret":"<session>.<token>"}`; no `polls` means all of them, now and later. `secret` is not shown again. At most 20 at a time |
 | `GET live/{session}/state`, `/updates`, `/changes`, `/interactions/{interaction}/items` | As in section 5, with drafts, hidden results and everything that waits |
+| `GET live/{session}/figures` | The session in numbers: `joined`, `active` (who has given anything), `answers`, `entries`, `questions`, `replies`, `votes`, `reactions`. They stay when single answers are deleted |
+| `GET live/figures` | The same for every session as a file, with `?format=csv` or `xlsx`: of all projects in which the person may see results, or of the one in `project`. Numbers only |
 | `GET live/{session}/export/{what}` | `polls`, `answers`, `entries`, `quiz`, `people`, each with `?format=csv` or `xlsx`; `all` is one workbook. What somebody with a name wrote without it is in `entries` without a participant, and not in the count of `people` |
 
 | `do` of `control` | Effect |
 |---|---|
 | `open`, `end` | The session. `end` locks what is live. `open` also opens a session that is `soon` now, and one that has ended again, until its answers are deleted; it gets a new code if another session has its own by now |
 | `notice` | Shows `text` to everybody for `minutes`; an empty text takes it away |
-| `start` | The interaction is `live` and on the screen. With `alone` the others that are live or locked are closed, except `questions`. A quiz begins with `wait` |
+| `start` | The interaction is `live` and on the screen. With `alone` the others that are live or locked are closed, except `questions` and those that have `stays`. A quiz begins with `wait` |
 | `lock`, `unlock`, `close` | Its `state` |
 | `show`, `hide` | Its `results` |
 | `take_questions`, `stop_questions`, `take_votes`, `stop_votes` | `asking` and `voting` of the `questions` |
+| `sort` with `to` | `sort` of `text`, `ideas` or `questions` |
 | `reveal`, `conceal` | The correct options of a `choice` |
 | `focus` | Puts it on the screen; one that is closed is shown again, locked. Without `interaction` the screen shows how to join |
 | `ask` with `n`, `stop`, `answer`, `board`, `final` | The course of a quiz. `answer` waits until 2 seconds after the end of the question. `final` is not possible while a question is on |
 | `part` with `part` | Which part of a survey the screen shows |
+| `enlarge`, `reduce` | Shows the picture alone on the screen, or beside the rest again (`step.large`). Results, right options and other questions end it as well |
 
 `do` of `items` is `show`, `dismiss`, `answered`, `highlight`, `lower` (ends it), `star`, `unstar`, `label` and `group` (with `to`), `edit` (with `text`, one item), `delete`, `unname` (takes the name of the author away, everywhere in the session; only for an item with a name beside it). `highlight`, `edit` and `unname` take one item.
 
-The **screen** is `/live/screen/#<session>.<token>`. Its token is valid until a day after the session has ended, and cannot be taken back before. It shows what the audience may see, the code and the QR code. In a browser in which a host is signed in, the page also takes keys: space goes on, arrows go to the next and the one before, `L` locks and unlocks, `R` shows and hides results, `J` shows how to join, `F` fills the screen, `+` and `−` change the size. It never does so inside another website.
+The **screen** is `/live/screen/#<session>.<token>`. Its token is valid until a day after the session has ended, and cannot be taken back before. It shows what the audience may see, the code and the QR code. In a browser in which a host is signed in, the page also takes keys: space goes on, arrows go to the next and the one before, `L` locks and unlocks, `R` shows and hides results, `J` shows how to join, `P` shows the picture alone or beside the rest, `F` fills the screen, `+` and `−` change the size. It never does so inside another website.
 
 ## 8. Without internet
 

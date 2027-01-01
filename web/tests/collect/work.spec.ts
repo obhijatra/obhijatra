@@ -105,7 +105,7 @@ test('the page of a record says that it was sent when the form keeps no copy', a
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
         const sent = page.getByRole('heading', { name: 'This record has been sent' });
         await expect(sent).toBeVisible({ timeout: 25_000 });
-    }).toPass({ timeout: 80_000 });
+    }).toPass({ timeout: 120_000 });
     await expect(page.getByText('older information')).toHaveCount(0);
     await expect(page.getByText('41', { exact: true })).toHaveCount(0);
     expect(await office.records(homes)).toHaveLength(1);

@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import type { LiveWord } from '@/lib/api/types.gen';
 import { formatNumber } from '@/lib/i18n/format';
 import { w } from '../words';
+import { inCloud } from './cloud';
 
 // The words that people wrote, the more often the larger. The list goes from the most frequent to the
 // rarest, which is how a screen reader reads it; on screen the largest stand in the middle.
@@ -17,20 +18,12 @@ const props = defineProps<{
 }>();
 defineEmits<{ press: [word: LiveWord] }>();
 
-const shown = computed(() => {
-    const words = props.words.slice(0, props.most ?? 60);
-    const [top, least] = [words[0]?.n ?? 1, words.at(-1)?.n ?? 1];
-    return words.map((x, i) => {
-        // By the area of the letters, so by the root; all the same size when all are as frequent.
-        const weight =
-            top === least ? 0.35 : (Math.sqrt(x.n) - Math.sqrt(least)) / (Math.sqrt(top) - Math.sqrt(least));
-        return {
-            ...x,
-            tier: weight > 0.66 ? 'top' : weight > 0.2 ? 'mid' : 'low',
-            style: { fontSize: `${(1 + weight * 2).toFixed(2)}em`, order: i % 2 ? i : -i },
-        };
-    });
-});
+const shown = computed(() =>
+    inCloud(props.words, props.most ?? 60).map((x) => ({
+        ...x,
+        style: { fontSize: `${x.size.toFixed(2)}em`, order: x.order },
+    })),
+);
 </script>
 
 <template>

@@ -351,6 +351,11 @@ func (w *everything) liveExamples(me store.Account, p string) {
 	at, i = asked()
 	add("POST", "/items/{item}/reply", at+"/items/"+i+"/reply", LiveReplyIn{Text: "At noon."})
 	add("POST", "/screen", session()+"/screen", nil)
+	add("POST", "/shares", session()+"/shares", live.NewShare{Days: 7})
+	at = session()
+	var made LiveShareMade
+	b.ok("POST", at+"/shares", live.NewShare{Days: 7}, &made)
+	add("DELETE", "/shares/{share}", at+"/shares/"+made.Share.ID, nil)
 }
 
 // inOrder returns the routes of the examples, signing out last.

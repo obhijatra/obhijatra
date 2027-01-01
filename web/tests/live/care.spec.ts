@@ -114,15 +114,25 @@ test('too many wrong passcodes on one network: the page says so and takes the ri
     }, e.id);
     expect(last).toBe('passcode_tries');
     await page.getByLabel('Passcode').fill('mango tree');
-    // The address gets one more try each second, so somebody guesses at the very moment before.
+    // The address gets one more try each second. Somebody else on it uses up those that came back, takes the next one
+    // at the moment it comes, and goes on until the real request has its answer.
     await page.route(
         '**/join',
         async (route) => {
-            const data = { key: randomUUID(), name: '', passcode: 'no' };
-            await Promise.all(
-                Array.from({ length: 5 }, () => page.request.post(route.request().url(), { data })),
-            );
-            await route.continue();
+            const guess = async () => {
+                const data = { key: randomUUID(), name: '', passcode: 'no' };
+                const res = await page.request.post(route.request().url(), { data });
+                return ((await res.json()) as { code: string }).code;
+            };
+            while ((await guess()) !== 'passcode_tries');
+            while ((await guess()) !== 'passcode_wrong') await page.waitForTimeout(20);
+            let answered = false;
+            const others = (async () => {
+                while (!answered) await guess();
+            })();
+            const response = await route.fetch().finally(() => (answered = true));
+            await others;
+            await route.fulfill({ response });
         },
         { times: 1 },
     );
@@ -265,6 +275,8 @@ test('a reply only for the person who asked, votes that are stopped, and a name 
     const vote = other.getByRole('button', { name: /^Vote for this/ });
     await vote.click();
     await expect(other.getByRole('button', { name: 'Vote for this, 1 vote' })).toBeVisible();
+    // The phone counts it at once; votes are stopped when the server has it as well.
+    await expect.poll(async () => (await e.items(ask, 'shown'))[0]!.up).toBe(1);
     await page.getByRole('switch', { name: 'Votes' }).click();
     await expect(vote).toBeDisabled();
     const [guest] = await e.guests(1);
