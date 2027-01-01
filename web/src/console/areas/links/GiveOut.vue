@@ -11,13 +11,14 @@ import { iconAdd, iconClose, iconDownload, iconOpenInNew } from '@/ui/icons/icon
 import QrCode from '@/ui/QrCode.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Select from '@/ui/Select.vue';
-import { codeFor } from '@/ui/use/qr';
+import { qrShape } from '@/ui/qr';
 import PageSection from '../../parts/PageSection.vue';
 import { person } from '../../session';
+import { qrPicture } from '../../drawing';
+import { fileName, saveAs } from '../../save';
 import { questionAt, questionsOnce } from '../forms/schema';
 import FirstAnswer from './FirstAnswer.vue';
 import { withAnswers } from './link';
-import { saveCode } from './picture';
 import { l } from './words';
 
 // How people get the link: its address, a code to scan, and a piece of a website. Answers that are known already can
@@ -34,7 +35,7 @@ const url = computed(() =>
         language.value,
     ),
 );
-const fits = computed(() => codeFor(url.value) !== null);
+const fits = computed(() => qrShape(url.value) !== null);
 const schema = computed(() => props.version?.schema ?? null);
 const quoted = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -52,6 +53,7 @@ const questions = computed(() =>
 );
 const left = (own: string) =>
     questions.value.filter((q) => q.value === own || !known.value.some((k) => k.path === q.value));
+const saveCode = async () => saveAs(await qrPicture(url.value), fileName(props.link.name, 'png'));
 let rows = 0;
 const add = () => known.value.push({ id: ++rows, path: left('')[0]!.value, value: '' });
 </script>
@@ -66,9 +68,7 @@ const add = () => known.value.push({ id: ++rows, path: left('')[0]!.value, value
                     <Button :icon="iconOpenInNew" :href="url" target="_blank" rel="noopener">{{
                         l('open')
                     }}</Button>
-                    <Button v-if="fits" :icon="iconDownload" @click="saveCode(url, link.name)">{{
-                        l('code_save')
-                    }}</Button>
+                    <Button v-if="fits" :icon="iconDownload" @click="saveCode">{{ l('code_save') }}</Button>
                 </div>
                 <p v-if="!fits">{{ l('code_long') }}</p>
                 <p v-if="page" class="ui-caption ui-muted">{{ l('certificate', { address: page }) }}</p>

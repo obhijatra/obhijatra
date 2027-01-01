@@ -141,7 +141,8 @@ type Restored struct {
 //   - codes and links that were not used at the time of the backup are cancelled, since they may have been
 //     used later, and everyone has to sign in again;
 //   - webhooks stop: one may have been deleted or changed since, or this may be a copy that somebody only tries.
-//     What they have to say waits until a person lets them go on.
+//     What they have to say waits until a person lets them go on;
+//   - links to results of live sessions end, since a host may have ended them later.
 //
 // Who was switched off or lost a role since the backup, and which device was cut off, nobody knows any
 // more. The operator has to go through that.

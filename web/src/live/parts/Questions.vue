@@ -11,9 +11,10 @@ import Select from '@/ui/Select.vue';
 import TextArea from '@/ui/TextArea.vue';
 import { iconForum } from '@/ui/icons/icons';
 import { useEntries } from '@/polls/entries';
+import { similar } from '@/polls/similar';
 import { letters } from '@/polls/value';
 import { theirs, w } from '@/polls/words';
-import { besides, itemsOf, toMistake, useDraft, useHere } from '../here';
+import { besides, itemsOf, toMistake, useDraft, useHere, useWriting } from '../here';
 import { randomId } from '@/lib/uuid';
 import EntryLine from './EntryLine.vue';
 
@@ -35,6 +36,7 @@ const sort = ref('liked');
 const chosen = ref('');
 const topic = computed(() => (label(chosen.value) === undefined ? '' : chosen.value));
 watch(draft, () => (wrong.value = undefined), { deep: true });
+useWriting(ticket, props.poll.id, () => draft.value.text);
 
 const own = computed(() => mine.items(props.poll.id));
 /** One's own that the list below does not have, although they are about the topic that is chosen. */
@@ -55,6 +57,13 @@ const list = useEntries(itemsOf(ticket, props.poll.id), {
 const listed = computed(() => new Set(list.items.map((i) => i.id)));
 const shown = computed(() =>
     list.items.filter((i) => !mine.isRemoved(i.id!) && !apart.value.some((o) => o.id === i.id)),
+);
+/** Questions of others that ask much the same as the one that is being written: a vote for one says more. */
+const alike = computed(() =>
+    similar(
+        draft.value.text,
+        list.items.filter((i) => i.state !== 'answered' && !own.value.some((o) => o.id === i.id)),
+    ),
 );
 
 function ask() {
@@ -88,6 +97,19 @@ function ask() {
                 :rows="2"
                 :error="wrong"
             />
+            <section v-if="alike.length" class="ui-stack-s" :aria-label="w('alike')">
+                <p class="ui-label" role="status">{{ w('alike') }}</p>
+                <ul class="p-entries">
+                    <EntryLine
+                        v-for="i in alike"
+                        :key="i.id!"
+                        :item="i"
+                        :label="label(i.label)"
+                        :limit="limit"
+                        :votes="{ down: false, open: !!c.voting }"
+                    />
+                </ul>
+            </section>
             <Select
                 v-if="c.own_labels && labels.length"
                 v-model="draft.label"

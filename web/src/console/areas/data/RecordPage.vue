@@ -28,7 +28,7 @@ import Switch from '@/ui/Switch.vue';
 import { useAsync } from '@/ui/use/async';
 import NotFound from '../../frame/NotFound.vue';
 import { useProject } from '../../project';
-import { saveAs } from '../../save';
+import { fileName, saveAs } from '../../save';
 import { useTitle } from '../../title';
 import AnswerGroup from './AnswerGroup.vue';
 import { type Data, isEmpty, answersTo } from './answers';
@@ -42,7 +42,7 @@ import RecordHistory from './RecordHistory.vue';
 import RecordReview from './RecordReview.vue';
 import { fileAddress } from './records';
 import { filesOf, firstAnswers, type ShownRecord, shownKey } from './shown';
-import { fileName, recordTitle } from './titles';
+import { recordTitle } from './titles';
 import { d } from './words';
 
 // One record: its answers in the order of the form, and beside them what people decided about it.

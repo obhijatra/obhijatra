@@ -46,6 +46,7 @@ const (
 	MessageSend  Cap = "message.send"
 	HooksManage  Cap = "hooks.manage"
 	LiveHost     Cap = "live.host"
+	LiveLead     Cap = "live.lead"
 	LiveResults  Cap = "live.results"
 	APIKeyCreate Cap = "apikey.create"
 )
@@ -99,7 +100,8 @@ var Catalogue = []Info{
 
 	{MessageSend, "project", "team", false, []Cap{TeamRead}},
 	{HooksManage, "project", "project", true, []Cap{ProjectRead}},
-	{LiveHost, "project", "live", false, []Cap{LiveResults}},
+	{LiveHost, "project", "live", false, []Cap{LiveLead}},
+	{LiveLead, "project", "live", false, []Cap{LiveResults}},
 	{LiveResults, "project", "live", true, []Cap{ProjectRead}},
 	{APIKeyCreate, "project", "project", true, []Cap{ProjectRead}},
 }
@@ -162,11 +164,12 @@ var Builtin = []Role{
 	{"project-creator", "site", "Project creator", "May start new projects and manages those.", []Cap{ProjectsCreate}},
 
 	{"project-manager", "project", "Project manager", "Runs the project: team, forms, data and devices.", everyProject()},
-	{"form-designer", "project", "Form designer", "Makes, tests and publishes forms. Sees no answers.", []Cap{ProjectRead, FormRead, FormEdit, FormPublish, SubmissionSummary, LiveHost, LiveResults}},
+	{"form-designer", "project", "Form designer", "Makes, tests and publishes forms. Sees no answers.", []Cap{ProjectRead, FormRead, FormEdit, FormPublish, SubmissionSummary, LiveHost, LiveLead, LiveResults}},
 	{"data-manager", "project", "Data manager", "Checks, corrects and exports data and manages lists.", []Cap{ProjectRead, TeamRead, FormRead, SubmissionCreate, SubmissionRead, SubmissionEdit, SubmissionReview, SubmissionDelete, SubmissionExport, SubmissionSummary, ListRead, ListEdit, ListManage}},
 	{"supervisor", "project", "Supervisor", "Looks after collectors: their devices, records and messages.", []Cap{ProjectRead, TeamRead, DevicesManage, MessageSend, FormRead, SubmissionCreate, SubmissionRead, SubmissionReview, SubmissionSummary, ListRead, ListEdit}},
 	{"analyst", "project", "Analyst", "Reads and exports data. Changes nothing.", []Cap{ProjectRead, FormRead, SubmissionRead, SubmissionExport, SubmissionSummary, ListRead, LiveResults}},
 	{"viewer", "project", "Summary viewer", "Sees totals and charts, never single records.", []Cap{ProjectRead, FormRead, SubmissionSummary}},
 	{"collector", "project", "Collector", "Fills in and sends forms.", []Cap{ProjectRead, SubmissionCreate}},
-	{"live-host", "project", "Live session host", "Runs polls, quizzes and audience questions.", []Cap{ProjectRead, LiveHost, LiveResults}},
+	{"live-host", "project", "Live session host", "Runs polls, quizzes and audience questions.", []Cap{ProjectRead, LiveHost, LiveLead, LiveResults}},
+	{"live-helper", "project", "Live session helper", "Leads live sessions and looks after the texts of the audience. Makes and deletes none.", []Cap{ProjectRead, LiveLead, LiveResults}},
 }

@@ -1,0 +1,23 @@
+{
+  "title": "Check the network",
+  "text": "This page tries out what a live session needs. Open it on a phone, in the room, on the network that people will use.",
+  "run": "Check now",
+  "again": "Check again",
+  "running": "Checking. This takes a few seconds.",
+  "all_good": "This network is good enough",
+  "all_slow": "It works, but with delays",
+  "all_bad": "This network is not good enough",
+  "all_good_text": "Answers and results travel without a noticeable delay.",
+  "all_slow_text": "People can take part. Give them a little more time for each question.",
+  "all_bad_text": "Try another Wi-Fi, or let people take part over mobile data.",
+  "answers": "Answers",
+  "answers_took": "There and back in {ms} milliseconds, the slowest in {most}.",
+  "answers_lost": "{n, plural, one {# of {of} tries got lost.} other {# of {of} tries got lost.}}",
+  "news": "Updates",
+  "news_live": "New polls and results appear at once.",
+  "news_late": "This network holds updates back. New polls and results appear a few seconds late.",
+  "secure": "Encryption",
+  "secure_yes": "The connection is encrypted.",
+  "secure_no": "The connection is not encrypted. Others on this network can read what people send.",
+  "crowd": "One phone cannot show how the network does with a full room. Try it with several phones at the same moment."
+}

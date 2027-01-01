@@ -67,6 +67,18 @@ type LiveMade struct {
 	ID string `json:"id"`
 }
 
+// LiveShares are the links with which others can read the results of a session.
+type LiveShares struct {
+	Shares []store.LiveShare `json:"shares"`
+}
+
+// LiveShareMade is a new link. Secret is what stands after /live/results/# in the address of the page; it is not shown
+// again.
+type LiveShareMade struct {
+	Share  store.LiveShare `json:"share"`
+	Secret string          `json:"secret"`
+}
+
 // LiveOrderIn names every interaction of a session once, in their new order.
 type LiveOrderIn struct {
 	IDs []string `json:"ids"`
@@ -102,7 +114,7 @@ func init() {
 		if errors.As(err, &f) {
 			return Invalid(f.Field, f.Reason), true
 		}
-		for _, e := range []error{live.ErrArchived, live.ErrFull, live.ErrAnswered, live.ErrStep, live.ErrPictures, live.ErrOneOnly} {
+		for _, e := range []error{live.ErrArchived, live.ErrFull, live.ErrAnswered, live.ErrStep, live.ErrPictures, live.ErrShares, live.ErrOneOnly} {
 			if errors.Is(err, e) {
 				return Problem{Status: http.StatusConflict, Code: e.Error()}, true
 			}
@@ -129,7 +141,7 @@ func liveProject(t *store.Tx, r *http.Request) (string, error) {
 }
 
 func (a *API) liveRoutes() {
-	host, read := Project(authz.LiveHost, liveProject), Project(authz.LiveResults, liveProject)
+	host, lead, read := Project(authz.LiveHost, liveProject), Project(authz.LiveLead, liveProject), Project(authz.LiveResults, liveProject)
 	s := a.Live
 
 	// before is the ID of the last session of the page before.
@@ -192,7 +204,7 @@ func (a *API) liveRoutes() {
 		})
 	})
 	a.liveInteractionRoutes(s, host)
-	a.liveRunRoutes(s, host, read)
+	a.liveRunRoutes(s, lead, read)
 }
 
 func (a *API) liveInteractionRoutes(s *live.Service, host Access) {
@@ -220,26 +232,54 @@ func (a *API) liveInteractionRoutes(s *live.Service, host Access) {
 	route(a, "PUT /api/v1/live/{session}/order", host, func(r *Req, in LiveOrderIn) (None, error) {
 		return None{}, s.Order(r.Ctx(), r.Scope, r.Path("session"), in.IDs, r.Origin.IP)
 	})
+	route(a, "POST /api/v1/live/{session}/shares", host, func(r *Req, in live.NewShare) (LiveShareMade, error) {
+		secret, share, err := s.Share(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
+		return LiveShareMade{share, secret}, err
+	})
+	route(a, "DELETE /api/v1/live/{session}/shares/{share}", host, func(r *Req, _ None) (None, error) {
+		return None{}, s.Unshare(r.Ctx(), r.Scope, r.Path("session"), r.Path("share"), r.Origin.IP)
+	})
 }
 
-func (a *API) liveRunRoutes(s *live.Service, host, read Access) {
-	route(a, "POST /api/v1/live/{session}/control", host, func(r *Req, in live.Control) (None, error) {
+// liveRunRoutes are for whoever leads a session in front of people. Making and changing one takes more.
+func (a *API) liveRunRoutes(s *live.Service, lead, read Access) {
+	route(a, "POST /api/v1/live/{session}/control", lead, func(r *Req, in live.Control) (None, error) {
 		return None{}, s.Do(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
 	})
-	route(a, "POST /api/v1/live/{session}/items", host, func(r *Req, in live.ItemsDo) (LiveItemsDone, error) {
+	route(a, "POST /api/v1/live/{session}/items", lead, func(r *Req, in live.ItemsDo) (LiveItemsDone, error) {
 		changed, err := s.Items(r.Ctx(), r.Scope, r.Path("session"), in, r.Origin.IP)
 		return LiveItemsDone{changed}, err
 	})
-	route(a, "POST /api/v1/live/{session}/items/{item}/reply", host, func(r *Req, in LiveReplyIn) (None, error) {
+	route(a, "POST /api/v1/live/{session}/items/{item}/reply", lead, func(r *Req, in LiveReplyIn) (None, error) {
 		return None{}, s.Reply(r.Ctx(), r.Scope, r.Path("session"), r.Path("item"), in.Text, in.Private, r.Origin.IP)
 	})
-	route(a, "POST /api/v1/live/{session}/words", host, func(r *Req, in LiveWordIn) (None, error) {
+	route(a, "POST /api/v1/live/{session}/words", lead, func(r *Req, in LiveWordIn) (None, error) {
 		return None{}, s.Word(r.Ctx(), r.Scope, r.Path("session"), in.Interaction, in.Part, in.Word, in.Out, r.Origin.IP)
 	})
 	// The ID is what stands after /live/screen/# in the address of the page.
-	route(a, "POST /api/v1/live/{session}/screen", host, func(r *Req, _ None) (LiveMade, error) {
+	route(a, "POST /api/v1/live/{session}/screen", lead, func(r *Req, _ None) (LiveMade, error) {
 		screen, err := s.Screen(r.Ctx(), r.Scope, r.Path("session"), r.Origin.IP)
 		return LiveMade{screen}, err
+	})
+
+	route(a, "GET /api/v1/live/{session}/figures", read, func(r *Req, _ None) (store.LiveFigures, error) {
+		return s.Figures(r.Ctx(), r.Path("session"))
+	})
+
+	// All projects in which this person may see results, or the one that ?project= names.
+	raw(a, "GET /api/v1/live/figures", SignedIn(), func(r *Req) error {
+		q := r.URL.Query()
+		e, err := s.Overview(r.Ctx(), r.Who, q.Get("project"), q.Get("format"), r.Origin.IP)
+		if err != nil {
+			return err
+		}
+		attachment(r.W, e.Name, e.Type)
+		return e.Write(r.W)
+	})
+
+	route(a, "GET /api/v1/live/{session}/shares", read, func(r *Req, _ None) (LiveShares, error) {
+		shares, err := s.Shares(r.Ctx(), r.Path("session"))
+		return LiveShares{shares}, err
 	})
 
 	// contracts/live-v1.md, section 5, says what these answer.
@@ -275,7 +315,10 @@ func (a *API) liveDetail(r *Req, session string) (out LiveDetail, err error) {
 		}
 		out.Revision = revisionOf(out.Settings)
 		if !authz.Can(r.Who, authz.LiveHost, l.Project) {
-			out.Settings.Passcode, out.Revision = "", ""
+			out.Revision = ""
+		}
+		if !authz.Can(r.Who, authz.LiveLead, l.Project) {
+			out.Settings.Passcode = ""
 		}
 		return nil
 	})

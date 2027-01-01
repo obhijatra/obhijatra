@@ -96,7 +96,7 @@ function fewer(bars: readonly Bar[]): readonly Bar[] {
     </template>
     <template v-else-if="kind === 'words'">
         <Cloud v-if="totals.words?.length" :words="totals.words" :most="wall ? 50 : undefined" />
-        <p v-else class="ui-muted">{{ w('no_answers') }}</p>
+        <p v-else class="ui-muted">{{ w('no_words') }}</p>
     </template>
     <Rated v-else-if="kind === 'rating'" :content="content" :totals="totals" :mine="mine?.step" />
     <div v-else-if="kind === 'ranking'" class="ui-stack-s">

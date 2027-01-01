@@ -6,6 +6,7 @@
 // "npm run e2e" runs the same tests in Chromium only. OBHIJATRA_E2E_SERVER is a server program that is
 // built already, with the website in it. BROWSERS=webkit runs only one browser.
 import { type PlaywrightWorkerOptions, defineConfig } from '@playwright/test';
+import { firefoxUserPrefs } from '../firefox';
 
 type Browser = PlaywrightWorkerOptions['browserName'];
 
@@ -19,5 +20,8 @@ export default defineConfig({
     workers: 2,
     expect: { timeout: 15_000 },
     forbidOnly: !!process.env.CI,
-    projects: browsers.map((name) => ({ name, use: { browserName: name } })),
+    projects: browsers.map((name) => ({
+        name,
+        use: { browserName: name, launchOptions: { firefoxUserPrefs } },
+    })),
 });

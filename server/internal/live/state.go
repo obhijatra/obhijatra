@@ -91,6 +91,7 @@ type Step struct {
 	Asked     []int  `json:"asked,omitempty"`
 	Revealed  bool   `json:"revealed,omitempty"`
 	Part      string `json:"part,omitempty"`
+	Large     bool   `json:"large,omitempty"`
 	Item      *Item  `json:"item,omitempty"`
 }
 
@@ -125,10 +126,12 @@ type Notice struct {
 	Until int64  `json:"until"`
 }
 
-// Counts says how many participants there are, and how many of them have the page open.
+// Counts says how many participants there are, how many of them have the page open, and how many are writing a text
+// for an interaction at the moment.
 type Counts struct {
-	Joined int64 `json:"joined"`
-	Here   int64 `json:"here"`
+	Joined  int64            `json:"joined"`
+	Here    int64            `json:"here"`
+	Writing map[string]int64 `json:"writing,omitempty"`
 }
 
 // Item is an entry that others can see. What only hosts, or only its author, get to know is empty otherwise.
@@ -233,6 +236,8 @@ type step struct {
 	Revealed  bool   `json:"revealed,omitempty"`
 	Part      string `json:"part,omitempty"`
 	Item      string `json:"item,omitempty"`
+	// Large shows the picture alone on the screen.
+	Large bool `json:"large,omitempty"`
 	// Cut is set when the session ended while a question of a quiz was on: what is on its way still counts.
 	Cut bool `json:"cut,omitempty"`
 }
@@ -310,9 +315,25 @@ func (i *interaction) part() (Part, bool) {
 	return Part{}, false
 }
 
+// pictured reports whether what the screen shows of it has a picture.
+func (i *interaction) pictured() bool {
+	on, picture := false, i.Picture
+	var p Part
+	if i.Kind == Quiz {
+		p, on = i.part()
+		on = on && i.step.Phase != boarding
+	} else if i.step.Part != "" {
+		p, on = i.content.part(i.step.Part)
+	}
+	if on {
+		picture = p.Picture
+	}
+	return picture != ""
+}
+
 func (i *interaction) revision() string {
 	c := i.content
-	c.Asking, c.Voting = false, false // like Shown, they change with a step
+	c.Asking, c.Voting, c.Sort = false, false, "" // like Shown, they change with a step
 	sum := sha256.Sum256(pack([]any{i.Title, i.Picture, c}))
 	return hex.EncodeToString(sum[:8])
 }
@@ -379,7 +400,7 @@ func (h *hub) render(i *interaction, to audience, now int64) *Interaction {
 	out := &Interaction{ID: i.ID, Kind: i.Kind, Title: i.Title, Picture: i.Picture, State: state, Results: results(i.Shown), Position: i.Position, Content: i.content}
 	s := Step{Revealed: i.step.Revealed}
 	if to != people {
-		s.Part = i.step.Part
+		s.Part, s.Large = i.step.Part, i.step.Large
 	}
 	if m := h.pointed[i.ID]; m != nil && (to == hosts || m.State == "shown" || m.State == "answered") {
 		it := h.item(i, *m, to)
@@ -395,7 +416,7 @@ func (h *hub) render(i *interaction, to audience, now int64) *Interaction {
 			s.Asked = i.step.Asked
 		}
 	}
-	if s.N != 0 || s.Phase != "" || s.Revealed || s.Part != "" || s.Item != nil {
+	if s.N != 0 || s.Phase != "" || s.Revealed || s.Part != "" || s.Large || s.Item != nil {
 		out.Step = &s
 	}
 	if to == hosts {

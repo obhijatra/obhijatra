@@ -110,9 +110,13 @@ type Settings struct {
 	// SessionIdleMinutes signs a browser out after this long without use.
 	SessionIdleMinutes int `json:"session_idle_minutes"`
 	// SessionHours signs a browser out after this long in any case.
-	SessionHours int     `json:"session_hours"`
-	Policy       Policy  `json:"policy"`
-	Outside      Outside `json:"outside"`
+	SessionHours int `json:"session_hours"`
+	// LiveNames is how a new live session treats names (contracts/live-v1.md, section 2). With LiveNamesFixed its
+	// hosts cannot choose otherwise.
+	LiveNames      string  `json:"live_names"`
+	LiveNamesFixed bool    `json:"live_names_fixed"`
+	Policy         Policy  `json:"policy"`
+	Outside        Outside `json:"outside"`
 }
 
 // Outside says which doors for other programs are open. All are closed until an administrator opens them.
@@ -145,11 +149,14 @@ const MaxFile = 499 << 20
 // DefaultSettings are used until an administrator changes them.
 func DefaultSettings() Settings {
 	return Settings{
-		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12,
+		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12, LiveNames: "off",
 		Policy:  Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
 		Outside: Outside{HookHosts: []string{}},
 	}
 }
+
+// LiveNames are the ways in which a live session can treat names.
+var LiveNames = []string{"off", "optional", "asked", "needed"}
 
 // Check reports the first thing wrong with the settings, as a field name and a reason.
 func (s Settings) Check() (field, reason string) {
@@ -166,6 +173,8 @@ func (s Settings) Check() (field, reason string) {
 		return "session_idle_minutes", "range"
 	case s.SessionHours < 1 || s.SessionHours > 720:
 		return "session_hours", "range"
+	case !slices.Contains(LiveNames, s.LiveNames):
+		return "live_names", "choice"
 	case s.Policy.PINMin < 4 || s.Policy.PINMin > 12:
 		return "policy.pin_min", "range"
 	case s.Policy.LockAfterS < 30 || s.Policy.LockAfterS > 86400:

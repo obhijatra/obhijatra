@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { inspect } from '../console/looks';
 import type { Look } from '../console/site';
-import { Event, expect, option, test } from './event';
+import { Event, expect, option, settled, test } from './event';
 
 // The screen in the room: what it shows, that nothing on it is cut off, and who can lead with its keys.
 
@@ -189,9 +189,6 @@ async function inspectAt(page: Page, name: string, look: (typeof LOOKS)[number])
     await page.setViewportSize({ width, height });
 }
 
-/** After a step the screen takes no other one for a moment, so that pressing twice is one step. */
-const settled = (page: Page) => page.waitForTimeout(1_000);
-
 test('only somebody who may host leads with the keys of the screen', async ({ host, open, site }) => {
     const e = await Event.make(host);
     await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 }, 'hidden');
@@ -210,8 +207,10 @@ test('only somebody who may host leads with the keys of the screen', async ({ ho
         target: first.id,
         value: { options: [first.content.options![0]!.id] },
     });
+    await settled(page);
     await page.keyboard.press('r');
     await expect(page.getByText('100%')).toBeVisible();
+    await settled(page);
     await page.keyboard.press('l');
     await expect(page.getByText('Voting is closed')).toBeVisible();
     await settled(page);
@@ -220,6 +219,7 @@ test('only somebody who may host leads with the keys of the screen', async ({ ho
     await settled(page);
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
+    await settled(page);
     await page.keyboard.press('j');
     await expect(page.getByText('1 person has joined')).toBeVisible();
 
