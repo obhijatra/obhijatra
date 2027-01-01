@@ -163,6 +163,7 @@ func (j *Job) systemColumns() []*column {
 		{name: "_revision", label: "Revision", numeric: true, value: func(r *row) cell { return cell{number, strconv.FormatInt(r.record.Rev, 10)} }},
 		{name: "_collector", label: "Collector", value: func(r *row) cell { return textCell(r.record.Collector) }},
 		{name: "_source", label: "Source", value: func(r *row) cell { return textCell(r.record.Source) }},
+		{name: "_link", label: "Link by which it came", value: func(r *row) cell { return textCell(r.record.LinkName) }},
 		{name: "_review", label: "Review state", value: func(r *row) cell { return textCell(r.record.Review) }},
 		{name: "_completed_at", label: "Completed", value: func(r *row) cell { return at(r.record.CompletedAt) }},
 		{name: "_received_at", label: "Received", value: func(r *row) cell { return at(r.record.ReceivedAt) }},

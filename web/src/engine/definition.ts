@@ -222,13 +222,13 @@ export class LoadedForm implements FormDefinition {
         }
     }
 
-    private formFor({ mode, draft }: SessionOptions): EngineForm {
+    private formFor({ mode, draft, randomId }: SessionOptions): EngineForm {
         const { xform } = this.options;
         if (mode === 'view')
             return (this.view ??= new EngineForm(prepare(xform, 'view'), this.attachments, () => null));
         // A form can take the ID from a field that stays as it was. The ID of a correction is never one from before.
         const isCorrection = draft ? () => metaIn(draft.xml, 'deprecatedID') !== null : () => mode === 'edit';
-        if (!this.fill.form.givesId || !isCorrection()) return this.fill;
+        if (!this.fill.form.givesId || !(randomId || isCorrection())) return this.fill;
         const lastSaved = () => this.lastSaved;
         return (this.correct ??= new EngineForm(prepare(xform, 'correct'), this.attachments, lastSaved));
     }

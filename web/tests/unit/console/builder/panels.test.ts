@@ -473,6 +473,30 @@ describe('the settings', () => {
     });
 });
 
+describe('the day that a question begins with', () => {
+    it('keeps its field when nobody can read what was typed', async () => {
+        const form = book(
+            sheet('survey', 'type | name | label | default', [['date', 'day', 'Day', '2026-12-26']]),
+        );
+        const page = await show(form, 'day');
+        await page.open('Answer at the start');
+        const day = () => page.all<HTMLInputElement>('.ui-box-date input')[0]!;
+        const write = async (text: string) => {
+            day().value = text;
+            day().dispatchEvent(new Event('input', { bubbles: true }));
+            await page.leave(day());
+        };
+        for (const text of ['the day after', '27 Dec']) {
+            await write(text);
+            expect(day().value).toBe(text);
+            expect(page.text()).toContain('Write the day, month and year');
+        }
+        await write('27/12/2026');
+        expect(survey(page.editor)[1]).toBe('date | day | Day | 2026-12-27');
+        expect(page.wrong).toEqual([]);
+    });
+});
+
 describe('going through a list with the arrow keys, which takes everything on the way', () => {
     const form = book(
         sheet(

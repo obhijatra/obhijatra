@@ -21,7 +21,7 @@ import (
 
 var texts = sync.OnceValues(func() (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
-	for _, file := range []string{"errors.en", "errors.bn", "people.en", "people.bn"} {
+	for _, file := range []string{"errors.en", "errors.bn", "people.en", "people.bn", "public.en", "public.bn"} {
 		b, err := os.ReadFile("../../../strings/" + file + ".json")
 		if err != nil {
 			return nil, err
@@ -91,6 +91,10 @@ func (w *world) worded(h http.Handler) http.Handler {
 		h.ServeHTTP(out, r)
 		var p Problem
 		if out.status < 400 || json.Unmarshal(out.body.Bytes(), &p) != nil {
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/public/") {
+			w.hasText("public", "why_"+p.Code)
 			return
 		}
 		w.hasText("errors", p.Code)

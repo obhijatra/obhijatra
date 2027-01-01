@@ -16,9 +16,15 @@ import (
 const fileRest = 24 * time.Hour
 
 // RemoveFile deletes a stored file, unless something refers to it, and reports whether it is gone.
-// A file that was stored less than a day ago stays for now, and CleanFiles removes it later. This is
-// the only way in which stored files are removed.
+// A file that was stored less than a day ago stays for now, and CleanFiles removes it later. This and
+// RemoveFileAfter are the only ways in which stored files are removed.
 func (s *Site) RemoveFile(ctx context.Context, sha string) (gone bool, err error) {
+	return s.RemoveFileAfter(ctx, sha, fileRest)
+}
+
+// RemoveFileAfter does the same with a file that was stored at least so long ago. Less than a day is only for files
+// whose senders keep their own copy and send it again when the server asks for it.
+func (s *Site) RemoveFileAfter(ctx context.Context, sha string, rest time.Duration) (gone bool, err error) {
 	// Unchecked: nothing refers to the file, whoever asks, and it must not stay because their rights ended.
 	return gone, s.DB.Write(store.Unchecked(ctx), func(t *store.Tx) error {
 		gone = false
@@ -28,7 +34,7 @@ func (s *Site) RemoveFile(ctx context.Context, sha string) (gone bool, err error
 		}
 		// Inside the transaction: whoever stores the same content now waits for it, and then sees that
 		// the file is gone.
-		if gone, err = s.Blobs.DeleteUnused(sha, fileRest); err != nil || !gone {
+		if gone, err = s.Blobs.DeleteUnused(sha, rest); err != nil || !gone {
 			return err
 		}
 		return t.ForgetBlob(sha)

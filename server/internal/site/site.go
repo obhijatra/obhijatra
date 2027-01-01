@@ -92,6 +92,8 @@ type Site struct {
 	full    atomic.Bool // what Room said last
 	unknown sync.Once   // FreeSpace has said that it does not work
 
+	hooks chan struct{} // see WakeHooks
+
 	open  context.Context // ends when the site is closed
 	close context.CancelFunc
 }
@@ -111,10 +113,23 @@ type Settings struct {
 	SessionHours int `json:"session_hours"`
 	// LiveNames is how a new live session treats names (contracts/live-v1.md, section 2). With LiveNamesFixed its
 	// hosts cannot choose otherwise.
-	LiveNames      string `json:"live_names"`
-	LiveNamesFixed bool   `json:"live_names_fixed"`
-	Policy         Policy `json:"policy"`
+	LiveNames      string  `json:"live_names"`
+	LiveNamesFixed bool    `json:"live_names_fixed"`
+	Policy         Policy  `json:"policy"`
+	Outside        Outside `json:"outside"`
 }
+
+// Outside says which doors for other programs are open. All are closed until an administrator opens them.
+type Outside struct {
+	// SurveyApps lets other survey apps fetch forms and send records (contracts/openrosa-v1.md).
+	SurveyApps bool `json:"survey_apps"`
+	// HookHosts are the computers inside the own network that webhooks may reach: names, addresses, or ranges
+	// such as 192.168.1.0/24 (contracts/webhooks-v1.md, section 5).
+	HookHosts []string `json:"hook_hosts"`
+}
+
+// maxHookHosts is how many computers can be named.
+const maxHookHosts = 50
 
 // Policy is sent to every device (contracts/osp-v1.md, section 4).
 type Policy struct {
@@ -135,7 +150,8 @@ const MaxFile = 499 << 20
 func DefaultSettings() Settings {
 	return Settings{
 		Languages: []string{"en", "bn"}, SecondStep: "nobody", SessionIdleMinutes: 60, SessionHours: 12, LiveNames: "off",
-		Policy: Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
+		Policy:  Policy{PINMin: 6, LockAfterS: 900, MaxOfflineDays: 30, MediaNetwork: "any", MaxFileBytes: MaxFile, MinApp: "0.1.0"},
+		Outside: Outside{HookHosts: []string{}},
 	}
 }
 
@@ -169,6 +185,10 @@ func (s Settings) Check() (field, reason string) {
 		return "policy.media_network", "choice"
 	case s.Policy.MaxFileBytes < 1<<20 || s.Policy.MaxFileBytes > MaxFile:
 		return "policy.max_file_bytes", "range"
+	case len(s.Outside.HookHosts) > maxHookHosts:
+		return "outside.hook_hosts", "too_many"
+	case slices.ContainsFunc(s.Outside.HookHosts, func(h string) bool { return !validHost(h) }):
+		return "outside.hook_hosts", "host"
 	}
 	return "", ""
 }
@@ -231,7 +251,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free}
+	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free, hooks: make(chan struct{}, 1)}
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, FilesFolder), keys); err == nil {
 		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
@@ -260,6 +280,18 @@ func missingKeys(c Config) error {
 func wrongKeys(c Config) error {
 	return fmt.Errorf("the key file %s does not belong to this server's data, or the data is damaged. Put the right key file back", c.KeyFile)
 }
+
+// WakeHooks says that there are new messages for other programs. Many parts of the server make them, and
+// only one sends them.
+func (s *Site) WakeHooks() {
+	select {
+	case s.hooks <- struct{}{}:
+	default: // it knows already
+	}
+}
+
+// HooksWoken gets something after each WakeHooks, or after several at once.
+func (s *Site) HooksWoken() <-chan struct{} { return s.hooks }
 
 // Close closes the database.
 func (s *Site) Close() error {

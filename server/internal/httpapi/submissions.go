@@ -46,19 +46,29 @@ type RecordVersion struct {
 // RecordOut is one record. Values holds the answers that a list asked for, by path; in lists long
 // text is shortened, and a repeat gives its number of instances.
 type RecordOut struct {
-	ID           string                     `json:"id"`
-	Title        string                     `json:"title"`
-	Instance     string                     `json:"instance"`
-	Revision     int64                      `json:"revision"`
-	Version      string                     `json:"version"`
-	Account      string                     `json:"account"`
-	Collector    string                     `json:"collector"`
-	Device       string                     `json:"device"`
-	Link         string                     `json:"link"`
-	Source       string                     `json:"source"`
-	Review       string                     `json:"review"`
-	Quarantine   string                     `json:"quarantine"`
-	Conflict     bool                       `json:"conflict"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Instance is the ID that the form gave to this state of the record. ID stays the same through corrections.
+	Instance string `json:"instance"`
+	Revision int64  `json:"revision"`
+	// Version is the ID of the version of the form.
+	Version string `json:"version"`
+	// Account is the ID of the person who sent it and Collector their name, as far as that may be seen.
+	Account   string `json:"account"`
+	Collector string `json:"collector"`
+	Device    string `json:"device"`
+	// Link is the ID of the public link by which it came and LinkName its name.
+	Link     string `json:"link"`
+	LinkName string `json:"link_name"`
+	// Source is device, web, public, openrosa or import.
+	Source string `json:"source"`
+	// Review is received, has_issues, approved or rejected.
+	Review string `json:"review"`
+	// Quarantine says why the record is held back until a person decides; empty for all others.
+	Quarantine string `json:"quarantine"`
+	// Conflict means that two corrections were made without knowing of each other.
+	Conflict bool `json:"conflict"`
+	// Sealed means that the answers are end-to-end encrypted, so the server cannot read them.
 	Sealed       bool                       `json:"sealed"`
 	Files        int64                      `json:"files"`
 	FilesMissing int64                      `json:"files_missing"`
@@ -72,11 +82,16 @@ type RecordOut struct {
 // RecordQueryIn asks for one page of a list.
 type RecordQueryIn struct {
 	Records data.RecordSelection `json:"records"`
-	Sort    string               `json:"sort,omitempty"`
-	Desc    bool                 `json:"desc,omitempty"`
-	Cursor  string               `json:"cursor,omitempty"`
-	Limit   int                  `json:"limit,omitempty"`
-	Fields  []string             `json:"fields,omitempty"`
+	// Sort is the path of a question outside repeats, or @received (which is usual), @completed, @updated,
+	// @title, @review or @collector. Desc turns the order round.
+	Sort string `json:"sort,omitempty"`
+	Desc bool   `json:"desc,omitempty"`
+	// Cursor is the one that came with the page before. The page is then of the same order.
+	Cursor string `json:"cursor,omitempty"`
+	// Limit is how many records there are at most, from 1 to 200; usually 50.
+	Limit int `json:"limit,omitempty"`
+	// Fields are the paths of the questions whose answers are wanted.
+	Fields []string `json:"fields,omitempty"`
 	// Count also counts the records that fit; without it total is 0.
 	Count bool `json:"count,omitempty"`
 }
@@ -128,16 +143,18 @@ type RecordIDsIn struct {
 
 // RecordReviewsIn sets the review state of many records.
 type RecordReviewsIn struct {
-	IDs   []string `json:"ids"`
-	State string   `json:"state"`
-	Note  string   `json:"note,omitempty"`
+	IDs []string `json:"ids"`
+	// State is received, has_issues, approved or rejected.
+	State string `json:"state"`
+	Note  string `json:"note,omitempty"`
 }
 
 // RecordReviewIn sets the review state of one record. Revision is the one the person looked at.
 type RecordReviewIn struct {
-	Revision int64  `json:"revision"`
-	State    string `json:"state"`
-	Note     string `json:"note,omitempty"`
+	Revision int64 `json:"revision"`
+	// State is received, has_issues, approved or rejected.
+	State string `json:"state"`
+	Note  string `json:"note,omitempty"`
 }
 
 // RecordCommentIn adds a comment.
@@ -166,14 +183,19 @@ type RecordDetail struct {
 	Data    json.RawMessage `json:"data"`
 	Flags   []xform.Flag    `json:"flags"`
 	// MadeWith describes the device; it is empty for a record from a website.
-	MadeWith  data.RecordDevice `json:"made_with"`
-	Files     []RecordFile      `json:"files"`
-	Missing   []string          `json:"missing"`
-	Revisions []RecordRevision  `json:"revisions"`
-	Events    []RecordEvent     `json:"events"`
+	MadeWith data.RecordDevice `json:"made_with"`
+	Files    []RecordFile      `json:"files"`
+	// Missing are the names of files that have not arrived. Extra are those that came with a record from another
+	// survey app although no answer names them.
+	Missing   []string         `json:"missing"`
+	Extra     []string         `json:"extra"`
+	Revisions []RecordRevision `json:"revisions"`
+	Events    []RecordEvent    `json:"events"`
 	// SameInstance are the IDs of other records that came with the same instance ID, for a person to
 	// compare. They are the reason "same_instance" of a record that is held back.
 	SameInstance []string `json:"same_instance"`
+	// LinkPerson is the label of the person whose link it was, for whoever may see them in the shared list.
+	LinkPerson string `json:"link_person"`
 }
 
 // RecordFile is a file of a record.
@@ -297,7 +319,8 @@ func (a *API) recordRoutes(records data.Service) {
 func (a *API) recordListRoutes(records data.Service) {
 	const base = "/api/v1/forms/{form}/submissions"
 	read := Project(authz.SubmissionRead, recordFormProject)
-	route(a, "GET "+base+"/fields", Project(authz.FormRead, recordFormProject), func(r *Req, _ None) (out RecordForm, err error) {
+	route(a, "GET "+base+"/fields", Project(authz.FormRead, recordFormProject).ForPrograms(Doc{Area: "forms", ID: "getFields",
+		About: "The questions of a form with their types and choices, over all its versions. Paths such as visit/age name questions here and everywhere else."}), func(r *Req, _ None) (out RecordForm, err error) {
 		err = a.Site.DB.Read(r.Ctx(), func(t *store.Tx) error {
 			sh, err := records.Shape(t, r.Path("form"))
 			if err != nil {
@@ -312,7 +335,8 @@ func (a *API) recordListRoutes(records data.Service) {
 		})
 		return out, err
 	})
-	route(a, "POST "+base+"/query", read, func(r *Req, in RecordQueryIn) (RecordPage, error) {
+	route(a, "POST "+base+"/query", read.ForPrograms(Doc{Area: "records", ID: "queryRecords",
+		About: "One page of the records of a form, in the order in which they arrived if nothing else is asked for. Ask again with the cursor of the answer for the page after it, and with everything else as before. It changes nothing, although it is a POST: conditions can be longer than an address."}), func(r *Req, in RecordQueryIn) (RecordPage, error) {
 		p, err := records.List(r.Ctx(), r.Scope, r.Path("form"), data.RecordQuery{RecordSelection: in.Records, Sort: in.Sort, Desc: in.Desc, Cursor: in.Cursor, Limit: in.Limit, Fields: in.Fields, Count: in.Count})
 		out := RecordPage{Rows: make([]RecordOut, len(p.Rows)), Cursor: p.Cursor, Total: p.Total, More: p.More}
 		for i, row := range p.Rows {
@@ -320,11 +344,13 @@ func (a *API) recordListRoutes(records data.Service) {
 		}
 		return out, err
 	})
-	route(a, "POST "+base+"/points", read, func(r *Req, in RecordPointsIn) (out RecordPoints, err error) {
+	route(a, "POST "+base+"/points", read.ForPrograms(Doc{Area: "records", ID: "getPoints",
+		About: "The places that were given as answers to one question, for a map. It changes nothing."}), func(r *Req, in RecordPointsIn) (out RecordPoints, err error) {
 		out.Points, out.More, err = records.Points(r.Ctx(), r.Scope, r.Path("form"), in.Records, in.Question)
 		return out, err
 	})
-	route(a, "POST "+base+"/summary", Project(authz.SubmissionSummary, recordFormProject), func(r *Req, in RecordSummaryIn) (RecordSummary, error) {
+	route(a, "POST "+base+"/summary", Project(authz.SubmissionSummary, recordFormProject).ForPrograms(Doc{Area: "records", ID: "summariseRecords",
+		About: "Counts records by day, review state and collector, and sums up the answers to questions. It changes nothing."}), func(r *Req, in RecordSummaryIn) (RecordSummary, error) {
 		zone, err := time.LoadLocation(in.TimeZone)
 		if err != nil || in.TimeZone == "Local" {
 			return RecordSummary{}, Invalid("time_zone", "choice")
@@ -341,7 +367,8 @@ func (a *API) recordListRoutes(records data.Service) {
 func (a *API) recordBulkRoutes(records data.Service) {
 	const base = "POST /api/v1/forms/{form}/submissions"
 	remove := Project(authz.SubmissionDelete, recordFormProject)
-	route(a, base+"/review", Project(authz.SubmissionReview, recordFormProject), func(r *Req, in RecordReviewsIn) (data.RecordBulk, error) {
+	route(a, base+"/review", Project(authz.SubmissionReview, recordFormProject).ForPrograms(Doc{Area: "records", ID: "reviewRecords",
+		About: "Sets the review state of up to 1,000 records, whatever state they are in. Those that it cannot be set for are named in the answer."}), func(r *Req, in RecordReviewsIn) (data.RecordBulk, error) {
 		return records.ReviewMany(r.Ctx(), r.Scope, r.Path("form"), in.IDs, in.State, in.Note, recordOrigin(r))
 	})
 	route(a, base+"/delete", remove, func(r *Req, in RecordIDsIn) (data.RecordBulk, error) {
@@ -358,11 +385,20 @@ func (a *API) recordBulkRoutes(records data.Service) {
 func (a *API) oneRecordRoutes(records data.Service) {
 	const base = "/api/v1/submissions/{submission}"
 	read, review := Project(authz.SubmissionRead, recordProject), Project(authz.SubmissionReview, recordProject)
-	route(a, "GET "+base, read, func(r *Req, _ None) (RecordDetail, error) {
+	route(a, "GET "+base, read.ForPrograms(Doc{Area: "records", ID: "getRecord",
+		About: "One record with all its answers, files, revisions and events."}), func(r *Req, _ None) (RecordDetail, error) {
 		rec, err := records.Get(r.Ctx(), r.Scope, r.Path("submission"))
-		return recordDetail(rec), err
+		out := recordDetail(rec)
+		if err != nil || out.Record.Link == "" {
+			return out, err
+		}
+		return out, a.Site.DB.Read(r.Ctx(), func(t *store.Tx) (err error) {
+			out.LinkPerson, err = a.Links.Who(t, r.Who, out.Record.Link, out.Record.ID)
+			return err
+		})
 	})
-	route(a, "GET "+base+"/revisions/{revision}", read, func(r *Req, _ None) (RecordRevisionData, error) {
+	route(a, "GET "+base+"/revisions/{revision}", read.ForPrograms(Doc{Area: "records", ID: "getRevision",
+		About: "All the answers of one revision of a record."}), func(r *Req, _ None) (RecordRevisionData, error) {
 		n, err := revisionNumber(r.Path("revision"))
 		if err != nil {
 			return RecordRevisionData{}, err
@@ -370,7 +406,8 @@ func (a *API) oneRecordRoutes(records data.Service) {
 		v, err := records.GetRevision(r.Ctx(), r.Scope, r.Path("submission"), n)
 		return RecordRevisionData{v.Rev, v.Instance, v.Version, v.Data}, err
 	})
-	route(a, "POST "+base+"/review", review, func(r *Req, in RecordReviewIn) (None, error) {
+	route(a, "POST "+base+"/review", review.ForPrograms(Doc{Area: "records", ID: "reviewRecord",
+		About: "Sets the review state of one record: received, has_issues, approved or rejected. Refused with \"record_changed\" if there is a newer revision than the one that was looked at."}), func(r *Req, in RecordReviewIn) (None, error) {
 		return None{}, records.Review(r.Ctx(), r.Scope, r.Path("submission"), in.Revision, in.State, in.Note, recordOrigin(r))
 	})
 	route(a, "POST "+base+"/comments", review, func(r *Req, in RecordCommentIn) (None, error) {
@@ -391,8 +428,11 @@ func (a *API) oneRecordRoutes(records data.Service) {
 func (a *API) recordContentRoutes(records data.Service) {
 	const base = "/api/v1/submissions/{submission}"
 	read := Project(authz.SubmissionRead, recordProject)
-	raw(a, "GET "+base+"/xml", read, func(r *Req) error {
-		rev, err := revisionNumber(r.URL.Query().Get("revision"))
+	revision := []Param{{Name: "revision", Type: "integer", About: "The number of a revision. Without it, the one that counts."}}
+	raw(a, "GET "+base+"/xml", read.ForPrograms(Doc{Area: "records", ID: "getRecordXML",
+		About: "The record as it was sent. A record that the server cannot read comes as it is, as application/octet-stream.",
+		Query: revision, Sends: []string{"application/xml", "application/octet-stream"}}), func(r *Req) error {
+		rev, err := revisionNumber(r.query("revision"))
 		if err != nil {
 			return err
 		}
@@ -408,8 +448,10 @@ func (a *API) recordContentRoutes(records data.Service) {
 		_, err = r.W.Write(content)
 		return err
 	})
-	raw(a, "GET "+base+"/files/{name}", read, func(r *Req) error {
-		rev, err := revisionNumber(r.URL.Query().Get("revision"))
+	raw(a, "GET "+base+"/files/{name}", read.ForPrograms(Doc{Area: "records", ID: "getRecordFile",
+		About: "One file of a record, such as a photo. A part of it can be asked for with Range.",
+		Query: revision, Sends: []string{"*/*"}, Parts: true}), func(r *Req) error {
+		rev, err := revisionNumber(r.query("revision"))
 		if err != nil {
 			return err
 		}
@@ -592,12 +634,12 @@ func recordOut(s store.SubmissionRow, values map[string]json.RawMessage) RecordO
 		values = map[string]json.RawMessage{}
 	}
 	return RecordOut{ID: s.ID, Title: s.Title, Instance: s.CurrentInstance, Revision: s.Rev, Version: s.Version, Account: s.Account, Collector: s.Collector,
-		Device: s.Device, Link: s.Link, Source: s.Source, Review: s.Review, Quarantine: s.Quarantine, Conflict: s.Conflict, Sealed: s.Mode == "e2ee",
+		Device: s.Device, Link: s.Link, LinkName: s.LinkName, Source: s.Source, Review: s.Review, Quarantine: s.Quarantine, Conflict: s.Conflict, Sealed: s.Mode == "e2ee",
 		Files: s.Files, FilesMissing: s.FilesMissing, CompletedAt: s.CompletedAt, ReceivedAt: s.ReceivedAt, UpdatedAt: s.UpdatedAt, DeletedAt: s.DeletedAt, Values: values}
 }
 
 func recordDetail(rec data.Record) RecordDetail {
-	out := RecordDetail{Record: recordOut(rec.SubmissionRow, nil), Form: rec.Form, Project: rec.Project, Data: rec.Data, Flags: list(rec.Flags), MadeWith: rec.MadeWith, Missing: list(rec.Missing),
+	out := RecordDetail{Record: recordOut(rec.SubmissionRow, nil), Form: rec.Form, Project: rec.Project, Data: rec.Data, Flags: list(rec.Flags), MadeWith: rec.MadeWith, Missing: list(rec.Missing), Extra: list(rec.Extra),
 		Files: make([]RecordFile, len(rec.Files)), Revisions: make([]RecordRevision, len(rec.Revisions)), Events: make([]RecordEvent, len(rec.Events)), SameInstance: list(rec.SameInstance)}
 	for i, f := range rec.Files {
 		out.Files[i] = RecordFile{f.Name, f.Type, f.Size}

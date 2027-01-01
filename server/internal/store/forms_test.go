@@ -304,6 +304,30 @@ func TestUnusedUploadsKeepWhatIsUsed(t *testing.T) {
 	})
 }
 
+// TestNotedFileStaysInUse: a file that came without a record waits a full day from the last time that it
+// was sent, and one that a record already has is never marked as unused by somebody who sends it again.
+func TestNotedFileStaysInUse(t *testing.T) {
+	testkit.Each(t, func(t *testing.T, s *site.Site, _ *testkit.Clock) {
+		write(t, s, func(tx *store.Tx) error {
+			if err := tx.KeepBlob("kept", 5, 1); err != nil {
+				return err
+			}
+			for _, at := range []int64{10, 20} {
+				if err := tx.NoteBlobs(map[string]int64{"kept": 5, "new": 7}, at); err != nil {
+					return err
+				}
+				if got, err := tx.UnusedBlobs(at, 10); err != nil || len(got) != 0 {
+					t.Errorf("%d: unused too early: %q %v", at, got, err)
+				}
+				if got, err := tx.UnusedBlobs(at+1, 10); err != nil || !slices.Equal(got, []string{"new"}) {
+					t.Errorf("%d: unused: %q %v", at, got, err)
+				}
+			}
+			return nil
+		})
+	})
+}
+
 // TestWorkbookStaysAsItWas: the order of columns matters to a designer, and so does 1.10 or a phone
 // number with more digits than a computer's numbers hold.
 func TestWorkbookStaysAsItWas(t *testing.T) {

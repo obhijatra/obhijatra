@@ -175,6 +175,35 @@ test('a typed date is read, and said back in words', async () => {
     expect(input.value).toBe('soon');
 });
 
+test('a day is judged again when its limit moves, and a limit that goes away does no harm', async () => {
+    const got: unknown[] = [];
+    const props = reactive<Record<string, unknown>>({
+        label: 'From',
+        max: '2027-01-05',
+        'onUpdate:modelValue': (v: unknown) => got.push(v),
+    });
+    page = mount(DateField, props);
+    const input = page.one<HTMLInputElement>('input');
+    const wrong = () => page!.all('.ui-field-error').map((e) => e.textContent?.trim())[0];
+    const late = async () => {
+        props.max = '2027-01-05';
+        await type(input, '10/1/2027');
+        input.dispatchEvent(new Event('change'));
+        await nextTick();
+        expect(wrong()).toContain('5 January 2027');
+        // So whoever sends the form knows that what stands here is no day.
+        expect([got.at(-1) ?? null, input.validity.customError]).toEqual([null, true]);
+    };
+    await late();
+    props.max = '2027-01-15';
+    await nextTick();
+    expect([wrong(), got.at(-1), input.validity.customError]).toEqual([undefined, '2027-01-10', false]);
+    await late();
+    props.max = undefined;
+    await nextTick();
+    expect([wrong(), got.at(-1), page.all('input').length]).toEqual([undefined, '2027-01-10', 1]);
+});
+
 test('files of the wrong kind or size are refused in words', async () => {
     const got = vi.fn();
     page = mount(FileDrop, { label: 'Form', accept: '.xlsx', maxBytes: 1000, onFiles: got });

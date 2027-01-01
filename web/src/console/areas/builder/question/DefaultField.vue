@@ -83,6 +83,11 @@ const whens = computed(() => [
     { value: 'now', label: q(props.item.type === 'date' ? 'start_today' : 'start_now') },
     { value: 'certain', label: q(props.item.type === 'date' ? 'start_day' : 'start_time') },
 ]);
+/** A day that cannot be read is none, and its field stays to say so. */
+function day(iso: string | null) {
+    certain.value = true;
+    cells.write('default', iso ?? '');
+}
 const EXAMPLES: Record<string, string> = { time: '08:30', dateTime: '2026-12-26T08:30' };
 </script>
 
@@ -96,7 +101,7 @@ const EXAMPLES: Record<string, string> = { time: '08:30', dateTime: '2026-12-26T
                 v-if="when === 'certain' && item.type === 'date' && (!text || fromIso(text))"
                 :label="q('start_day')"
                 :model-value="text || null"
-                @update:model-value="cells.write('default', $event ?? '')"
+                @update:model-value="day"
             />
             <TextCell
                 v-else-if="when === 'certain'"

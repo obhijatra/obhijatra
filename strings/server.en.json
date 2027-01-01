@@ -143,6 +143,7 @@
   "chore_live": "ending live sessions whose time is over and deleting their old answers",
   "chore_edits": "joining corrections to their records",
   "chore_answers": "removing old answers to repeated requests",
+  "chore_hooks": "removing old messages to other programs",
   "chore_devices": "removing what devices left half-sent",
   "connection": "How devices reach the server",
   "connection_text": "Everything on the way is encrypted. The certificate is the proof that this is really your server.",

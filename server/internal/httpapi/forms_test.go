@@ -276,6 +276,8 @@ func TestFormRights(t *testing.T) {
 			{"GET", at + version + "/source", read},
 			{"GET", at + version + "/workbook", read},
 			{"GET", at + version + "/files/a.csv", read},
+			{"GET", at + "/links", "links"},
+			{"POST", at + "/links", "links"},
 		}
 		known := 0
 		for _, r := range w.api.routes {

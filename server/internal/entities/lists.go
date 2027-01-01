@@ -357,7 +357,8 @@ func (s Service) AccessChanged(t *store.Tx, project string) error {
 	return t.ProjectRightsChanged(project)
 }
 
-// DeleteList takes away a list that no form uses. Devices drop it and all its rows.
+// DeleteList takes away a list that no form uses and whose people have no links of their own. Devices drop it and
+// all its rows.
 func (s Service) DeleteList(ctx context.Context, may authz.Scope, list, ip string) error {
 	return s.manage(ctx, may, list, func(t *store.Tx, l store.List) error {
 		forms, err := s.UsedBy(t, l)
@@ -366,6 +367,11 @@ func (s Service) DeleteList(ctx context.Context, may authz.Scope, list, ip strin
 		}
 		if len(forms) > 0 {
 			return ErrListInUse
+		}
+		if has, err := t.ListHasLinks(l); err != nil {
+			return err
+		} else if has {
+			return ErrListHasLinks
 		}
 		dropped, submissions, err := t.DropChangesTo(l.ID)
 		if err != nil {

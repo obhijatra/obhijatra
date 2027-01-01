@@ -49,6 +49,8 @@ type Incoming struct {
 	Earlier []EarlierFile
 	Source  string // device, web, public, openrosa, import
 	Account string
+	// Device is the phone that sent it: a device of ours, or the access of one with another survey app
+	// (store.SurveyApp). Changes to shared lists get the rights of a device from it.
 	Device  string
 	Package string
 	Link    string
@@ -185,7 +187,8 @@ func (s Service) receiveFirst(t *store.Tx, who authz.Principal, in Incoming, r s
 	}
 	base, err := s.replaced(t, in.Form, in.Replaces, in.Account)
 	if errors.Is(err, store.ErrNotFound) {
-		if in.Source == sourceDevice {
+		if in.Source == sourceDevice || in.Source == sourceOpenRosa {
+			// The phone may still have the original, and may not be allowed to change it.
 			if in.held() == "" {
 				in.Quarantine = ReasonNoOriginal
 			}
@@ -611,8 +614,23 @@ func (s Service) receiveLate(t *store.Tx, who authz.Principal, in Incoming, same
 			return Outcome{Status: Rejected, Reason: reasonHash}, nil
 		}
 	}
-	if len(late) == 0 || same.Account != who.Account || in.Record == nil {
+	if in.Record == nil {
 		return out, nil
+	}
+	if in.Source != sourceOpenRosa {
+		// Other survey apps send everything that lies with a record, and delete it once it is here. Nobody else
+		// sends a file that no answer names.
+		late = slices.DeleteFunc(late, func(f File) bool { return !slices.Contains(in.Record.Files, f.Name) })
+	}
+	switch {
+	case len(late) == 0:
+		return out, nil
+	case same.Account != who.Account:
+		// Only whoever sent the record may add to it. Told that everything is here, their app would delete
+		// the only copy of these files.
+		return Outcome{Status: Rejected, Reason: reasonHash}, nil
+	case len(stored)+len(late) > MaxFiles:
+		return Outcome{}, ErrTooMany
 	}
 	return out, s.addLateFiles(t, in, same, stored, late)
 }
@@ -648,13 +666,9 @@ func (s Service) receiveOther(t *store.Tx, who authz.Principal, in Incoming, hav
 	return s.receiveNew(t, who, in, r)
 }
 
-// addLateFiles stores files that arrive after their record, as OpenRosa clients may send them.
+// addLateFiles stores files that arrive after their record, as OpenRosa clients may send them. Somebody at the office
+// may have corrected the record in the meantime: what the corrected answers still name belongs to them as well.
 func (s Service) addLateFiles(t *store.Tx, in Incoming, have store.SubmissionRevision, stored []store.SubmissionFile, late []File) error {
-	// Files that no answer names are not kept.
-	late = slices.DeleteFunc(late, func(f File) bool { return !slices.Contains(in.Record.Files, f.Name) })
-	if len(late) == 0 {
-		return nil
-	}
 	now := s.Site.Clock.Ms()
 	if err := t.LockSubmissions([]string{have.Submission}); err != nil {
 		return err
@@ -662,12 +676,64 @@ func (s Service) addLateFiles(t *store.Tx, in Incoming, have store.SubmissionRev
 	if err := s.keepFiles(t, late, now); err != nil {
 		return err
 	}
-	if err := t.AddSubmissionFiles(have.Submission, have.Rev, storeFiles(late)); err != nil {
+	if err := s.addFiles(t, have, in.Record, stored, late, now); err != nil {
 		return err
 	}
-	all := late
+	sub, err := anyRecord(t, have.Submission, in.Form.Project)
+	if err != nil {
+		return err
+	}
+	counts := sub.Rev == have.Rev
+	if !counts {
+		revs, err := t.Revisions(have.Submission, revisionsShown)
+		if err != nil {
+			return err
+		}
+		for _, r := range revs {
+			if r.Rev <= have.Rev || r.Source != sourceWeb {
+				continue // whoever changed the record elsewhere brought the files along
+			}
+			if r.Data, err = t.RevisionData(r.Submission, r.Rev); err != nil {
+				return err
+			}
+			rec, err := s.reread(t, sub, r)
+			if err != nil {
+				return err
+			}
+			if rec == nil {
+				continue
+			}
+			had, err := t.SubmissionFiles(r.Submission, r.Rev)
+			if err != nil {
+				return err
+			}
+			wanted := slices.DeleteFunc(slices.Clone(late), func(f File) bool {
+				return !slices.Contains(rec.Files, f.Name) || slices.ContainsFunc(had, func(h store.SubmissionFile) bool { return strings.EqualFold(h.Name, f.Name) })
+			})
+			if len(wanted) == 0 {
+				continue
+			}
+			if err := s.addFiles(t, r, rec, had, wanted, now); err != nil {
+				return err
+			}
+			counts = counts || r.Rev == sub.Rev
+		}
+	}
+	if !counts {
+		return nil
+	}
+	// Who was told of the record could not fetch these files then.
+	return s.tell(t, have.Submission, HookChanged, 0, now)
+}
+
+// addFiles adds files to a revision that has come without them.
+func (s Service) addFiles(t *store.Tx, r store.SubmissionRevision, rec *xform.Record, stored []store.SubmissionFile, late []File, now int64) error {
+	if err := t.AddSubmissionFiles(r.Submission, r.Rev, storeFiles(late)); err != nil {
+		return err
+	}
+	all := slices.Clone(late)
 	for _, f := range stored {
 		all = append(all, File(f))
 	}
-	return t.SetFilesMissing(have.Submission, have.Rev, missing(in.Record, all), now)
+	return t.SetFilesMissing(r.Submission, r.Rev, missing(rec, all), now)
 }

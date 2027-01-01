@@ -382,6 +382,8 @@ export interface SessionOptions {
     readonly user?: { readonly name?: string; readonly email?: string; readonly phone?: string };
     /** Goes into `deviceid` fields. */
     readonly device?: string;
+    /** The record has a random ID also where the form makes one from an answer. Goes with its drafts as well. */
+    readonly randomId?: boolean;
     /** The time in milliseconds; for tests. */
     readonly now?: () => number;
     /** First answers for a new record, by field: `{ 'hh/village': 'North' }`. Written as in the ODK format. */

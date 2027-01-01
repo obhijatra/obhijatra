@@ -273,7 +273,7 @@
   "rules_save": "Save the rules",
   "rules_saved": "The rules are saved",
   "list_delete": "Delete the list",
-  "list_delete_text": "Only a list that no form uses can be deleted. It goes from all devices.",
+  "list_delete_text": "Only a list that no form uses, and that no link for single people was made from, can be deleted. It goes from all devices.",
   "list_delete_title": "Delete “{name}”?",
   "list_delete_ask": "{n, plural, =0 {The list is empty.} one {The list and its # row disappear from this website and from all devices.} other {The list and its # rows disappear from this website and from all devices.}} You cannot bring it back here. Export it first if you may need it.",
   "list_deleted": "The list {name} is deleted",

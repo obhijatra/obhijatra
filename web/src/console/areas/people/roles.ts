@@ -4,6 +4,7 @@
 import type { Cap, Person, PersonRole, RoleIn, RoleOut } from '@/lib/api/types.gen';
 import { formatDate } from '@/lib/i18n';
 import { composed } from '@/lib/search';
+import { endOfDay } from '@/ui/use/dates';
 import { p } from './words';
 
 // Names of things the server knows by an ID, and the fields with which a role is given.
@@ -92,12 +93,6 @@ export function giftOut(gift: Gift, role: RoleOut | undefined): RoleIn {
     return {
         role: gift.role ?? '',
         rows: kind === 'match' ? { kind, field, property: detailFor(field) } : { kind },
-        ...(gift.until && { expires_at: endOf(gift.until) }),
+        ...(gift.until && { expires_at: endOfDay(gift.until) }),
     };
-}
-
-/** The moment a day is over, where the person who chose it is. */
-function endOf(day: string): number {
-    const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-    return new Date(y, m - 1, d + 1).getTime();
 }

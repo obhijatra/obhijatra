@@ -8,6 +8,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/obhijatra/obhijatra/server/internal/entities"
@@ -72,7 +73,7 @@ type NeededFile struct {
 // DraftWarning is something about the form that a person should know before publishing. About names what
 // it concerns, for example a list.
 type DraftWarning struct {
-	// Code is odk_encryption, list_new (publishing makes a list with this name), or a reason why a
+	// Code is odk_encryption, list_other_name (a file name stands for one shared list and is the name of another), list_new (publishing makes a list with this name), or a reason why a
 	// list cannot be used, from the entities package.
 	Code  string `json:"code"`
 	About string `json:"about,omitempty"`
@@ -214,6 +215,12 @@ func (c *Check) warn(lists map[string]string) {
 		c.Warnings = append(c.Warnings, DraftWarning{Code: "odk_encryption"})
 	}
 	known := slices.Collect(maps.Values(lists))
+	for _, f := range c.Files {
+		name, _ := strings.CutSuffix(f.Name, ".csv")
+		if l := lists[f.List]; l != "" && l != name && slices.Contains(known, name) {
+			c.Warnings = append(c.Warnings, DraftWarning{Code: "list_other_name", About: f.Name})
+		}
+	}
 	for _, l := range c.lists {
 		if !slices.Contains(known, l.name) {
 			c.Warnings = append(c.Warnings, DraftWarning{Code: "list_new", About: l.name})

@@ -1,0 +1,166 @@
+/* SPDX-FileCopyrightText: 2026 Aninda Studio (GRU953) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Obhijatra-Commercial */
+
+/* Forms by link: one column, made for a phone. */
+
+.f-page {
+    max-inline-size: var(--kds-size-sheet-max);
+    margin-inline: auto;
+}
+
+.f-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kds-space-8) var(--kds-space-12);
+    padding: var(--kds-space-12) var(--kds-space-page);
+}
+
+.f-site {
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+    font-weight: var(--kds-weight-strong);
+    overflow-wrap: anywhere;
+}
+
+.f-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kds-space-32);
+    padding: var(--kds-space-16) var(--kds-space-page) var(--kds-space-64);
+}
+
+.f-looking {
+    display: grid;
+    justify-items: center;
+    gap: var(--kds-space-16);
+    padding-block-start: 25vh;
+    text-align: center;
+}
+
+.f-door {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kds-space-32);
+}
+
+.f-notice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kds-space-12);
+    padding-block-start: var(--kds-space-24);
+}
+
+.f-notice-mark {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.f-notice > .f-row-actions {
+    padding-block-start: var(--kds-space-8);
+}
+
+.f-door h1,
+.f-row-text {
+    overflow-wrap: anywhere;
+}
+
+/* The office writes these with lines of its own. */
+.f-text {
+    font-size: var(--kds-type-body-l-size);
+    line-height: var(--kds-type-body-l-line);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.f-kept {
+    padding-block-start: var(--kds-space-24);
+    border-block-start: 1px solid var(--kds-color-divider);
+    color: var(--kds-color-on-surface-variant);
+}
+
+.f-given {
+    padding-inline-start: var(--kds-space-24);
+}
+
+/* Whoever wrote the address can have put anything here. */
+.f-given li {
+    max-block-size: 4lh;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.f-sum {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kds-space-16);
+}
+
+.f-rows > * + * {
+    border-block-start: 1px solid var(--kds-color-divider);
+}
+
+.f-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kds-space-8) var(--kds-space-16);
+    padding-block: var(--kds-space-12);
+}
+
+.f-row-text {
+    display: grid;
+    flex: 1 1 14rem;
+    gap: var(--kds-space-4);
+}
+
+.f-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kds-space-8);
+}
+
+.f-waiting {
+    padding: var(--kds-space-16);
+    border-radius: var(--kds-radius-l);
+    background: var(--kds-color-surface-container-low);
+}
+
+/* After sending */
+
+.f-thanks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--kds-space-12);
+    padding-block: var(--kds-space-32);
+    text-align: center;
+}
+
+.f-thanks-mark {
+    color: var(--kds-color-on-surface-variant);
+}
+
+.f-thanks-sent {
+    color: var(--kds-color-success);
+}
+
+.f-thanks-refused {
+    color: var(--kds-color-error);
+}
+
+.f-thanks-bar,
+.f-thanks-sum {
+    inline-size: 100%;
+    max-inline-size: 24rem;
+    text-align: start;
+}
+
+.f-thanks-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--kds-space-12);
+    padding-block-start: var(--kds-space-16);
+}

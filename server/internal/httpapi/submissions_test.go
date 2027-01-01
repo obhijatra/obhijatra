@@ -109,6 +109,9 @@ func (b *browser) get(path string, header map[string]string) (*http.Response, st
 	if err != nil {
 		b.t.Fatal(err)
 	}
+	if b.key != "" {
+		b.introduce(r)
+	}
 	for k, v := range header {
 		r.Header.Set(k, v)
 	}
