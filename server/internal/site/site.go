@@ -94,6 +94,8 @@ type Site struct {
 	full    atomic.Bool // what Room said last
 	unknown sync.Once   // FreeSpace has said that it does not work
 
+	hooks chan struct{} // see WakeHooks
+
 	open  context.Context // ends when the site is closed
 	close context.CancelFunc
 }
@@ -256,7 +258,7 @@ func Open(ctx context.Context, c Config) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free}
+	s := &Site{DB: db, Keys: keys, Clock: c.Clock, Log: c.Log, Config: c, settings: DefaultSettings(), signers: map[string]*crypto.Signer{}, Free: disk.Free, hooks: make(chan struct{}, 1)}
 	s.open, s.close = context.WithCancel(context.WithoutCancel(ctx))
 	if s.Blobs, err = blob.Open(filepath.Join(c.Data, FilesFolder), keys); err == nil {
 		s.Blobs.Now, s.Blobs.Room = c.Clock, s.Room
@@ -285,6 +287,18 @@ func missingKeys(c Config) error {
 func wrongKeys(c Config) error {
 	return fmt.Errorf("the key file %s does not belong to this server's data, or the data is damaged. Put the right key file back", c.KeyFile)
 }
+
+// WakeHooks says that there are new messages for other programs. Many parts of the server make them, and
+// only one sends them.
+func (s *Site) WakeHooks() {
+	select {
+	case s.hooks <- struct{}{}:
+	default: // it knows already
+	}
+}
+
+// HooksWoken gets something after each WakeHooks, or after several at once.
+func (s *Site) HooksWoken() <-chan struct{} { return s.hooks }
 
 // Close closes the database.
 func (s *Site) Close() error {

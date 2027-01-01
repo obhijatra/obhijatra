@@ -312,6 +312,12 @@ func broughtBack(t *store.Tx, id string, since int64) (bool, error) {
 // taken finishes a join: all revisions of edit are in the record into. last is the one that counts from now
 // on, if it is one of them.
 func (s Service) taken(t *store.Tx, edit, into store.SubmissionRow, last store.SubmissionRevision, now int64) error {
+	// Whoever was told of the edit as a record of its own must hear that there is none any more.
+	if edit.DeletedAt == 0 {
+		if err := s.tell(t, edit.ID, HookDeleted, edit.Rev, now); err != nil {
+			return err
+		}
+	}
 	if err := t.DissolveSubmission(edit.ID, into.ID); err != nil {
 		return err
 	}

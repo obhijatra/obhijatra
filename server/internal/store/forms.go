@@ -133,8 +133,12 @@ func (t *Tx) UpdateForm(f Form) error {
 		f.XMLFormID, f.Name, f.Status, f.Access, null(f.CurrentVersion), string(f.Settings), JSON(f.Encryption), f.UpdatedAt, f.ID)
 }
 
-// DeleteForm marks a form as deleted. Its versions and records stay in the database.
+// DeleteForm marks a form as deleted. Its versions and records stay in the database, but the webhooks that are for
+// this form only go.
 func (t *Tx) DeleteForm(id string, at int64) error {
+	if err := t.dropFormHooks(id); err != nil {
+		return err
+	}
 	return t.MustChange(`UPDATE forms SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, at, at, id)
 }
 

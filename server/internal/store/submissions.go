@@ -449,6 +449,9 @@ func (t *Tx) DissolveSubmission(id, into string) error {
 	if _, err := t.Exec(`UPDATE submission_events SET submission_id = ?, n = n - 1000000 WHERE submission_id = ?`, into, id); err != nil {
 		return err
 	}
+	if err := t.forgetHookAnswers(id); err != nil {
+		return err
+	}
 	return t.MustChange(`DELETE FROM submissions WHERE id = ?`, id)
 }
 
@@ -609,6 +612,9 @@ func (t *Tx) PurgeSubmission(form, id string, at int64) ([]string, error) {
 		if _, err := t.Exec(q, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := t.forgetHookAnswers(id); err != nil {
+		return nil, err
 	}
 	return hashes, t.MustChange(`DELETE FROM submissions WHERE id = ? AND form_id = ?`, id, form)
 }
