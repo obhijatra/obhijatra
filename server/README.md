@@ -85,7 +85,7 @@ Without options the server answers only on the computer it runs on. It refuses t
 |---|---|
 | A server on the internet with its own domain name | `--domain survey.example.org`: gets a free certificate and renews it. The name has to lead to this computer, and its ports 80 and 443 have to be open from the internet |
 | A web server such as nginx, Caddy or HAProxy in front | `--behind-proxy --url https://survey.example.org`: that server encrypts, and tells this one who the visitor is (see below) |
-| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers. For browsers only, so far |
+| An office without internet | `--office 192.168.1.10`: makes a certificate that people install once on their phones and computers. The Android app needs none on the phone |
 | A certificate of your own | `--listen 0.0.0.0:443 --tls-cert server.crt --tls-key server.key --url https://survey.example.org`. Keep the two files in a folder such as `/etc/obhijatra-certificate`, where the server's user can read them |
 | A closed test network | `--listen 0.0.0.0:8080 --insecure-http`: nothing is encrypted, and the Android app refuses to connect |
 
@@ -100,7 +100,7 @@ A *certificate* is a small file that proves to a browser that it talks to the ri
 
 An office that has a domain name of its own can spare people the installing: on a computer with internet, get a certificate for a name such as `survey.example.org` with any program that can prove the name through a DNS record, copy the two files to the server (`--tls-cert`, `--tls-key`), and let the router answer the server's address for that name. The server notices within a minute when the files are replaced by newer ones. The overview of the website warns before the certificate ends.
 
-**The Android app** accepts only certificates that Android knows by itself, also when somebody has installed another one on the phone. It reaches a server that has a domain name, with `--domain` or with a certificate for that name, but not yet one with `--office`. Where that is used, phones collect with the browser.
+**The Android app** reaches a server that has a domain name, with `--domain` or with a certificate for that name, and one with `--office`. For the second nobody installs anything on the phone: the server names its authority in what it says about itself, signed with the key that the square code or the 12 characters stand for. The app does not accept certificates that somebody has installed on the phone, so a certificate of your own (`--tls-cert`) must come from an authority that Android knows by itself.
 
 **Behind a proxy.** A *proxy* is a web server that takes the visitors' requests and passes them on. It must send two headers with every request: `X-Forwarded-For` with the visitor's address added at the end, and `X-Forwarded-Proto` with `https`. Caddy does so by itself; nginx needs these lines:
 
@@ -269,7 +269,7 @@ obhijatra change-signing-key
 
 Phones and browsers learn of the new key by themselves, each when it is next in contact, and nobody has to do anything on them. The server keeps an old key for as long as some device has not heard of the new one. Device codes that were not used yet stop working, because the link holds the old fingerprint; the command names the people who need a new one. Make a new backup afterwards, since an older one has only the old key.
 
-If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that.
+If someone else may have the key, for example after a break-in, use `change-signing-key --stolen`. The old key then counts for nothing from that moment, and every phone and browser has to be connected again with a new code. What people have finished stays on their devices and is sent after that. The Android app cannot tell your new key from that of somebody else who pretends to be your server. So on a phone that has joined before, it asks the first person who enters a new code whether the office really has a new key. Tell people in person or by telephone that it has; they are told not to trust a message that came with the code. A phone that was away during an ordinary change of the key asks the same.
 
 ## Room on the disk
 

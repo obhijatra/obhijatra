@@ -59,16 +59,21 @@ grep -m1 'TOTAL PSS' "$out/memory.txt" || true
 
 # ---- The tests ----
 
-# Runs one class of tests in an app that nobody has used yet, and keeps its report.
+# Runs one class of tests, or one test of it (class#test), in an app that nobody has used yet. Keeps its report and its
+# pictures under the name that comes first.
 run_test() {
-  local class=$1 result=0
-  shift
+  local name=$1 class=$2 result=0
+  shift 2
   "$adb" uninstall "$app" > /dev/null 2>&1 || true
   (cd "$root/android" && ./gradlew ":app:connected${build^}AndroidTest" -Pobhijatra.emulator=true \
     "-Pobhijatra.test.build=$build" \
     "-Pandroid.testInstrumentationRunnerArguments.class=io.github.obhijatra.app.$class" "$@") || result=$?
   if [ -d "$root/android/app/build/reports/androidTests/connected" ]; then
-    cp -R "$root/android/app/build/reports/androidTests/connected" "$out/report-$class"
+    cp -R "$root/android/app/build/reports/androidTests/connected" "$out/report-$name"
+  fi
+  # The next run throws these away.
+  if [ -d "$root/android/app/build/outputs/connected_android_test_additional_output" ]; then
+    cp -R "$root/android/app/build/outputs/connected_android_test_additional_output" "$out/pictures-$name"
   fi
   return "$result"
 }
@@ -96,7 +101,7 @@ closed_network() {
 }
 
 "$adb" logcat -c
-run_test StartTest
+run_test StartTest StartTest
 "$adb" logcat -d -v raw -s StartTest:I | grep 'first screen' || true
 
 closed=0
@@ -142,8 +147,34 @@ code=$(grep -o 'code=[A-Z0-9]\{5\}-[A-Z0-9]\{5\}' "$out/server.log" | head -1 | 
 "$adb" reverse "tcp:$port" "tcp:$port"
 "$adb" logcat -c
 result=0
-run_test FirstPathTest \
+run_test FirstPathTest FirstPathTest \
   "-Pandroid.testInstrumentationRunnerArguments.server=$address" \
   "-Pandroid.testInstrumentationRunnerArguments.code=$code" || result=$?
 "$adb" logcat -d > "$out/logcat-first-path.txt"
+stop_server
+
+# An office without internet: the server has made its certificate itself, and the phone reaches it in the network that
+# both are in. For an emulator that is the address of the computer around it. The certificate is for that address, so
+# this server says in its log when it is ready.
+port=18443
+address="https://10.0.2.2:$port"
+mkdir "$out/server"
+"$server_program" serve --office 10.0.2.2 --office-page off --listen "127.0.0.1:$port" \
+  --data "$out/server/data" --keys "$out/server/keys.json" > "$out/office.log" 2>&1 &
+server=$!
+for _ in $(seq 120); do
+  if grep -q 'ready address=' "$out/office.log" || ! kill -0 "$server" 2> /dev/null; then break; fi
+  sleep 0.5
+done
+if ! grep -q "ready address=$address" "$out/office.log"; then
+  cat "$out/office.log"
+  echo "::error::the server with a certificate of its own did not start"
+  exit 1
+fi
+code=$(grep -o 'code=[A-Z0-9]\{5\}-[A-Z0-9]\{5\}' "$out/office.log" | head -1 | cut -d= -f2)
+"$adb" logcat -c
+run_test OfficeWithoutInternet 'FirstPathTest#firstRecordGoesFromTheCodeToTheOfficeAndBack' \
+  "-Pandroid.testInstrumentationRunnerArguments.server=$address" \
+  "-Pandroid.testInstrumentationRunnerArguments.code=$code" || result=$?
+"$adb" logcat -d > "$out/logcat-office.txt"
 exit $((result | closed))

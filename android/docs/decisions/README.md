@@ -13,3 +13,4 @@ Short records of what was decided, why, and what was turned down. The larger dec
 | [04](04-no-frameworks.md)              | No framework for navigation, dependency injection or databases |
 | [05](05-wording-as-icu-messages.md)    | The wording stays ICU messages on the phone                    |
 | [06](06-what-the-build-refuses.md)     | The build refuses calls and permissions that nobody has reviewed |
+| [07](07-a-server-with-its-own-certificate.md) | The app believes the authority that a server in an office has named itself |

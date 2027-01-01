@@ -145,6 +145,13 @@ class LooksTest {
     fun foundByTyping() = check("check-compare") { it.found.copy(fingerprint = it.fingerprint) }
 
     @Test
+    fun newKey() = check("check-new-key") { JoinStage.NewKey(it.organisation) }
+
+    /** As it is when the store cannot be read: behind a locked screen, or after a wipe. */
+    @Test
+    fun newKeyOfAnAddress() = check("check-new-key-address") { JoinStage.NewKey(it.address) }
+
+    @Test
     fun joining() = check("check-joining") { it.found.copy(joining = true) }
 
     @Test

@@ -3,6 +3,7 @@
 package io.github.obhijatra.app.sync.device.vault
 
 import io.github.obhijatra.app.core.crypto.DamagedException
+import io.github.obhijatra.app.core.crypto.Jwk
 import io.github.obhijatra.app.core.crypto.MemoryKey
 import io.github.obhijatra.app.core.crypto.lockBytes
 import io.github.obhijatra.app.core.crypto.openBytes
@@ -13,6 +14,8 @@ import io.github.obhijatra.app.sync.device.DeviceError.Code.DAMAGED
 import io.github.obhijatra.app.sync.device.DeviceError.Code.KEYS_UNAVAILABLE
 import io.github.obhijatra.app.sync.device.DeviceError.Code.NOT_FOUND
 import io.github.obhijatra.app.sync.device.phone.Phone
+import io.github.obhijatra.app.sync.device.phone.Reader
+import io.github.obhijatra.app.sync.device.phone.Writer
 import io.github.obhijatra.app.sync.device.sync.FormItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -51,6 +54,58 @@ internal class Registry(phone: Phone, private val work: CoroutineDispatcher) {
         val next = row?.let(change)
         if (next != null && next !== row) Tables.people.put(tx, next)
     }
+
+    /**
+     * Changes whom this phone believes at an address inside an office, in every row of this site at once: also in an
+     * enrolment that lacks its PIN yet, and in what is left of a store that was wiped.
+     */
+    fun changeOffice(tx: Writer, site: String, change: (OfficeRow) -> OfficeRow) {
+        for (row in Tables.people.all(tx).filter { it.site == site }) {
+            val next = change(row.office)
+            if (next != row.office) Tables.people.put(tx, row.copy(office = next))
+        }
+        for (row in Tables.enrolments.all(tx)) {
+            val granted = row.granted?.takeIf { it.site == site } ?: continue
+            val next = change(granted.office)
+            if (next != granted.office) Tables.enrolments.put(tx, row.copy(granted = granted.copy(office = next)))
+        }
+    }
+
+    /** Notes what a server has granted. Nothing changes for the others at the site yet; see [settle]. */
+    suspend fun grant(row: EnrolmentRow, granted: Granted): EnrolmentRow = db.write { tx ->
+        val offices = Tables.people.all(tx).map { it.office } +
+            Tables.enrolments.all(tx).mapNotNull { it.granted?.office }
+        val number = 1 + (offices.maxOfOrNull { it.number } ?: 0)
+        val done = row.copy(granted = granted.copy(office = granted.office.copy(number = number)))
+        done.also { Tables.enrolments.put(tx, it) }
+    }
+
+    /**
+     * This enrolment is finished. A new code says anew whom to believe, also for those who joined the same site before.
+     * Not earlier: somebody who gives up before there is a PIN leaves everything to the others as it was. What a later
+     * code has brought stays. So does a key that counts only since this code was sent: nobody has said yes to another
+     * in its place. Returns whom the new person believes.
+     */
+    fun settle(tx: Writer, granted: Granted): OfficeRow {
+        val now = officeOfPeople(tx, granted.site)
+        if (now != null && now.keys.none { it == granted.siteKey || it in granted.instead }) return now
+        changeOffice(tx, granted.site) { if (it.number < granted.office.number) granted.office else it }
+        return granted.office
+    }
+
+    /**
+     * The keys that count at this site now, among them one that was announced; none if nobody has enrolled there. What
+     * is left of a store that was wiped counts as well, because its sealed records depend on that. An enrolment that is
+     * not finished counts as long as there is no other.
+     */
+    suspend fun keysAt(site: String): List<Jwk> = db.read { tx ->
+        val begun = Tables.enrolments.all(tx).mapNotNull { row -> row.granted?.takeIf { it.site == site }?.office }
+        (officeOfPeople(tx, site) ?: begun.maxByOrNull { it.number })?.keys.orEmpty()
+    }
+
+    /** They all have the same one. */
+    private fun officeOfPeople(tx: Reader, site: String): OfficeRow? =
+        Tables.people.all(tx).find { it.site == site }?.office
 
     suspend fun <T> off(task: suspend () -> T): T = withContext(work) { task() }
 

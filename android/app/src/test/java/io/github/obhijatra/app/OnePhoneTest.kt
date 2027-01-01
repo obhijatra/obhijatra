@@ -9,10 +9,15 @@ import io.github.obhijatra.app.feature.enrol.EnrolDestination
 import io.github.obhijatra.app.feature.work.WorkPlace
 import io.github.obhijatra.app.feature.work.WorkPlace.Main
 import io.github.obhijatra.app.places.Place
+import io.github.obhijatra.app.sync.device.sync.MadeUpServer
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Several people, links that other apps hand over, and what the office does to a phone. */
@@ -58,6 +63,46 @@ internal class OnePhoneTest : WholeApp() {
         hand.press(R.string.common_cancel)
         hand.goBack()
         arrivesAt(Main.FORMS)
+    }
+
+    /** Somebody has sent a code for a server that says it is the one which this phone knows already. */
+    @Test
+    fun `the question about a new key outlives a turn of the phone and the lock`() {
+        works()
+        val other = MadeUpServer({ server.now }, "https://other.example.org", server.id)
+        app.below.between { next -> { r -> if (r.url.startsWith(other.url)) other.handle(r) else next(r) } }
+
+        fun comesToTheQuestion() {
+            share("Please join: ${other.link(other.newCode(name = "Karim Mia"))}")
+            arrivesAt(Place.Joining(EnrolDestination.CheckServer))
+            hand.press(R.string.collect_join_now)
+            hand.sees(R.string.android_join_new_key)
+            val since = TimeSource.Monotonic.markNow()
+            turn()
+            hand.sees(R.string.android_join_new_key)
+            // An answer that comes too soon is only a second tap on the button before.
+            app.until("the question has been read") { since.elapsedNow() > 1.seconds }
+        }
+        comesToTheQuestion()
+        passes(16.minutes)
+        assertNull("the phone has locked", session.now.value.working)
+        hand.sees(R.string.android_join_new_key)
+        shoot("new-key")
+        assertEquals(setOf("GET /osp/v1/site"), other.log.toSet())
+        hand.press(R.string.android_join_new_key_no)
+        arrivesAt(Place.Joining(EnrolDestination.Join))
+        hand.goBack()
+        unlocks()
+        arrivesAt(Main.FORMS)
+        assertEquals(1, session.now.value.people.size)
+
+        comesToTheQuestion()
+        hand.press(R.string.android_join_new_key_yes)
+        hand.sees(R.string.collect_welcome, "name" to "Karim Mia")
+        choosesPin(OTHER_PIN)
+        hand.press(R.string.collect_to_forms)
+        arrivesAt(Main.FORMS)
+        assertEquals(2, session.now.value.people.size)
     }
 
     @Test

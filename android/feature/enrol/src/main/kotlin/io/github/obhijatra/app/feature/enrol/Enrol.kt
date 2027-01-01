@@ -48,7 +48,7 @@ class Enrol(
 
             EnrolDestination.TypeCode -> JoinTypeHolder(session, joining, host)
 
-            EnrolDestination.CheckServer -> JoinCheckHolder(session, joining, scope, host)
+            EnrolDestination.CheckServer -> JoinCheckHolder(session, joining, scope, host, time)
 
             EnrolDestination.ChoosePin -> ChoosePinHolder(session, joining, scope, app, host)
 

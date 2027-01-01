@@ -113,6 +113,23 @@ class MessageReadersTest {
         for ((from, to) in broken) assertNull(to, readDescriptor(json(whole.replace(from, to))))
     }
 
+    /** The rest of the description counts all the same: without it nobody could follow the server to a real certificate. */
+    @Test
+    fun `a site names at most four authorities, and a list that cannot be read names nobody`() {
+        val seal = TestIdentity.make().recipient
+        val key = TestKey.make().jwk.toJson()
+
+        fun named(tls: String) = checkNotNull(
+            readDescriptor(
+                json("""{"v":1,"id":"s","name":"S","url":"https://a.lan","jwk":$key,"seal":["$seal"],"iat":5$tls}""")
+            )
+        ).tls
+        assertEquals(listOf("a", "b"), named(""","tls":["a","b"]"""))
+        assertEquals(listOf("a", "b", "c", "d"), named(""","tls":["a","b","c","d","e"]"""))
+        val broken = listOf("", ""","tls":[]""", ""","tls":null""", ""","tls":"a"""", ""","tls":["a",5]""")
+        for (tls in broken) assertEquals(tls, emptyList<String>(), named(tls))
+    }
+
     @Test
     fun `a page with an item that this app cannot read is no page`() {
         fun page(items: String) = readPage(

@@ -8,6 +8,7 @@ import io.github.obhijatra.app.sync.device.Person
 import io.github.obhijatra.app.sync.device.vault.PersonRow
 import io.github.obhijatra.app.sync.device.vault.Pins
 import io.github.obhijatra.app.sync.device.vault.Registry
+import io.github.obhijatra.app.sync.device.vault.Tables
 import java.text.Collator
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +73,14 @@ internal class PeopleList(private val registry: Registry) {
                 changed()
             }
         }
+    }
+
+    /** The name under which this phone knows a site, or its address while the name cannot be read. */
+    suspend fun siteName(site: String): String {
+        val rows = registry.people().filter { it.site == site }.sortedByDescending { it.order }
+        val begun = registry.db.read { Tables.enrolments.all(it) }.filter { it.granted?.site == site }
+        val names = rows.map { namesOf(it).site } + begun.mapNotNull { it.granted?.siteName }
+        return names.find { it.isNotEmpty() } ?: (rows.map { it.url } + begun.map { it.url }).firstOrNull().orEmpty()
     }
 
     suspend fun lock(person: String, names: Names): ByteArray =

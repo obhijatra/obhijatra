@@ -52,7 +52,7 @@ private class Work(
 )
 
 /** What keeps the app from its server although there is a network, and what only a person can change. */
-private val barriers = setOf(Code.LOCAL_NETWORK_CLOSED, Code.CERTIFICATE_REFUSED)
+private val barriers = certificateFaults + Code.LOCAL_NETWORK_CLOSED
 
 /**
  * Decides what to do for one person, does it, and says when to look again. One turn at a time, whoever asks for it:
@@ -93,6 +93,12 @@ internal class Turns(
     /** Set while the server cannot be told how this phone is doing. Nothing else waits for that. */
     private val reports = Pause(phone)
 
+    /**
+     * Set after a question of [askForAuthorities] that brought nothing new: in a café whose network uses the address
+     * of the office, it would never bring anything. Nothing else waits for that.
+     */
+    private val questions = Pause(phone)
+
     /** The network on which we were when we last heard of one. */
     private var network = phone.network.facts.value.id
 
@@ -131,6 +137,8 @@ internal class Turns(
         if (here.id == network) return
         network = here.id
         isUntried = true
+        // On this network it may really be the server that answers.
+        questions.cut(byPerson = false)
         forgetBarrier()
         pace.networkChanged()
     }
@@ -246,7 +254,8 @@ internal class Turns(
         val work = look()
         if (!manual && !work.waiting) return Plan(reports.wait)
         // Nothing goes by itself over a connection that broke until a check has got through.
-        val isBreakOver = everything.isOver && everything.fault?.isCode(Code.NO_CONNECTION) == true
+        val isBreakOver =
+            everything.isOver && everything.fault?.isCode(Code.NO_CONNECTION, Code.CERTIFICATE_UNKNOWN) == true
         // A record that was finished a moment ago does not wait for the next regular check, nor what waited for that.
         if (isNew(work.due) || isBreakOver) checkAt = 0
         if (manual || checkAt <= phone.elapsed()) check()
@@ -297,9 +306,22 @@ internal class Turns(
         // Before the check, so that a move to another network in the middle of it asks for another one.
         checkAt = phone.elapsed() + CHECK_EVERY_MS
         val following = async { followSite(vault, client) }
+        val known = vault.personRow().office.authorities
         var now = monitor.check()
-        // What was found out about the old address says nothing about the new one.
-        if (following.await() && now != Connection.GOOD) now = monitor.check()
+        val followed = following.await()
+        if (followed == Followed.DONE && now != Connection.GOOD) {
+            // What was found out about the old address says nothing about the new one.
+            monitor.giveAnotherChance()
+            now = monitor.check()
+        }
+        // Somebody else at the site may have learned of new authorities in the middle of it.
+        val isLate = now != Connection.GOOD && vault.personRow().office.authorities != known
+        if (isLate || (!monitor.gotThrough && learnsMore(followed))) {
+            followSite(vault, client)
+            // The line was never at fault. Counted against it, these refusals would hold everything up for ten minutes.
+            monitor.giveAnotherChance()
+            now = monitor.check()
+        }
         if (!monitor.gotThrough) {
             isUntried = true
             client.barrier()?.let { stopAt(it) }
@@ -315,6 +337,22 @@ internal class Turns(
         }
         found = now
         if (isBetter) startAfresh(byPerson = false)
+    }
+
+    /**
+     * True if the site has named authorities that this phone did not know. Asks whoever answers without a certificate
+     * that fits, at the server's address and, if it was [followed] to there, at the one that it has announced: nobody
+     * may be left at the old one who could say so. At most once for every check.
+     */
+    private suspend fun learnsMore(followed: Followed): Boolean {
+        val strangers = listOfNotNull(
+            client.url.takeIf { client.barrier() == Code.CERTIFICATE_UNKNOWN },
+            vault.personRow().movedTo.takeIf { followed == Followed.CERTIFICATE_UNKNOWN }
+        )
+        if (strangers.isEmpty() || !questions.isOver) return false
+        // Before the question, so that a fault in the middle of it ends in a pause as well.
+        questions.begin(DeviceError(Code.CERTIFICATE_UNKNOWN))
+        return strangers.any { askForAuthorities(vault, it) }.also { if (it) questions.end() }
     }
 
     /** Nothing is wrong with the line itself, so what the check has seen of it is worth nothing. */
@@ -366,7 +404,7 @@ internal class Turns(
     /** Forgets earlier failures: the person asked, or the connection has become good or is untried. */
     private suspend fun startAfresh(byPerson: Boolean) {
         isUntried = false
-        listOf(everything, records, news.pause, reports).forEach { it.cut(byPerson) }
+        listOf(everything, records, news.pause, reports, questions).forEach { it.cut(byPerson) }
         troubled.clear()
         val held = vault.ledger().packages.values.filter { it.nextAt > 0 || it.isUnreadable }.ifEmpty { return }
         val device = vault.personRow().device

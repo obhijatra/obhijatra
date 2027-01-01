@@ -15,6 +15,8 @@ import io.github.obhijatra.app.sync.device.sync.noNetwork
 import io.github.obhijatra.app.sync.device.sync.times
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -154,6 +156,32 @@ class JoinCheckHolderTest {
         at<ChoosePinHolder>()
         assertEquals(1, other.devices.size)
         assertEquals(0, server.devices.size)
+    }
+
+    /** Otherwise nobody would compare the letters of the typed address: the link that came last needs no such step. */
+    @Test
+    fun `a link that comes together with the answer about a typed code takes its place as well`() {
+        for (later in 0..12) {
+            onANewPhone {
+                val other = MadeUpServer({ server.now }, "https://other.example.org")
+                val link = below.link()
+                below.between { next ->
+                    { r ->
+                        if (r.url.startsWith(other.url)) {
+                            place.launch {
+                                repeat(later) { yield() }
+                                joining.offer(link)
+                            }
+                            other.handle(r)
+                        } else {
+                            next(r)
+                        }
+                    }
+                }
+                types(other.newCode(), "other.example.org")
+                assertEquals("$later steps later", JoinStage.Found("Test Organisation", address), stage)
+            }
+        }
     }
 
     // ---- Joining it ----

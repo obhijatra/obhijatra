@@ -127,9 +127,16 @@ class ClosedNetworkTest {
     }
 
     @Test
-    fun `whoever has a certificate that is not accepted reads so, and is asked for nothing`() {
-        val shown = SyncState(unsent = 2, error = Code.CERTIFICATE_REFUSED, nextTry = NOW).shown()
-        val words = speaker().errorWords("certificate_refused")
+    fun `whoever has a certificate that is not accepted reads so, and is asked for nothing`() =
+        readsWhyNothingGoes(Code.CERTIFICATE_REFUSED, "certificate_refused")
+
+    @Test
+    fun `whoever is at an address of the office where nobody vouches for the server reads so`() =
+        readsWhyNothingGoes(Code.CERTIFICATE_UNKNOWN, "certificate_unknown")
+
+    private fun readsWhyNothingGoes(code: Code, named: String) {
+        val shown = SyncState(unsent = 2, error = code, nextTry = NOW).shown()
+        val words = speaker().errorWords(named)
         assertEquals(words, speaker().whyWaiting(shown))
         onOutbox(frame(shown)) {
             onNodeWithText(words, substring = true).assertExists()

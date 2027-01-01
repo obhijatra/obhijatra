@@ -64,7 +64,8 @@ class SyncEngine internal constructor(
     private val phone = vault.phone
     private val keeper = StateKeeper(vault)
     internal val monitor: Monitor = Monitor(phone.network, phone::elapsed) { vault.personRow().isHome(client.hello()) }
-    private val client: Client = Client(phone, person.url, person.site, person.requestKey, monitor)
+    private val client: Client =
+        Client(phone, person.url, person.site, person.requestKey, monitor) { vault.personRow().office.forRequests() }
     private val turns = Turns(vault, client, monitor, keeper, about)
     private val autoLock = AutoLock(vault)
     private val wake = Channel<Unit>(Channel.CONFLATED)

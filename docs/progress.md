@@ -240,6 +240,8 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - **Joining.** With a QR code, a photo of one, a link or a code that is typed. The app checks that it talks to the right server before it hands the code over. Several people can use one phone, each with a PIN and an encrypted store of their own. Nobody can leave a server while finished records wait.
 - **Filling in.** Text, numbers, dates and times, one choice or several (also from long lists with a search), rankings, scales, places, photos, files, bar and QR codes, signatures, groups and repeats. Conditions, calculations and rules of the form, in every language that the form has. Drafts save themselves, and are there again after the app was closed or has died.
 - **Sending.** By itself as soon as the connection is good, also in the background and while the app is locked, or at the press of a button. A large file goes on where it stopped, and can wait for Wi-Fi. A record counts as sent only when the server has confirmed it.
+- **An office without internet.** The app also reaches a server that has made its certificate itself (`--office`), and nobody has to install a certificate on the phone for it: what the server says about itself is signed, and the QR code tells whose signature counts ([decision 07](../android/docs/decisions/07-a-server-with-its-own-certificate.md)). Whoever stands in between gets neither the code nor a record. When the server moves to an address that it has announced, the phones find it there, also with a new certificate.
+- **A code from somebody else.** Anybody can make a code and say that his server is yours. When a server has another key than the one this phone knows, the app sends nothing and asks the person first. Without that question a false server could sign for records that never arrived, and the phone would delete them.
 - **After that.** Corrections that the office asks for, finished records to look at, messages, shared lists, settings, and the office's orders to lock, to send again and to wipe.
 - English and Bangla, light and dark, letters up to twice the size.
 
@@ -248,7 +250,7 @@ The Android app is no longer an empty screen. A person joins a server with it, f
 - Every change runs the tests of the app on GitHub. Most of them use a made-up phone and a made-up server, whose connection breaks and whose clock turns as a test needs it.
 - 251 small stories about filling in forms, the same as for the browser (`conformance/`), run with two versions of JavaRosa, the form engine, and on virtual phones with Android 10 and Android 17.
 - On these two virtual phones, with the memory and the screen of a cheap one, the app also joins the real server program, sends a record, corrects it and sends a photo from the camera. The encrypted store and the reading of codes are tried there as well.
-- `tracker/features.json` names the tests for each of the 159 features that count as passing on Android. The other 415 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
+- `tracker/features.json` names the tests for each of the 182 features that count as passing on Android. The other 392 count as failing, also those that are only partly there or that no test shows, such as drawing on a photo.
 
 **Found by separate reviews, and corrected**
 
@@ -268,7 +270,6 @@ No human being has reviewed this yet. The reviews were made by separate sessions
 - *Notifications.* Whoever does not open the app does not hear of a message or a correction.
 - *A way without a server:* forms and records cannot be handed over as files. A finished record cannot be deleted by hand, nor used as the start of a new one.
 - *Live sessions.* People take part in them with the browser of the phone.
-- *An office without internet whose server has made its certificate itself.* The app accepts only certificates that Android accepts by itself, also when somebody has installed another one on the phone. It cannot reach such a server yet.
 
 **Not tried**
 
