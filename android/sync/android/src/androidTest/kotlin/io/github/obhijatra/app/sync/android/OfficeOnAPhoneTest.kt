@@ -5,6 +5,7 @@ package io.github.obhijatra.app.sync.android
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.obhijatra.app.core.network.OfficeCertificateCases
 import io.github.obhijatra.app.core.network.UncheckedQuestionCases
+import io.github.obhijatra.app.sync.device.DeviceError.Code
 import org.junit.runner.RunWith
 
 /**
@@ -12,7 +13,10 @@ import org.junit.runner.RunWith
  * certificates, which are not those of a computer and change from one Android to the next.
  */
 @RunWith(AndroidJUnit4::class)
-class OfficeCertificateOnAPhoneTest : OfficeCertificateCases()
+class OfficeCertificateOnAPhoneTest : OfficeCertificateCases() {
+    /** Android's TLS ends the handshake before it shows the app such a certificate. */
+    override val keyForSomethingElse = Code.UNEXPECTED
+}
 
 /** The one question that goes to somebody whose certificate nobody has checked. */
 @RunWith(AndroidJUnit4::class)

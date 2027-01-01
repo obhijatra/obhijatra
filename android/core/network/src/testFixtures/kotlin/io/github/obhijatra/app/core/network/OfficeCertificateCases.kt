@@ -25,6 +25,9 @@ abstract class OfficeCertificateCases {
     @get:Rule
     val limit: Timeout = Timeout.seconds(120)
 
+    /** The error for a server whose key may not show who it is. The TLS of some systems breaks that off itself. */
+    protected open val keyForSomethingElse = Code.CERTIFICATE_UNKNOWN
+
     private val open = mutableListOf<AutoCloseable>()
     private val http = OkHttpHttp()
     private val office = MadeUpOffice()
@@ -176,7 +179,7 @@ abstract class OfficeCertificateCases {
     @Test
     fun refusesACertificateMadeForSomethingElse() {
         refuses(ownWith { copy(purpose = CLIENT_ONLY) })
-        refuses(ownWith { copy(usage = SIGNS_CERTIFICATES) })
+        refuses(ownWith { copy(usage = SIGNS_CERTIFICATES) }, code = keyForSomethingElse)
         believes(ownWith { copy(purpose = null, usage = null) })
     }
 
