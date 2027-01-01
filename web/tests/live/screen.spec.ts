@@ -189,6 +189,26 @@ async function inspectAt(page: Page, name: string, look: (typeof LOOKS)[number])
     await page.setViewportSize({ width, height });
 }
 
+test('a key of the screen whose request gets no answer says so, and the next one counts', async ({
+    host,
+    open,
+}) => {
+    const e = await Event.make(host);
+    await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 });
+    await e.do('open');
+    const page = await open(host, await e.screen());
+    await expect(page.getByRole('button', { name: 'Go on (space bar)' })).toBeVisible();
+    const state = '**/api/v1/live/*/state';
+    await page.route(state, () => {});
+    await page.keyboard.press('Space');
+    await expect(page.getByText('The server cannot be reached.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'First' })).toBeHidden();
+    await page.unroute(state);
+    await settled(page);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('heading', { name: 'First' })).toBeVisible();
+});
+
 test('only somebody who may host leads with the keys of the screen', async ({ host, open, site }) => {
     const e = await Event.make(host);
     await e.add('choice', 'First', { options: [option('One'), option('Two')], min: 1, max: 1 }, 'hidden');

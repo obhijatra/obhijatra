@@ -138,18 +138,21 @@ if (fits && !framed)
 
 type Choice = (now: typeof room) => Move | null;
 let busy = false;
+/** Keys do nothing while a step is on its way, so a request that gets no answer is given up, and said so. */
+const soon = () => AbortSignal.timeout(8_000);
 async function lead(choose: Choice) {
     if (busy || !mayLead.value) return;
     busy = true;
     try {
         // Hosts see drafts too, and the screen does not know them.
-        const now = await call('GET /api/v1/live/{session}/state', { path: { session } });
+        const now = await call('GET /api/v1/live/{session}/state', { path: { session }, signal: soon() });
         const move = choose(merged(emptyRoom(), now));
         if (!move) return;
         await call('POST /api/v1/live/{session}/control', {
             path: { session },
             body: wholeMove(move),
             attempt: new Attempt(),
+            signal: soon(),
         });
         follower.nudge();
     } catch (e) {

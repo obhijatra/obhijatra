@@ -39,7 +39,7 @@ const settings = (some: Partial<LiveSettings>): LiveSettings => ({
  * After a step the screen takes no other one for a moment, so that pressing twice is one step. Other keys count again as
  * soon as the server has answered, and the wall can show the change a moment before that.
  */
-export const settled = (page: Page) => page.waitForTimeout(1_000);
+export const settled = (page: Page) => page.waitForTimeout(2_000);
 
 export const option = (text: string, more: { correct?: boolean } = {}) => ({
     id: randomUUID(),
