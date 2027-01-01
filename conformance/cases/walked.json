@@ -91,7 +91,8 @@
             "/data/plot[1]/corner[1]/area": "1133764",
             "/data/plot[1]/corner[4]/way": "3245",
             "/data/plot[1]/whole": "1133764",
-            "/data/plot[1]/to_gate": ""
+            "/data/plot[1]/to_gate": "",
+            "/data/plot[1]/round": ""
           }
         },
         {
@@ -104,7 +105,8 @@
             "/data/plot[1]/corner[1]/area": "1133764",
             "/data/plot[1]/corner[5]/way": "3245",
             "/data/plot[1]/whole": "1133764",
-            "/data/plot[1]/to_gate": ""
+            "/data/plot[1]/to_gate": "",
+            "/data/plot[1]/round": ""
           }
         },
         {
@@ -121,7 +123,8 @@
             "/data/plot[1]/corner[1]/area": "1133764",
             "/data/plot[1]/corner[5]/way": "3150",
             "/data/plot[1]/whole": "1133764",
-            "/data/plot[1]/to_gate": ""
+            "/data/plot[1]/to_gate": "",
+            "/data/plot[1]/round": "3018"
           }
         },
         {
@@ -133,7 +136,8 @@
           "finalise": "ok",
           "record": {
             "/data/plot[1]/whole": "1133764",
-            "/data/plot[1]/to_gate": "1019"
+            "/data/plot[1]/to_gate": "1019",
+            "/data/plot[1]/round": "3018"
           }
         }
       ]

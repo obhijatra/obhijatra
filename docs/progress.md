@@ -18,8 +18,8 @@ A close comparison of the browser app with the form engine of the phone, and of 
 - An answer whose choice has left the list for a moment is not lost when its entry is taken out and put back.
 - Words of the form in a calculation follow the language that is chosen. Numbers in labels with HTML or code stand there as they are.
 - Choices in random order with a number of one's own (`seed=${number}`) have the order of the person that is asked, on both.
-- The area or the length of a way over places that are walked one by one leaves out a place that is still empty. The Android app took it for a point in the Atlantic, and a field had hundreds of square kilometres. That app also understands now when a condition is only a path, such as `${job}[hours > 3]`: whoever has such a job.
-- 36 more small stories in `conformance/`, 280 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
+- The area or the length of a way over places that are walked one by one leaves out a place that is still empty. The Android app took it for a point in the Atlantic, and a field had hundreds of square kilometres. That app also understands now when a condition is only a path, such as `${job}[hours > 3]`: whoever has such a job. A number 0 says no there, on both.
+- 37 more small stories in `conformance/`, 281 in all, say what both engines have to do; [differences.md](../conformance/differences.md) lists where they still differ and why.
 
 **Sending**
 

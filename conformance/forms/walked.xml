@@ -24,6 +24,7 @@
             <whole/>
             <gate/>
             <to_gate/>
+            <round/>
           </plot>
           <plot>
             <owner/>
@@ -36,6 +37,7 @@
             <whole/>
             <gate/>
             <to_gate/>
+            <round/>
           </plot>
           <meta>
             <instanceID/>
@@ -50,6 +52,7 @@
       <bind nodeset="/data/plot/whole" type="string" calculate="round(enclosed-area( ../corner/gps ), 0)"/>
       <bind nodeset="/data/plot/gate" type="geopoint"/>
       <bind nodeset="/data/plot/to_gate" type="string" calculate="round(distance( ../corner[position() = 1]/gps ,  ../gate ), 0)"/>
+      <bind nodeset="/data/plot/round" type="string" calculate="round(distance( ../corner[position() = 2]/gps ,  ../gate ,  ../corner[position() = 2]/gps ), 0)"/>
       <bind nodeset="/data/meta/instanceID" type="string" readonly="true()" jr:preload="uid"/>
     </model>
   </h:head>

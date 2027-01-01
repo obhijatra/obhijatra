@@ -8,7 +8,8 @@
  * - what does not apply is not there: a path leads only to questions, groups and entries that apply, so that nobody
  *   who refused is counted. A condition in square brackets still looks at all of them;
  * - a path that leads to nothing gives an empty text, also when it is compared with something;
- * - an answer on its own means "yes" when something is in it, other than the number 0;
+ * - an answer on its own means "yes" when something is in it, other than the number 0, and a path to several means
+ *   "yes" when one of them does. An entry of a repeat that a path leads to is there, whatever is in it;
  * - two texts are equal letter by letter, `007` is not `7`. With a number they are compared as numbers;
  * - a whole number in a question that takes decimals reads `5`, though the record has `5.0`.
  *
@@ -97,6 +98,9 @@ function isNumber({ definition }: Node, text: string): boolean {
     return canBe && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]\d+)?$/.test(text);
 }
 
+/** Whether this is an entry of a repeat or a group, and no answer. */
+const isPart = ({ value }: NodeValue) => Boolean(value.isRelevant) && value.valueType === undefined;
+
 const MOMENTS = ['date', 'time', 'dateTime'];
 
 /** What is compared letter by letter with another text. A day and a moment can be the same, written in two ways. */
@@ -135,7 +139,7 @@ export function readLikeJavaRosa(about: Nodes<object>, nothing: Value): void {
         return this.first() ? some.call(this, isWanted) : isWanted(nothing);
     };
     nodes.toBoolean = function () {
-        return this.first()?.toBoolean() ?? false;
+        return some.call(this, (found) => isPart(found as NodeValue) || found.toBoolean());
     };
     node.toBoolean = function () {
         const text = this.toString();

@@ -104,9 +104,9 @@ internal fun ownFunctions(around: RuleSurroundings): List<IFunctionHandler> {
             GeoUtils.calculateAreaOfGPSPolygonOnEarthInSquareMeters(placesIn(args, context))
         },
         own("distance", 1..Int.MAX_VALUE) { args, context ->
-            val places = placesIn(args, context)
-            // One place is a way of no length. Between two places of which one is missing nothing can be said.
-            if (places.size < 2 && args.size > 1) Double.NaN else GeoUtils.calculateDistance(places)
+            // A way through all entries leaves out a place that is missing. Named one by one, each of them counts.
+            val lacksOne = args.size > 1 && args.any { placesIn(arrayOf(it), context).isEmpty() }
+            if (lacksOne) Double.NaN else GeoUtils.calculateDistance(placesIn(args, context))
         },
         own("jr:choice-name", 2..2) { args, context ->
             around.choiceName(textOf(args[0], context), textOf(args[1], context), context)

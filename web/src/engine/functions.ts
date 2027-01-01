@@ -429,9 +429,11 @@ export class RuleWriter {
         return { ...start, steps: [...start.steps, ...e.steps.slice(names.length)] };
     }
 
+    /** What is in the field that a path leads to, whatever conditions it has on the way. */
     private contentOf(e: Expression, place: Place) {
-        const path = plainPath(e);
-        const field = path === null ? null : pathFrom(place.at, path);
+        const own = e.kind === 'path' ? fromHere(e) : null;
+        const path = own?.steps.filter((step) => typeof step === 'string').join('');
+        const field = path === undefined ? null : pathFrom(own === e ? place.at : this.ref, path);
         return field === null ? undefined : this.facts.fields.get(field)?.content;
     }
 }
